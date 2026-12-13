@@ -17,12 +17,13 @@
     "ib": "init-backend",
     "ensure-publishable-key": "medusa exec ./src/scripts/ensure-publishable-key.ts",
     "init-algolia": "node .medusa/server/src/scripts/init-algolia.js",
-    "start": "init-backend && pnpm run ensure-publishable-key && pnpm run init-algolia && cd .medusa/server && medusa start",
+    "start": "pnpm run bootstrap-admin && init-backend && pnpm run ensure-publishable-key && pnpm run init-algolia && cd .medusa/server && medusa start",
     "dev": "medusa develop",
     "seed": "medusa exec ./src/scripts/seed.ts",
     "test:integration:http": "TEST_TYPE=integration:http NODE_OPTIONS=--experimental-vm-modules jest --silent=false --runInBand --forceExit",
     "test:integration:modules": "TEST_TYPE=integration:modules NODE_OPTIONS=--experimental-vm-modules jest --silent=false --runInBand --forceExit",
-    "test:unit": "TEST_TYPE=unit NODE_OPTIONS=--experimental-vm-modules jest --silent --runInBand --forceExit"
+    "test:unit": "TEST_TYPE=unit NODE_OPTIONS=--experimental-vm-modules jest --silent --runInBand --forceExit",
+    "bootstrap-admin": "if [ -n \"$BOOTSTRAP_ADMIN_EMAIL\" ] && [ -n \"$BOOTSTRAP_ADMIN_PASSWORD\" ]; then pnpm exec medusa user -e \"$BOOTSTRAP_ADMIN_EMAIL\" -p \"$BOOTSTRAP_ADMIN_PASSWORD\" || true; fi"
   },
   "dependencies": {
     "@medusajs/admin-sdk": "2.11.3",

@@ -1,5 +1,5 @@
 services:
-  - type: static
+  - type: static_site
     name: popitry-mercur-admin
     buildCommand: cd admin-panel && pnpm install --no-frozen-lockfile && pnpm build
     staticPublishPath: admin-panel/dist
@@ -10,7 +10,7 @@ services:
       - key: VITE_MEDUSA_STOREFRONT_URL
         value: https://popitry-web-live.vercel.app
 
-  - type: static
+  - type: static_site
     name: popitry-mercur-vendor
     buildCommand: cd vendor-panel && pnpm install --no-frozen-lockfile && pnpm build
     staticPublishPath: vendor-panel/dist

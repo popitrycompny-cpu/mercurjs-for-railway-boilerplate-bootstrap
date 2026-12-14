@@ -6,7 +6,7 @@
     "wait": "await-backend",
     "dev": "pnpm run wait && node ./scripts/launch-vendor.js",
     "start": "pnpm run wait && node ./scripts/launch-vendor.js",
-    "build": "vite build && tsup && node ./scripts/generate-types.js",
+    "build": "tsup && vite build && node ./scripts/generate-types.js",
     "build:preview": "vite build",
     "build:admin": "medusa build",
     "preview": "vite preview",

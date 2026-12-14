@@ -14,16 +14,17 @@ This file records verified deployment and source facts before application change
 
 - Backend is Medusa 2.11.3 with MercurJS 1.5.3 modules.
 - Backend `medusa-config.ts` sets `admin.disable: true`; admin UI is built and served as a separate static dashboard.
-- Dashboard uses Medusa's virtual extension modules for routes, menu items, widgets, displays, and forms.
-- Dashboard Vite config only loads a Medusa project for extension discovery when `VITE_MEDUSA_PROJECT` is set.
-- Render's current admin and vendor static-site environment-variable name lists do not include `VITE_PUBLISHABLE_API_KEY` / `NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY` or `VITE_MEDUSA_PROJECT`.
-- Backend contains `ensure-publishable-key` startup script, but this alone does not prove that the correct key is linked to both frontends.
+- Dashboard Vite config loads Medusa project extensions from the path in `VITE_MEDUSA_PROJECT`.
+- Both Render static sites were updated on 2026-12-14 with `VITE_MEDUSA_PROJECT=../backend`; both resulting deployments reached Render status `live`.
+- The backend already contains `GET /key-exchange`, which returns a publishable API key and never needs to return a secret credential. Earlier assumptions that this route was absent were incorrect.
+- The vendor panel's `launch-vendor.js` fetches the key only for `dev` and `start`; its production `build` script runs `vite build && tsup && node ./scripts/generate-types.js` without fetching the key. The Render vendor environment-variable list currently contains only `NEXT_PUBLIC_MEDUSA_BACKEND_URL` and `VITE_MEDUSA_STOREFRONT_URL`; `VITE_PUBLISHABLE_API_KEY` is not configured.
+- The admin static-site environment-variable list currently contains `VITE_MEDUSA_BACKEND_URL` and `VITE_MEDUSA_STOREFRONT_URL`.
 - Backend has PostgreSQL configuration and existing MercurJS marketplace modules: B2C core, commission, reviews, requests, optional Algolia, Resend, and optional Stripe Connect.
 
 ## Implementation order
 
-1. Align the actual deployed admin/vendor source with the Popitry-owned repository; do not change the live Render service source until the target repository and build are verified.
-2. Make the publishable-key flow deterministic and expose only the public publishable key to browser clients; never expose database URLs, admin tokens, or provider secrets.
+1. Obtain write access to the actual admin/vendor source repository or move the Render services to a verified Popitry-owned source without taking the current production sites offline.
+2. Make the vendor production build consume the existing public `/key-exchange` route deterministically; expose only the publishable key to browser clients, never database URLs, admin tokens, or provider secrets.
 3. Verify API, database, sales channel, region, product, and vendor workflows against the live backend without seeding fake production data.
 4. Add real dashboard extensions for marketplace operations and a visual editor entry point.
 5. Implement storefront editor persistence and preview/publish integration; a standalone iframe preview is not a completed editor.

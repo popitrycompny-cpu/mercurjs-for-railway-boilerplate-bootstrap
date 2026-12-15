@@ -17,13 +17,13 @@
     "ib": "init-backend",
     "ensure-publishable-key": "medusa exec ./src/scripts/ensure-publishable-key.ts",
     "init-algolia": "node .medusa/server/src/scripts/init-algolia.js",
-    "start": "echo bootstrap-email-set=${BOOTSTRAP_ADMIN_EMAIL:+yes} bootstrap-password-set=${BOOTSTRAP_ADMIN_PASSWORD:+yes}; if [ -n \"$BOOTSTRAP_ADMIN_EMAIL\" ] && [ -n \"$BOOTSTRAP_ADMIN_PASSWORD\" ]; then pnpm exec medusa user -e \"$BOOTSTRAP_ADMIN_EMAIL\" -p \"$BOOTSTRAP_ADMIN_PASSWORD\"; echo bootstrap-cli-exit=$?; fi; init-backend && pnpm run ensure-publishable-key && pnpm run init-algolia && cd .medusa/server && medusa start",
+    "start": "if [ \"${BOOTSTRAP_ADMIN_ON_START:-false}\" = \"true\" ]; then if [ -z \"$BOOTSTRAP_ADMIN_EMAIL\" ] || [ -z \"$BOOTSTRAP_ADMIN_PASSWORD\" ]; then echo \"Bootstrap requested but BOOTSTRAP_ADMIN_EMAIL/BOOTSTRAP_ADMIN_PASSWORD are missing\"; exit 1; fi; pnpm exec medusa user -e \"$BOOTSTRAP_ADMIN_EMAIL\" -p \"$BOOTSTRAP_ADMIN_PASSWORD\" || exit $?; else echo \"bootstrap-admin=skipped (set BOOTSTRAP_ADMIN_ON_START=true for one-time setup)\"; fi; init-backend && pnpm run ensure-publishable-key && pnpm run init-algolia && cd .medusa/server && medusa start",
     "dev": "medusa develop",
     "seed": "medusa exec ./src/scripts/seed.ts",
     "test:integration:http": "TEST_TYPE=integration:http NODE_OPTIONS=--experimental-vm-modules jest --silent=false --runInBand --forceExit",
     "test:integration:modules": "TEST_TYPE=integration:modules NODE_OPTIONS=--experimental-vm-modules jest --silent=false --runInBand --forceExit",
     "test:unit": "TEST_TYPE=unit NODE_OPTIONS=--experimental-vm-modules jest --silent --runInBand --forceExit",
-    "bootstrap-admin": "if [ -n \"$BOOTSTRAP_ADMIN_EMAIL\" ] && [ -n \"$BOOTSTRAP_ADMIN_PASSWORD\" ]; then pnpm exec medusa user -e \"$BOOTSTRAP_ADMIN_EMAIL\" -p \"$BOOTSTRAP_ADMIN_PASSWORD\" || true; fi"
+    "bootstrap-admin": "if [ \"${BOOTSTRAP_ADMIN_ON_START:-false}\" = \"true\" ] && [ -n \"$BOOTSTRAP_ADMIN_EMAIL\" ] && [ -n \"$BOOTSTRAP_ADMIN_PASSWORD\" ]; then pnpm exec medusa user -e \"$BOOTSTRAP_ADMIN_EMAIL\" -p \"$BOOTSTRAP_ADMIN_PASSWORD\"; else echo \"Bootstrap disabled; set BOOTSTRAP_ADMIN_ON_START=true and provide the bootstrap credentials for a one-time setup.\"; fi"
   },
   "dependencies": {
     "@medusajs/admin-sdk": "2.11.3",

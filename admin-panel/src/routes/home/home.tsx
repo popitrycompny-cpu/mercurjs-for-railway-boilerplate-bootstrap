@@ -92,6 +92,13 @@ const shortcuts = [
   },
 ]
 
+const customerStoreUrl =
+  import.meta.env.VITE_MEDUSA_STOREFRONT_URL?.trim() ||
+  "https://popitry-web-live.vercel.app"
+const sellerPortalUrl =
+  import.meta.env.VITE_MEDUSA_VENDOR_URL?.trim() ||
+  "https://popitry-mercur-vendor.onrender.com"
+
 const StatCard = ({
   label,
   value,
@@ -173,6 +180,31 @@ export const Home = () => {
             </Button>
             <Button size="small" asChild>
               <Link to="/orders">Siparişleri aç</Link>
+            </Button>
+          </div>
+        </div>
+      </Container>
+
+      <Container className="p-0">
+        <div className="flex flex-col gap-y-3 p-6 md:flex-row md:items-center md:justify-between">
+          <div className="flex flex-col gap-y-1">
+            <Heading level="h2">Popitry bağlantıları</Heading>
+            <Text size="small" leading="compact" className="text-ui-fg-subtle">
+              Canlı müşteri mağazasını ve satıcı çalışma alanını ayrı sekmede aç.
+            </Text>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button size="small" variant="secondary" asChild>
+              <a href={customerStoreUrl} target="_blank" rel="noopener noreferrer">
+                Müşteri sitesini aç
+                <ArrowUpRightMini className="ml-1 h-4 w-4" />
+              </a>
+            </Button>
+            <Button size="small" variant="secondary" asChild>
+              <a href={sellerPortalUrl} target="_blank" rel="noopener noreferrer">
+                Satıcı panelini aç
+                <ArrowUpRightMini className="ml-1 h-4 w-4" />
+              </a>
             </Button>
           </div>
         </div>

@@ -50,12 +50,17 @@ export default defineConfig(({ mode }) => {
       __BACKEND_URL__: JSON.stringify(BACKEND_URL),
       __STOREFRONT_URL__: JSON.stringify(STOREFRONT_URL),
       __B2B_PANEL__: JSON.stringify(B2B_PANEL),
+      // The standalone Mercur dashboard does not use Medusa's bundled auth
+      // widget configuration. Define these globals so dashboard/plugin bundles
+      // never leave unresolved identifiers in the production browser build.
+      __AUTH_TYPE__: "undefined",
+      __JWT_TOKEN_STORAGE_KEY__: "undefined",
     },
     server: {
       host: true,
       port: PORT,
       open: false,
-      allowedHosts: PUBLIC_BASE_URL ? [PUBLIC_BASE_URL.replace('https://', '').replace('http://', '').split('/')[0]] : [],
+      allowedHosts: PUBLIC_BASE_URL ? [PUBLIC_BASE_URL.replace("https://", "").replace("http://", "").split("/")[0]] : [],
     },
   };
 });

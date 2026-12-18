@@ -14,5 +14,5 @@ RUN pnpm install --frozen-lockfile
 COPY --from=build /app/.medusa ./.medusa
 COPY --from=build /app/medusa-config.ts /app/tsconfig.json ./
 COPY --from=build /app/src ./src
-EXPOSE 9000
+EXPOSE 10000
 CMD ["pnpm", "start"]

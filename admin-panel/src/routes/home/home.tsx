@@ -94,7 +94,7 @@ const shortcuts = [
 
 const customerStoreUrl =
   import.meta.env.VITE_MEDUSA_STOREFRONT_URL?.trim() ||
-  "https://popitry-web-live.vercel.app"
+  "https://popitry-customer-live.onrender.com"
 const sellerPortalUrl =
   import.meta.env.VITE_MEDUSA_VENDOR_URL?.trim() ||
   "https://popitry-mercur-vendor.onrender.com"

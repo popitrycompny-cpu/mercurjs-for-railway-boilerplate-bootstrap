@@ -94,10 +94,10 @@ const shortcuts = [
 
 const customerStoreUrl =
   import.meta.env.VITE_MEDUSA_STOREFRONT_URL?.trim() ||
-  "https://popitry-customer-live.onrender.com"
+  "https://popitry-customer-web.pages.dev"
 const sellerPortalUrl =
   import.meta.env.VITE_MEDUSA_VENDOR_URL?.trim() ||
-  "https://popitry-mercur-vendor.onrender.com"
+  "https://popitry-seller-web.pages.dev"
 
 const StatCard = ({
   label,

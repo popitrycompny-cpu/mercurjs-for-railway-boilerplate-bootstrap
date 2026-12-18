@@ -3,26 +3,36 @@ import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 /**
  * Authenticated Popitry admin overview.
  *
- * Counts are read from the same PostgreSQL-backed Medusa modules used by the
- * admin dashboard. This endpoint intentionally performs no writes and never
- * returns customer, order, or product personal data.
+ * Query Graph reads aggregate metadata from the same PostgreSQL-backed
+ * commerce entities used by the Medusa dashboard. No customer or order
+ * personal data is returned and this endpoint never performs writes.
  */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
-  const productService = req.scope.resolve("product")
-  const orderService = req.scope.resolve("order")
-  const customerService = req.scope.resolve("customer")
+  const query = req.scope.resolve("query")
 
   const [products, orders, customers] = await Promise.all([
-    productService.listAndCount({}, { take: 1 }),
-    orderService.listAndCount({}, { take: 1 }),
-    customerService.listAndCount({}, { take: 1 }),
+    query.graph({
+      entity: "product",
+      fields: ["id"],
+      pagination: { skip: 0, take: 1 },
+    }),
+    query.graph({
+      entity: "order",
+      fields: ["id"],
+      pagination: { skip: 0, take: 1 },
+    }),
+    query.graph({
+      entity: "customer",
+      fields: ["id"],
+      pagination: { skip: 0, take: 1 },
+    }),
   ])
 
   res.status(200).json({
     data: {
-      products: { total: products[1] },
-      orders: { total: orders[1] },
-      customers: { total: customers[1] },
+      products: { total: products.metadata?.count ?? products.data.length },
+      orders: { total: orders.metadata?.count ?? orders.data.length },
+      customers: { total: customers.metadata?.count ?? customers.data.length },
     },
     source: "mercurjs-postgresql",
     generated_at: new Date().toISOString(),

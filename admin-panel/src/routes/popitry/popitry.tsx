@@ -346,6 +346,30 @@ type LiveCoupon = {
   ends_at?: string | null
 }
 
+type LiveReturn = {
+  id: string
+  _id?: string
+  orderId?: string
+  status: string
+  reason?: string
+  requestedAmount?: number
+  resolutionNote?: string
+  requestedAt?: string
+}
+
+type LiveDispute = {
+  id: string
+  _id?: string
+  orderId?: string
+  subject?: string
+  description?: string
+  category?: string
+  status: string
+  priority?: string
+  resolution?: string
+  created_at?: string
+}
+
 
 const formatNumber = (value?: number) =>
   Number(value || 0).toLocaleString("tr-TR")
@@ -508,6 +532,14 @@ const PopitryControlCenterPage = () => {
   const [couponSaveBusy, setCouponSaveBusy] = useState(false)
   const [couponActionBusyId, setCouponActionBusyId] = useState("")
   const [couponMessage, setCouponMessage] = useState("")
+  const [returnActionBusyId, setReturnActionBusyId] = useState("")
+  const [returnMessage, setReturnMessage] = useState("")
+  const [refundReferences, setRefundReferences] = useState<Record<string, string>>({})
+  const [disputeActionBusyId, setDisputeActionBusyId] = useState("")
+  const [disputeMessage, setDisputeMessage] = useState("")
+  const [disputeStatusDrafts, setDisputeStatusDrafts] = useState<Record<string, string>>({})
+  const [disputePriorityDrafts, setDisputePriorityDrafts] = useState<Record<string, string>>({})
+  const [disputeResolutionDrafts, setDisputeResolutionDrafts] = useState<Record<string, string>>({})
   const [userRoleFilter, setUserRoleFilter] = useState("all")
   const [userSearch, setUserSearch] = useState("")
   const [userActionBusyId, setUserActionBusyId] = useState("")
@@ -950,6 +982,30 @@ const PopitryControlCenterPage = () => {
     queryKey: ["popitry-control-center", "live-coupons", adminToken],
     enabled: Boolean(adminToken),
     queryFn: () => adminRequest<EntityListResponse<LiveCoupon>>("/api/coupons?limit=50&page=1"),
+    staleTime: 30_000,
+    retry: 1,
+  })
+
+  const {
+    data: liveReturns,
+    isPending: liveReturnsLoading,
+    refetch: refetchLiveReturns,
+  } = useQuery({
+    queryKey: ["popitry-control-center", "live-returns", adminToken],
+    enabled: Boolean(adminToken),
+    queryFn: () => adminRequest<EntityListResponse<LiveReturn>>("/api/returns?limit=50&page=1"),
+    staleTime: 30_000,
+    retry: 1,
+  })
+
+  const {
+    data: liveDisputes,
+    isPending: liveDisputesLoading,
+    refetch: refetchLiveDisputes,
+  } = useQuery({
+    queryKey: ["popitry-control-center", "live-disputes", adminToken],
+    enabled: Boolean(adminToken),
+    queryFn: () => adminRequest<EntityListResponse<LiveDispute>>("/api/disputes?limit=50&page=1"),
     staleTime: 30_000,
     retry: 1,
   })
@@ -1727,7 +1783,7 @@ const PopitryControlCenterPage = () => {
     }
   }
 
-  const moderateLiveReview = async (review: LiveReview, status: "approved" | "hidden") => {
+  const updateLiveReturn = async (item: LiveReturn, status: string) => {,    const id = item.id || item._id || "",    if (!id) return,    const refundReference = (refundReferences[id] || "").trim(),    if (status === "refunded" && refundReference.length < 3) {,      setReturnMessage("İade ödendi olarak işaretlenmeden önce gerçek ödeme sağlayıcısının işlem referansı gerekli."),      return,    },    setReturnActionBusyId(id),    setReturnMessage(""),    try {,      await adminRequest("/api/returns/" + encodeURIComponent(id), "PUT", {,        status,,        resolutionNote: status === "refunded" ? "Gerçek ödeme sağlayıcısı iade referansı ile onaylandı." : "Yönetici tarafından iade talebi işlendi.",,        ...(status === "refunded" ? { refundTransactionId: refundReference } : {}),      }),      setReturnMessage("İade talebi güncellendi."),      await refetchLiveReturns(),    } catch (error) {,      setReturnMessage(error instanceof Error ? error.message : "İade talebi güncellenemedi."),    } finally {,      setReturnActionBusyId(""),    },  },,  const updateLiveDispute = async (item: LiveDispute) => {,    const id = item.id || item._id || "",    if (!id) return,    const status = disputeStatusDrafts[id] || item.status,    const priority = disputePriorityDrafts[id] || item.priority || "normal",    const resolution = (disputeResolutionDrafts[id] || "").trim(),    if (["resolved_customer", "resolved_seller", "closed"].includes(status) && !resolution) {,      setDisputeMessage("Uyuşmazlığı sonuçlandırmak için çözüm notu gerekli."),      return,    },    setDisputeActionBusyId(id),    setDisputeMessage(""),    try {,      await adminRequest("/api/disputes/" + encodeURIComponent(id), "PUT", { status, priority, resolution }),      setDisputeMessage("Uyuşmazlık kaydı güncellendi."),      await refetchLiveDisputes(),    } catch (error) {,      setDisputeMessage(error instanceof Error ? error.message : "Uyuşmazlık güncellenemedi."),    } finally {,      setDisputeActionBusyId(""),    },  },  const moderateLiveReview = async (review: LiveReview, status: "approved" | "hidden") => {
     const id = review.id || review._id
     setReviewActionBusyId(id)
     setReviewMessage("")
@@ -2706,6 +2762,95 @@ const PopitryControlCenterPage = () => {
                   )
                 })}
                 {!liveCoupons?.data?.length ? <Text size="small" className="text-ui-fg-subtle">Henüz kupon yok.</Text> : null}
+              </div>
+            )}
+          </Container>
+        </div>
+      </Container>
+
+      <Container className="flex flex-col gap-y-3">
+        <Heading level="h2">İade ve uyuşmazlık yönetimi</Heading>
+        <Text size="small" className="text-ui-fg-subtle">İade akışını durum geçişleriyle yönet. Gerçek ödeme sağlayıcısında iade yapılmadan siparişi “iade edildi” olarak işaretleme.</Text>
+        <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+          <Container className="flex flex-col gap-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <Heading level="h3">İade talepleri</Heading>
+              <Badge color="grey">{formatNumber(liveReturns?.total)} kayıt</Badge>
+            </div>
+            {returnMessage ? <Text size="small" className="text-ui-fg-subtle">{returnMessage}</Text> : null}
+            {liveReturnsLoading ? <Skeleton className="h-10 w-full" /> : (
+              <div className="flex flex-col gap-y-2">
+                {(liveReturns?.data || []).map((item) => {
+                  const id = item.id || item._id || ""
+                  const actions: Array<{ status: string; label: string }> =
+                    item.status === "requested" ? [{ status: "approved", label: "Onayla" }, { status: "rejected", label: "Reddet" }] :
+                    item.status === "approved" ? [{ status: "item_received", label: "Ürün teslim alındı" }, { status: "rejected", label: "Reddet" }] :
+                    item.status === "item_received" ? [{ status: "refunded", label: "İade ödendi" }, { status: "closed", label: "Kapat" }] :
+                    ["refunded", "rejected"].includes(item.status) ? [{ status: "closed", label: "Kapat" }] : []
+                  return (
+                    <div key={id} className="flex flex-col gap-2 rounded-md border p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <Text size="small" weight="plus">Sipariş: {item.orderId || "—"}</Text>
+                        <Badge color={item.status === "refunded" ? "green" : "grey"}>{item.status}</Badge>
+                      </div>
+                      <Text size="small">{item.reason || "İade nedeni belirtilmemiş."}</Text>
+                      <Text size="xsmall" className="text-ui-fg-muted">Talep tutarı: {formatMoney(item.requestedAmount)} · {formatDate(item.requestedAt)}</Text>
+                      {item.status === "item_received" ? (
+                        <input value={refundReferences[id] || ""} onChange={(event) => setRefundReferences((current) => ({ ...current, [id]: event.target.value }))} maxLength={160} placeholder="Gerçek ödeme sağlayıcısı iade işlem referansı" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+                      ) : null}
+                      <div className="flex flex-wrap gap-2">
+                        {actions.map((action) => (
+                          <Button key={action.status} size="small" variant={action.status === "rejected" ? "danger" : "secondary"} disabled={returnActionBusyId === id} isLoading={returnActionBusyId === id} onClick={() => updateLiveReturn(item, action.status)}>{action.label}</Button>
+                        ))}
+                        {!actions.length ? <Text size="xsmall" className="text-ui-fg-muted">İşlem tamamlandı.</Text> : null}
+                      </div>
+                    </div>
+                  )
+                })}
+                {!liveReturns?.data?.length ? <Text size="small" className="text-ui-fg-subtle">Henüz iade talebi yok.</Text> : null}
+              </div>
+            )}
+          </Container>
+          <Container className="flex flex-col gap-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <Heading level="h3">Uyuşmazlıklar</Heading>
+              <Badge color="grey">{formatNumber(liveDisputes?.total)} kayıt</Badge>
+            </div>
+            {disputeMessage ? <Text size="small" className="text-ui-fg-subtle">{disputeMessage}</Text> : null}
+            {liveDisputesLoading ? <Skeleton className="h-10 w-full" /> : (
+              <div className="flex flex-col gap-y-2">
+                {(liveDisputes?.data || []).map((item) => {
+                  const id = item.id || item._id || ""
+                  const currentStatus = disputeStatusDrafts[id] || item.status
+                  return (
+                    <div key={id} className="flex flex-col gap-2 rounded-md border p-3">
+                      <Text size="small" weight="plus">{item.subject || "Uyuşmazlık"} · {item.orderId || "Sipariş yok"}</Text>
+                      <Text size="small">{item.description || item.category || "Açıklama yok."}</Text>
+                      <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+                        <select value={currentStatus} onChange={(event) => setDisputeStatusDrafts((current) => ({ ...current, [id]: event.target.value }))} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none">
+                          <option value="open">Açık</option>
+                          <option value="under_review">İncelemede</option>
+                          <option value="awaiting_customer">Müşteri bekleniyor</option>
+                          <option value="awaiting_seller">Satıcı bekleniyor</option>
+                          <option value="resolved_customer">Müşteri lehine çözüldü</option>
+                          <option value="resolved_seller">Satıcı lehine çözüldü</option>
+                          <option value="closed">Kapalı</option>
+                        </select>
+                        <select value={disputePriorityDrafts[id] || item.priority || "normal"} onChange={(event) => setDisputePriorityDrafts((current) => ({ ...current, [id]: event.target.value }))} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none">
+                          <option value="low">Düşük öncelik</option>
+                          <option value="normal">Normal</option>
+                          <option value="high">Yüksek</option>
+                          <option value="urgent">Acil</option>
+                        </select>
+                      </div>
+                      {["resolved_customer", "resolved_seller", "closed"].includes(currentStatus) ? (
+                        <textarea value={disputeResolutionDrafts[id] || item.resolution || ""} onChange={(event) => setDisputeResolutionDrafts((current) => ({ ...current, [id]: event.target.value }))} maxLength={4000} rows={2} placeholder="Çözüm notu (zorunlu)" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base rounded-md border p-3 outline-none" />
+                      ) : null}
+                      <Button size="small" variant="secondary" disabled={disputeActionBusyId === id} isLoading={disputeActionBusyId === id} onClick={() => updateLiveDispute(item)}>Uyuşmazlığı kaydet</Button>
+                    </div>
+                  )
+                })}
+                {!liveDisputes?.data?.length ? <Text size="small" className="text-ui-fg-subtle">Henüz uyuşmazlık kaydı yok.</Text> : null}
               </div>
             )}
           </Container>

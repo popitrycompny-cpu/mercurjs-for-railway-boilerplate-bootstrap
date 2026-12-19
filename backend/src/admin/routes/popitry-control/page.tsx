@@ -78,6 +78,31 @@ type SiteSettingsResponse = {
   settings: SiteSettings
 }
 
+type SalesAnalytics = {
+  rangeDays: number
+  orderCount: number
+  paidOrderCount: number
+  cancelledOrderCount: number
+  salesByCurrency: Record<string, number>
+  newUserCount: number
+  newSellerCount: number
+  newCustomerCount: number
+  productCount: number
+  lowStockProductCount: number
+  storeCount: number
+}
+
+type SalesAnalyticsResponse = {
+  success?: boolean
+  analytics: SalesAnalytics
+}
+
+type MercuryHealth = {
+  status: string
+  service: string
+  timestamp: string
+}
+
 const formatNumber = (value?: number) =>
   Number(value || 0).toLocaleString("tr-TR")
 
@@ -88,6 +113,13 @@ const formatMoney = (value?: number) =>
     maximumFractionDigits: 2,
   }).format(Number(value || 0))
 
+const formatDate = (value?: string) => {
+  if (!value) return "—"
+  const date = new Date(value)
+  return Number.isNaN(date.getTime())
+    ? "—"
+    : new Intl.DateTimeFormat("tr-TR", { dateStyle: "short", timeStyle: "short" }).format(date)
+}
 
 const StatCard = ({
   label,
@@ -200,6 +232,28 @@ const PopitryControlCenterPage = () => {
   })
 
   const {
+    data: mercuryHealth,
+    isPending: mercuryHealthLoading,
+    isError: mercuryHealthError,
+    isFetching: mercuryHealthFetching,
+    refetch: refetchMercuryHealth,
+  } = useQuery({
+    queryKey: ["popitry-control-center", "mercury-api-health"],
+    queryFn: async () => {
+      const response = await fetch("https://popitry-mercur-api.onrender.com/health", {
+        method: "GET",
+        headers: { accept: "application/json" },
+        cache: "no-store",
+      })
+      if (!response.ok) throw new Error("Mercury API sağlık kontrolü başarısız.")
+      return (await response.json()) as MercuryHealth
+    },
+    staleTime: 15_000,
+    refetchInterval: 30_000,
+    retry: 1,
+  })
+
+  const {
     data: commerceHealth,
     isPending: commerceHealthLoading,
     isError: commerceHealthError,
@@ -296,6 +350,42 @@ const PopitryControlCenterPage = () => {
     setRevokeBusy(false)
     await refetchDashboard()
   }
+
+  const {
+    data: salesAnalytics,
+    isPending: salesAnalyticsLoading,
+    isError: salesAnalyticsError,
+    error: salesAnalyticsErrorValue,
+    refetch: refetchSalesAnalytics,
+    isFetching: salesAnalyticsFetching,
+  } = useQuery({
+    queryKey: ["popitry-control-center", "sales-analytics", adminToken],
+    enabled: Boolean(adminToken),
+    queryFn: async () => {
+      const response = await fetch(ADMINIUM_FUNCTION_URL + "/api/analytics/summary?days=30", {
+        method: "GET",
+        headers: {
+          apikey: ADMINIUM_PUBLISHABLE_KEY,
+          authorization: "Bearer " + adminToken,
+          accept: "application/json",
+        },
+        cache: "no-store",
+      })
+      const payload = await response.json()
+      if (response.status === 401) {
+        try { window.sessionStorage.removeItem(SSO_STORAGE_KEY) } catch {}
+        setAdminToken(null)
+        throw new Error("Yönetici oturumu sona erdi. Tekrar bağlan.")
+      }
+      if (!response.ok || payload?.success !== true) {
+        throw new Error(payload?.message || "Satış analitiği alınamadı.")
+      }
+      return payload as SalesAnalyticsResponse
+    },
+    staleTime: 60_000,
+    refetchInterval: 120_000,
+    retry: 1,
+  })
 
   const {
     data: siteSettings,
@@ -410,7 +500,13 @@ const PopitryControlCenterPage = () => {
   }
 
   const refreshAll = async () => {
-    await Promise.all([refetchDashboard(), refetchCommerceHealth(), refetchSiteSettings()])
+    await Promise.all([
+      refetchDashboard(),
+      refetchCommerceHealth(),
+      refetchMercuryHealth(),
+      refetchSiteSettings(),
+      refetchSalesAnalytics(),
+    ])
   }
 
   const stats = dashboard?.stats
@@ -429,31 +525,42 @@ const PopitryControlCenterPage = () => {
         </Button>
       </div>
 
-      <Container className="flex flex-col gap-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-col gap-y-1">
-            <Heading level="h2">Canlı Popitry Commerce API</Heading>
-            <Text size="small" className="text-ui-fg-subtle">
-              Cloudflare Worker → Supabase üretim veritabanı sağlık kontrolü.
-            </Text>
+      <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+        <Container className="flex flex-col gap-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-col gap-y-1">
+              <Heading level="h2">Mercury yönetim API'si</Heading>
+              <Text size="small" className="text-ui-fg-subtle">Render · Mercury backend · yönetim işlemleri</Text>
+            </div>
+            {mercuryHealthLoading ? <Badge color="grey">Kontrol ediliyor</Badge>
+              : mercuryHealthError ? <Badge color="red">Bağlantı sorunu</Badge>
+              : <Badge color="green">Çalışıyor</Badge>}
           </div>
-          {commerceHealthLoading ? <Badge color="grey">Kontrol ediliyor</Badge>
-            : commerceHealthError || !commerceHealth?.databaseConnected ? <Badge color="red">Bağlantı sorunu</Badge>
-            : <Badge color="green">Veritabanı bağlı</Badge>}
-        </div>
-        <Text size="small" className="text-ui-fg-subtle">
-          {commerceHealthLoading ? "Üretim API kontrol ediliyor…"
-            : commerceHealthError ? "Canlı Commerce API sağlık kontrolü başarısız."
-            : `${commerceHealth?.service || "Popitry Commerce API"} · Supabase veritabanı: ${commerceHealth?.databaseConnected ? "bağlı" : "bağlı değil"}`}
-        </Text>
-        {commerceHealthError ? (
-          <div>
-            <Button size="small" variant="secondary" onClick={() => refetchCommerceHealth()} isLoading={commerceHealthFetching}>
-              Yeniden kontrol et
-            </Button>
+          <Text size="small" className="text-ui-fg-subtle">
+            {mercuryHealthLoading ? "Mercury API kontrol ediliyor…"
+              : mercuryHealthError ? "Mercury API /health yanıt vermedi."
+              : `${mercuryHealth?.service || "Mercury API"} · ${mercuryHealth?.status || "ok"} · ${formatDate(mercuryHealth?.timestamp)}`}
+          </Text>
+          <div><Button size="small" variant="secondary" onClick={() => refetchMercuryHealth()} isLoading={mercuryHealthFetching}>Tekrar kontrol et</Button></div>
+        </Container>
+        <Container className="flex flex-col gap-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-col gap-y-1">
+              <Heading level="h2">Popitry Commerce API</Heading>
+              <Text size="small" className="text-ui-fg-subtle">Cloudflare Worker → Supabase üretim veritabanı</Text>
+            </div>
+            {commerceHealthLoading ? <Badge color="grey">Kontrol ediliyor</Badge>
+              : commerceHealthError || !commerceHealth?.databaseConnected ? <Badge color="red">Bağlantı sorunu</Badge>
+              : <Badge color="green">Veritabanı bağlı</Badge>}
           </div>
-        ) : null}
-      </Container>
+          <Text size="small" className="text-ui-fg-subtle">
+            {commerceHealthLoading ? "Üretim API kontrol ediliyor…"
+              : commerceHealthError ? "Canlı Commerce API sağlık kontrolü başarısız."
+              : `${commerceHealth?.service || "Popitry Commerce API"} · Supabase veritabanı: ${commerceHealth?.databaseConnected ? "bağlı" : "bağlı değil"}`}
+          </Text>
+          <div><Button size="small" variant="secondary" onClick={() => refetchCommerceHealth()} isLoading={commerceHealthFetching}>Tekrar kontrol et</Button></div>
+        </Container>
+      </div>
 
       <div className="flex flex-col gap-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -489,6 +596,41 @@ const PopitryControlCenterPage = () => {
               <StatCard label="Düşük stoklu ürün" value={formatNumber(stats?.lowStockProducts)} loading={dashboardLoading} />
               <StatCard label="Kayıtlı kullanıcı" value={formatNumber(stats?.totalUsers)} loading={dashboardLoading} />
             </div>
+            <Container className="flex flex-col gap-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-col gap-y-1">
+                  <Heading level="h2">Son 30 gün satış analitiği</Heading>
+                  <Text size="small" className="text-ui-fg-subtle">Gerçek üretim siparişlerinden hesaplanır; ziyaretçi sayısı değildir.</Text>
+                </div>
+                <Button size="small" variant="secondary" onClick={() => refetchSalesAnalytics()} isLoading={salesAnalyticsFetching}>Yenile</Button>
+              </div>
+              {salesAnalyticsError ? (
+                <Text size="small" className="text-ui-fg-error">
+                  {salesAnalyticsErrorValue instanceof Error ? salesAnalyticsErrorValue.message : "Satış analitiği alınamadı."}
+                </Text>
+              ) : (
+                <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                  <StatCard label="Yeni sipariş" value={formatNumber(salesAnalytics?.analytics.orderCount)} loading={salesAnalyticsLoading} />
+                  <StatCard label="Ödenmiş sipariş" value={formatNumber(salesAnalytics?.analytics.paidOrderCount)} loading={salesAnalyticsLoading} />
+                  <StatCard label="Yeni kullanıcı" value={formatNumber(salesAnalytics?.analytics.newUserCount)} loading={salesAnalyticsLoading} />
+                  <StatCard label="Yeni satıcı" value={formatNumber(salesAnalytics?.analytics.newSellerCount)} loading={salesAnalyticsLoading} />
+                  <StatCard label="İptal edilen" value={formatNumber(salesAnalytics?.analytics.cancelledOrderCount)} loading={salesAnalyticsLoading} />
+                  <StatCard label="Yeni müşteri" value={formatNumber(salesAnalytics?.analytics.newCustomerCount)} loading={salesAnalyticsLoading} />
+                  <StatCard label="Stok uyarısı" value={formatNumber(salesAnalytics?.analytics.lowStockProductCount)} loading={salesAnalyticsLoading} />
+                  <StatCard label="Mağaza sayısı" value={formatNumber(salesAnalytics?.analytics.storeCount)} loading={salesAnalyticsLoading} />
+                </div>
+              )}
+              {!salesAnalyticsLoading && !salesAnalyticsError ? (
+                <div className="flex flex-wrap gap-2">
+                  {Object.entries(salesAnalytics?.analytics.salesByCurrency || {}).map(([currency, amount]) => (
+                    <Badge key={currency} color="green">{currency}: {Number(amount).toLocaleString("tr-TR")}</Badge>
+                  ))}
+                  {Object.keys(salesAnalytics?.analytics.salesByCurrency || {}).length === 0 ? (
+                    <Text size="small" className="text-ui-fg-subtle">Bu dönemde onaylı ödeme kaydı yok.</Text>
+                  ) : null}
+                </div>
+              ) : null}
+            </Container>
             {dashboardError ? (
               <Container className="flex flex-col gap-y-2">
                 <Text size="small">{dashboardErrorValue instanceof Error ? dashboardErrorValue.message : "Dashboard verisi alınamadı."}</Text>

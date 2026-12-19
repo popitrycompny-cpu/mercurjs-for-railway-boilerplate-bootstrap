@@ -1032,8 +1032,12 @@ const PopitryControlCenterPage = () => {
       if (trZoneIndex >= 0) {
         const zone = shippingZones[trZoneIndex]
         const methods = [...zone.methods]
-        const methodIndex = Math.max(0, methods.findIndex((method) => method.code === "standard"))
-        methods[methodIndex] = updatedMethod(methods[methodIndex] || { code: "standard", name: "Standart Kargo" })
+        const standardIndex = methods.findIndex((method) => method.code === "standard")
+        if (standardIndex >= 0) {
+          methods[standardIndex] = updatedMethod(methods[standardIndex])
+        } else {
+          methods.push(updatedMethod({ code: "standard", name: "Standart Kargo" }))
+        }
         shippingZones[trZoneIndex] = { ...zone, methods }
       } else {
         shippingZones.push({

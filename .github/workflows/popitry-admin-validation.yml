@@ -11,6 +11,7 @@ on:
       - feat/popitry-admin-automation-controls-20261219
       - feat/popitry-admin-analytics-link-20261219
       - feat/admin-cod-payment-controls-20261219
+      - feat/admin-order-created-automation-trigger-20261219
     paths:
       - "admin-panel/**"
       - "backend/src/admin/**"

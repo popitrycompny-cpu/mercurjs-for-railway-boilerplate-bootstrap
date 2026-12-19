@@ -1037,8 +1037,6 @@ const PopitryControlCenterPage = () => {
         shippingZones[trZoneIndex] = { ...zone, methods }
       } else {
         shippingZones.push({
-          code: "TR",
-          label: "Türkiye",
           countries: ["TR"],
           methods: [updatedMethod({ code: "standard", name: "Standart Kargo" })],
         })

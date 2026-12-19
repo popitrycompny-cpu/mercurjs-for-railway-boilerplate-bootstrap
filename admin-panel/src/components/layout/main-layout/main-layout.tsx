@@ -120,7 +120,7 @@ const Header = () => {
   const { t } = useTranslation();
   const { store, isPending, isError, error } = useStore();
   const direction = useDocumentDirection();
-  const name = store?.name;
+  const name = store?.name === "Medusa Store" ? "Popitry" : store?.name;
   const fallback = store?.name?.slice(0, 1).toUpperCase();
 
   const isLoaded = !isPending && !!store && !!name && !!fallback;
@@ -201,8 +201,6 @@ const Header = () => {
 };
 
 const useCoreRoutes = (): Omit<INavItem, "pathname">[] => {
-  const { t } = useTranslation();
-
   return [
     {
       icon: <SquaresPlus />,
@@ -216,7 +214,7 @@ const useCoreRoutes = (): Omit<INavItem, "pathname">[] => {
     },
     {
       icon: <ShoppingCart />,
-      label: t("orders.domain"),
+      label: "Siparişler",
       to: "/orders",
       items: [
         // TODO: Enable when domin is introduced
@@ -228,15 +226,15 @@ const useCoreRoutes = (): Omit<INavItem, "pathname">[] => {
     },
     {
       icon: <Tag />,
-      label: t("products.domain"),
+      label: "Ürünler",
       to: "/products",
       items: [
         {
-          label: t("collections.domain"),
+          label: "Koleksiyonlar",
           to: "/collections",
         },
         {
-          label: t("categories.domain"),
+          label: "Kategoriler",
           to: "/categories",
         },
         // TODO: Enable when domin is introduced
@@ -248,93 +246,93 @@ const useCoreRoutes = (): Omit<INavItem, "pathname">[] => {
     },
     {
       icon: <Buildings />,
-      label: t("inventory.domain"),
+      label: "Stok Yönetimi",
       to: "/inventory",
       items: [
         {
-          label: t("reservations.domain"),
+          label: "Stok Rezervasyonları",
           to: "/reservations",
         },
       ],
     },
     {
       icon: <Users />,
-      label: t("customers.domain"),
+      label: "Müşteriler",
       to: "/customers",
       items: [
         {
-          label: t("customerGroups.domain"),
+          label: "Müşteri Grupları",
           to: "/customer-groups",
         },
       ],
     },
     {
       icon: <Shopping />,
-      label: t("sellers.domain"),
+      label: "Satıcılar",
       to: "/sellers",
     },
     {
       icon: <ReceiptPercent />,
-      label: t("promotions.domain"),
+      label: "Kampanyalar",
       to: "/promotions",
       items: [
         {
-          label: t("campaigns.domain"),
+          label: "Kampanya Yönetimi",
           to: "/campaigns",
         },
       ],
     },
     {
       icon: <CurrencyDollar />,
-      label: t("priceLists.domain"),
+      label: "Fiyat Listeleri",
       to: "/price-lists",
     },
     {
       icon: <BottomToTop />,
-      label: t("requests.domain"),
+      label: "Başvurular",
       to: "requests/seller",
       items: [
         {
-          label: t("requests.seller"),
+          label: "Satıcı Başvuruları",
           to: "/requests/seller",
         },
         {
-          label: t("requests.product"),
+          label: "Ürün Başvuruları",
           to: "/requests/product/",
         },
         {
-          label: t("requests.product-tag"),
+          label: "Etiket Başvuruları",
           to: "/requests/product-tag",
         },
         {
-          label: t("requests.product-type"),
+          label: "Ürün Türü Başvuruları",
           to: "/requests/product-type",
         },
         {
-          label: t("requests.review-remove"),
+          label: "Yorum Kaldırma Talepleri",
           to: "/requests/review-remove",
         },
         {
-          label: t("requests.product-update"),
+          label: "Ürün Güncelleme Talepleri",
           to: "/requests/product-update",
         },
         {
-          label: t("requests.return"),
+          label: "İade Talepleri",
           to: "/requests/return",
         },
         {
-          label: t("requests.product-category"),
+          label: "Kategori Başvuruları",
           to: "/requests/product-category",
         },
         {
-          label: t("requests.product-collection"),
+          label: "Koleksiyon Başvuruları",
           to: "/requests/product-collection",
         },
       ],
     },
     {
       icon: <ChatBubble />,
-      label: t("messages.domain"),
+      label: "Mesajlar",
       to: "/messages",
     },
   ];

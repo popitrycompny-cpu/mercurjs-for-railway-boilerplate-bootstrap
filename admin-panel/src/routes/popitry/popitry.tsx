@@ -2005,9 +2005,9 @@ const PopitryControlCenterPage = () => {
                     <Text size="xsmall" className="text-ui-fg-muted">{seller ? "Satıcı başvurusu: " + (user.sellerStatus || "bekleniyor") : "Hesap durumu: " + (user.status || "aktif")}</Text>
                   </div>
                   {seller && user.sellerStatus !== "approved" ? <Button size="small" onClick={() => updateAdminUser(user, { sellerStatus: "approved", isActive: true, status: "active" }, "Satıcı başvurusu onaylandı.")} isLoading={userActionBusyId === id}>Onayla</Button> : null}
-                  {seller && user.sellerStatus === "pending" ? <Button size="small" color="danger" variant="secondary" onClick={() => updateAdminUser(user, { sellerStatus: "rejected" }, "Satıcı başvurusu reddedildi.")} isLoading={userActionBusyId === id}>Reddet</Button> : null}
+                  {seller && user.sellerStatus === "pending" ? <Button size="small" variant="danger" onClick={() => updateAdminUser(user, { sellerStatus: "rejected" }, "Satıcı başvurusu reddedildi.")} isLoading={userActionBusyId === id}>Reddet</Button> : null}
                   <Badge color={banned ? "red" : "green"}>{banned ? "Askıda / kapalı" : "Aktif"}</Badge>
-                  {(seller || user.role === "customer") ? <Button size="small" variant="secondary" color={banned ? "green" : "danger"} onClick={() => updateAdminUser(user, banned ? { isBanned: false, isActive: true, status: "active" } : { isBanned: true, isActive: false, status: "banned" }, banned ? "Hesap yeniden etkinleştirildi." : "Hesap güvenlik amacıyla kapatıldı.")} isLoading={userActionBusyId === id}>{banned ? "Hesabı aç" : "Askıya al"}</Button> : null}
+                  {(seller || user.role === "customer") ? <Button size="small" variant={banned ? "secondary" : "danger"} onClick={() => updateAdminUser(user, banned ? { isBanned: false, isActive: true, status: "active" } : { isBanned: true, isActive: false, status: "banned" }, banned ? "Hesap yeniden etkinleştirildi." : "Hesap güvenlik amacıyla kapatıldı.")} isLoading={userActionBusyId === id}>{banned ? "Hesabı aç" : "Askıya al"}</Button> : null}
                 </div>
               )
             })}

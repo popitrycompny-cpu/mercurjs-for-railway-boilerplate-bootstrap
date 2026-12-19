@@ -243,8 +243,13 @@ type LiveStore = {
   _id: string
   id?: string
   name: string
+  slug?: string
   owner_id?: string | null
   status?: string
+  commission_rate?: number
+  commissionRate?: number
+  design?: Record<string, unknown>
+  profile?: { logo?: string; coverImage?: string }
 }
 
 type LiveBanner = {
@@ -392,6 +397,21 @@ const PopitryControlCenterPage = () => {
   const [bannerPlacement, setBannerPlacement] = useState("home")
   const [bannerSaveBusy, setBannerSaveBusy] = useState(false)
   const [bannerMessage, setBannerMessage] = useState("")
+  const [storeEditId, setStoreEditId] = useState("")
+  const [storeName, setStoreName] = useState("")
+  const [storeSlug, setStoreSlug] = useState("")
+  const [storeStatus, setStoreStatus] = useState("pending")
+  const [storeCommission, setStoreCommission] = useState("0")
+  const [storeLogo, setStoreLogo] = useState("")
+  const [storeCover, setStoreCover] = useState("")
+  const [storeSlogan, setStoreSlogan] = useState("")
+  const [storeBadgeText, setStoreBadgeText] = useState("")
+  const [storeBackgroundColor, setStoreBackgroundColor] = useState("#ffffff")
+  const [storePrimaryColor, setStorePrimaryColor] = useState("#4f46e5")
+  const [storeAccentColor, setStoreAccentColor] = useState("#06b6d4")
+  const [storeTextColor, setStoreTextColor] = useState("#111827")
+  const [storeSaveBusy, setStoreSaveBusy] = useState(false)
+  const [storeMessage, setStoreMessage] = useState("")
 
   async function adminRequest<T>(
     endpoint: string,
@@ -1012,6 +1032,69 @@ const PopitryControlCenterPage = () => {
     }
   }
 
+  const openStoreEditor = (store: LiveStore) => {
+    const design = store.design && typeof store.design === "object" ? store.design : {}
+    const profile = store.profile && typeof store.profile === "object" ? store.profile : {}
+    setStoreEditId(store._id || store.id || "")
+    setStoreName(store.name || "")
+    setStoreSlug(store.slug || "")
+    setStoreStatus(store.status || "pending")
+    setStoreCommission(String(store.commissionRate ?? store.commission_rate ?? 0))
+    setStoreLogo(profile.logo || "")
+    setStoreCover(profile.coverImage || "")
+    setStoreSlogan(String(design.slogan || ""))
+    setStoreBadgeText(String(design.badgeText || ""))
+    setStoreBackgroundColor(String(design.backgroundColor || "#ffffff"))
+    setStorePrimaryColor(String(design.primaryColor || "#4f46e5"))
+    setStoreAccentColor(String(design.accentColor || "#06b6d4"))
+    setStoreTextColor(String(design.textColor || "#111827"))
+    setStoreMessage("")
+  }
+
+  const saveStoreSettings = async () => {
+    if (!storeEditId || !storeName.trim() || !storeSlug.trim()) {
+      setStoreMessage("Mağaza adı ve mağaza adresi zorunludur.")
+      return
+    }
+    const commissionRate = Number(storeCommission)
+    if (!Number.isFinite(commissionRate) || commissionRate < 0 || commissionRate > 100) {
+      setStoreMessage("Komisyon oranı 0–100 arasında olmalıdır.")
+      return
+    }
+    const colorPattern = /^#[0-9a-f]{3,8}$/i
+    if (![storeBackgroundColor, storePrimaryColor, storeAccentColor, storeTextColor].every((color) => colorPattern.test(color))) {
+      setStoreMessage("Renkler HEX biçiminde olmalıdır. Örnek: #4f46e5")
+      return
+    }
+    if (!window.confirm("Mağaza durumu, komisyon ve vitrin tasarımını canlı üretim mağazasına kaydetmek istiyor musun?")) return
+    setStoreSaveBusy(true)
+    setStoreMessage("")
+    try {
+      await adminRequest("/api/stores/" + encodeURIComponent(storeEditId), "PUT", {
+        name: storeName.trim(),
+        slug: storeSlug.trim().toLowerCase(),
+        status: storeStatus,
+        commissionRate,
+        logo: storeLogo.trim(),
+        coverImage: storeCover.trim(),
+        design: {
+          slogan: storeSlogan.trim(),
+          badgeText: storeBadgeText.trim(),
+          backgroundColor: storeBackgroundColor,
+          primaryColor: storePrimaryColor,
+          accentColor: storeAccentColor,
+          textColor: storeTextColor,
+        },
+      })
+      setStoreMessage("Mağaza ayarları ve satıcı durumu canlı üretim veritabanına kaydedildi.")
+      await Promise.all([refetchLiveStores(), refetchDashboard()])
+    } catch (error) {
+      setStoreMessage(error instanceof Error ? error.message : "Mağaza ayarları kaydedilemedi.")
+    } finally {
+      setStoreSaveBusy(false)
+    }
+  }
+
   const saveLiveCategory = async () => {
     if (!categoryName.trim()) {
       setCategoryMessage("Kategori adı gerekli.")
@@ -1592,6 +1675,56 @@ const PopitryControlCenterPage = () => {
           {commerceMessage ? <Text size="small" className="text-ui-fg-subtle">{commerceMessage}</Text> : null}
         </div>
       </div>
+
+      <Container className="flex flex-col gap-y-3">
+        <Heading level="h2">Satıcı mağazaları ve vitrin tasarımı</Heading>
+        <Text size="small" className="text-ui-fg-subtle">Mağaza durumu, komisyon oranı, logo/kapak ve vitrin renkleri gerçek mağaza kaydına yazılır. Satıcı durumu da API tarafından eşitlenir.</Text>
+        {liveStoresLoading ? <Skeleton className="h-8 w-full" /> : (
+          <div className="flex flex-col gap-y-2">
+            {liveStores?.data?.map((store) => (
+              <div key={store._id || store.id} className="flex flex-wrap items-center justify-between gap-3 border-b pb-2">
+                <div className="min-w-0 flex-1">
+                  <Text size="small" weight="plus">{store.name}</Text>
+                  <Text size="xsmall" className="text-ui-fg-muted">{store.slug || "adres yok"} · {store.status || "durum yok"} · Komisyon %{Number(store.commissionRate ?? store.commission_rate ?? 0)}</Text>
+                </div>
+                <Button size="small" variant="secondary" onClick={() => openStoreEditor(store)}>Mağazayı yönet</Button>
+              </div>
+            ))}
+            {!liveStores?.data?.length ? <Text size="small" className="text-ui-fg-subtle">Henüz mağaza kaydı bulunmuyor.</Text> : null}
+          </div>
+        )}
+        {storeEditId ? (
+          <div className="rounded-lg border p-3 flex flex-col gap-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <Heading level="h3">Mağaza ayarları</Heading>
+              <Button size="small" variant="secondary" onClick={() => setStoreEditId("")}>Kapat</Button>
+            </div>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <div className="flex flex-col gap-y-1"><Text size="small" weight="plus">Mağaza adı</Text><input value={storeName} onChange={(e) => setStoreName(e.target.value)} maxLength={140} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" /></div>
+              <div className="flex flex-col gap-y-1"><Text size="small" weight="plus">Mağaza URL slug</Text><input value={storeSlug} onChange={(e) => setStoreSlug(e.target.value)} maxLength={80} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" /></div>
+              <div className="flex flex-col gap-y-1">
+                <Text size="small" weight="plus">Satıcı / mağaza durumu</Text>
+                <select value={storeStatus} onChange={(e) => setStoreStatus(e.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none">
+                  <option value="pending">İncelemede</option><option value="approved">Onaylandı</option><option value="active">Aktif</option><option value="rejected">Reddedildi</option><option value="suspended">Askıya alındı</option><option value="inactive">Pasif</option>
+                </select>
+              </div>
+              <div className="flex flex-col gap-y-1"><Text size="small" weight="plus">Komisyon (%)</Text><input type="number" min="0" max="100" step="0.1" value={storeCommission} onChange={(e) => setStoreCommission(e.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" /></div>
+              <div className="flex flex-col gap-y-1"><Text size="small" weight="plus">Logo URL</Text><input value={storeLogo} onChange={(e) => setStoreLogo(e.target.value)} maxLength={4000} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" /></div>
+              <div className="flex flex-col gap-y-1"><Text size="small" weight="plus">Kapak görseli URL</Text><input value={storeCover} onChange={(e) => setStoreCover(e.target.value)} maxLength={4000} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" /></div>
+              <div className="flex flex-col gap-y-1"><Text size="small" weight="plus">Slogan</Text><input value={storeSlogan} onChange={(e) => setStoreSlogan(e.target.value)} maxLength={180} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" /></div>
+              <div className="flex flex-col gap-y-1"><Text size="small" weight="plus">Rozet yazısı</Text><input value={storeBadgeText} onChange={(e) => setStoreBadgeText(e.target.value)} maxLength={100} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" /></div>
+              <div className="flex flex-col gap-y-1"><Text size="small" weight="plus">Arka plan rengi</Text><input type="color" value={storeBackgroundColor} onChange={(e) => setStoreBackgroundColor(e.target.value)} className="h-9 w-full" /></div>
+              <div className="flex flex-col gap-y-1"><Text size="small" weight="plus">Ana renk</Text><input type="color" value={storePrimaryColor} onChange={(e) => setStorePrimaryColor(e.target.value)} className="h-9 w-full" /></div>
+              <div className="flex flex-col gap-y-1"><Text size="small" weight="plus">Vurgu rengi</Text><input type="color" value={storeAccentColor} onChange={(e) => setStoreAccentColor(e.target.value)} className="h-9 w-full" /></div>
+              <div className="flex flex-col gap-y-1"><Text size="small" weight="plus">Metin rengi</Text><input type="color" value={storeTextColor} onChange={(e) => setStoreTextColor(e.target.value)} className="h-9 w-full" /></div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button size="small" onClick={saveStoreSettings} isLoading={storeSaveBusy}>Mağaza ayarlarını kaydet</Button>
+              {storeMessage ? <Text size="small" className="text-ui-fg-subtle">{storeMessage}</Text> : null}
+            </div>
+          </div>
+        ) : null}
+      </Container>
 
       <Container className="flex flex-col gap-y-3">
         <Heading level="h2">Kategori yönetimi</Heading>

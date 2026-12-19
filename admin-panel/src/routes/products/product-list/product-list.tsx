@@ -1,18 +1,5 @@
-import { SingleColumnPage } from "../../../components/layout/pages"
-import { useExtension } from "../../../providers/extension-provider"
-import { ProductListTable } from "./components/product-list-table"
+import { Navigate } from "react-router-dom"
 
-export const ProductList = () => {
-  const { getWidgets } = useExtension()
-
-  return (
-    <SingleColumnPage
-      widgets={{
-        after: getWidgets("product.list.after"),
-        before: getWidgets("product.list.before"),
-      }}
-    >
-      <ProductListTable />
-    </SingleColumnPage>
-  )
-}
+// The default Medusa catalog is a separate database. Popitry admins must
+// manage the production Supabase catalog from the integrated control center.
+export const ProductList = () => <Navigate to="/popitry#products" replace />

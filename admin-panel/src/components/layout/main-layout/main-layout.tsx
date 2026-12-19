@@ -205,6 +205,11 @@ const useCoreRoutes = (): Omit<INavItem, "pathname">[] => {
 
   return [
     {
+      icon: <SquaresPlus />,
+      label: "Popitry Merkezi",
+      to: "/popitry",
+    },
+    {
       icon: <ShoppingCart />,
       label: t("orders.domain"),
       to: "/orders",

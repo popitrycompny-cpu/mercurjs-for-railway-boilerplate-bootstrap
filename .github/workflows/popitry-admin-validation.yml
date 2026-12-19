@@ -6,6 +6,7 @@ on:
       - feat/popitry-one-admin-control-center-20261219
       - feat/popitry-admin-operations-20261219
       - feat/popitry-live-commerce-management-20261219
+      - feat/popitry-admin-panel-live-popitry-20261219
   pull_request:
     branches:
       - master

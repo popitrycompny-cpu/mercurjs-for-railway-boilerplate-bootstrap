@@ -33,6 +33,14 @@ export function getRouteMap({
               lazy: () => import("../../routes/home"),
             },
             {
+              path: "/popitry",
+              errorElement: <ErrorBoundary />,
+              handle: {
+                breadcrumb: () => "Popitry Yönetim Merkezi",
+              },
+              lazy: () => import("../../routes/popitry"),
+            },
+            {
               path: "/products",
               errorElement: <ErrorBoundary />,
               handle: {

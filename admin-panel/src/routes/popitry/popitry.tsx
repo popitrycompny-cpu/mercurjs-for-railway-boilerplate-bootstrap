@@ -1834,8 +1834,8 @@ const PopitryControlCenterPage = () => {
     setNotificationBusy(true)
     setNotificationMessage("")
     try {
-      const result = await adminRequest<{ success?: boolean; recipientCount?: number }>("/api/notifications", "POST", { title, message, target: notificationTarget, link })
-      setNotificationMessage("Bildirim " + formatNumber(result.recipientCount) + " kullanıcıya uygulama içi olarak kaydedildi.")
+      const result = await adminRequest<{ success?: boolean; count?: number }>("/api/notifications", "POST", { title, message, target: notificationTarget, link })
+      setNotificationMessage("Bildirim " + formatNumber(result.count) + " kullanıcıya uygulama içi olarak kaydedildi.")
       setNotificationTitle("")
       setNotificationBody("")
       setNotificationLink("")

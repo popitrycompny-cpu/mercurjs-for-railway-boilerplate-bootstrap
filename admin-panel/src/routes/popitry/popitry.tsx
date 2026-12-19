@@ -45,6 +45,13 @@ type DashboardResponse = {
 }
 
 type SiteSettings = {
+  homeHeader?: {
+    brandName?: string
+    searchPlaceholder?: string
+    showFavorites?: boolean
+    showNotifications?: boolean
+    showCart?: boolean
+  }
   siteName?: string
   logoUrl?: string
   faviconUrl?: string
@@ -471,6 +478,11 @@ const PopitryControlCenterPage = () => {
   const [logoUrl, setLogoUrl] = useState("")
   const [faviconUrl, setFaviconUrl] = useState("")
   const [appIconUrl, setAppIconUrl] = useState("")
+  const [headerBrandName, setHeaderBrandName] = useState("Popitry")
+  const [headerSearchPlaceholder, setHeaderSearchPlaceholder] = useState("Ürün, kategori veya marka ara")
+  const [headerShowFavorites, setHeaderShowFavorites] = useState(true)
+  const [headerShowNotifications, setHeaderShowNotifications] = useState(true)
+  const [headerShowCart, setHeaderShowCart] = useState(true)
   const [siteDescription, setSiteDescription] = useState("")
   const [announcementText, setAnnouncementText] = useState("")
   const [splashEnabled, setSplashEnabled] = useState(false)
@@ -1116,6 +1128,12 @@ const PopitryControlCenterPage = () => {
     setLogoUrl(settings.logoUrl || "")
     setFaviconUrl(settings.faviconUrl || "")
     setAppIconUrl(settings.appIconUrl || "")
+    const header = settings.homeHeader || {}
+    setHeaderBrandName(header.brandName || settings.siteName || "Popitry")
+    setHeaderSearchPlaceholder(header.searchPlaceholder || "Ürün, kategori veya marka ara")
+    setHeaderShowFavorites(header.showFavorites !== false)
+    setHeaderShowNotifications(header.showNotifications !== false)
+    setHeaderShowCart(header.showCart !== false)
     setSiteDescription(settings.siteDescription || "")
     setAnnouncementText(settings.announcementText || "")
     setMaintenanceMode(settings.maintenanceMode === true)
@@ -1325,6 +1343,13 @@ const PopitryControlCenterPage = () => {
           logoUrl,
           faviconUrl,
           appIconUrl,
+          homeHeader: {
+            brandName: headerBrandName,
+            searchPlaceholder: headerSearchPlaceholder,
+            showFavorites: headerShowFavorites,
+            showNotifications: headerShowNotifications,
+            showCart: headerShowCart,
+          },
           siteDescription,
           announcementText,
           maintenanceMode,
@@ -2312,6 +2337,23 @@ const PopitryControlCenterPage = () => {
           <label className="flex flex-col gap-y-1 text-sm">Uygulama simgesi URL
             <input type="url" value={appIconUrl} onChange={(event) => setAppIconUrl(event.target.value)} maxLength={500} placeholder="https://.../app-icon.png" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3" />
           </label>
+        </div>
+        <div className="rounded-lg border p-3 flex flex-col gap-y-3">
+          <Heading level="h3">Müşteri uygulaması üst çubuğu</Heading>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <label className="flex flex-col gap-y-1 text-sm">Üst çubuk marka adı
+              <input value={headerBrandName} onChange={(event) => setHeaderBrandName(event.target.value)} maxLength={120} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3" />
+            </label>
+            <label className="flex flex-col gap-y-1 text-sm">Arama alanı metni
+              <input value={headerSearchPlaceholder} onChange={(event) => setHeaderSearchPlaceholder(event.target.value)} maxLength={180} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3" />
+            </label>
+          </div>
+          <div className="flex flex-wrap gap-5 text-sm">
+            <label className="flex items-center gap-2"><input type="checkbox" checked={headerShowFavorites} onChange={(event) => setHeaderShowFavorites(event.target.checked)} />Favoriler</label>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={headerShowNotifications} onChange={(event) => setHeaderShowNotifications(event.target.checked)} />Bildirimler</label>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={headerShowCart} onChange={(event) => setHeaderShowCart(event.target.checked)} />Sepet</label>
+          </div>
+          <Text size="xsmall" className="text-ui-fg-subtle">Kaydetme işlemi müşteri uygulamasının herkese açık ayar kaynağına yazılır. Diğer gezinme sekmeleri korunur.</Text>
         </div>
         <div className="flex flex-col gap-y-1">
           <Text size="small" weight="plus">Site açıklaması</Text>

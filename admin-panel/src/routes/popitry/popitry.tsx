@@ -315,6 +315,37 @@ type LiveBanner = {
   sortOrder?: number
 }
 
+type LiveReview = {
+  _id: string
+  id?: string
+  product_id?: string
+  productName?: string
+  user_name?: string
+  title?: string
+  comment?: string
+  rating?: number
+  status?: string
+  created_at?: string
+  createdAt?: string
+}
+
+type LiveCoupon = {
+  id: string
+  _id?: string
+  code: string
+  name: string
+  description?: string
+  discount_type?: string
+  discount_value?: number
+  currency?: string
+  minimum_order?: number
+  max_redemptions?: number | null
+  redemption_count?: number
+  is_active?: boolean
+  starts_at?: string | null
+  ends_at?: string | null
+}
+
 
 const formatNumber = (value?: number) =>
   Number(value || 0).toLocaleString("tr-TR")
@@ -465,6 +496,18 @@ const PopitryControlCenterPage = () => {
   const [bannerPlacement, setBannerPlacement] = useState("home")
   const [bannerSaveBusy, setBannerSaveBusy] = useState(false)
   const [bannerMessage, setBannerMessage] = useState("")
+  const [reviewActionBusyId, setReviewActionBusyId] = useState("")
+  const [reviewMessage, setReviewMessage] = useState("")
+  const [couponCode, setCouponCode] = useState("")
+  const [couponName, setCouponName] = useState("")
+  const [couponDescription, setCouponDescription] = useState("")
+  const [couponType, setCouponType] = useState("percentage")
+  const [couponValue, setCouponValue] = useState("10")
+  const [couponMinimumOrder, setCouponMinimumOrder] = useState("0")
+  const [couponMaxRedemptions, setCouponMaxRedemptions] = useState("")
+  const [couponSaveBusy, setCouponSaveBusy] = useState(false)
+  const [couponActionBusyId, setCouponActionBusyId] = useState("")
+  const [couponMessage, setCouponMessage] = useState("")
   const [userRoleFilter, setUserRoleFilter] = useState("all")
   const [userSearch, setUserSearch] = useState("")
   const [userActionBusyId, setUserActionBusyId] = useState("")
@@ -883,6 +926,30 @@ const PopitryControlCenterPage = () => {
     queryKey: ["popitry-control-center", "live-banners", adminToken],
     enabled: Boolean(adminToken),
     queryFn: () => adminRequest<EntityListResponse<LiveBanner>>("/api/banners?limit=12&page=1"),
+    staleTime: 30_000,
+    retry: 1,
+  })
+
+  const {
+    data: liveReviews,
+    isPending: liveReviewsLoading,
+    refetch: refetchLiveReviews,
+  } = useQuery({
+    queryKey: ["popitry-control-center", "live-reviews", adminToken],
+    enabled: Boolean(adminToken),
+    queryFn: () => adminRequest<EntityListResponse<LiveReview>>("/api/reviews?limit=50&page=1"),
+    staleTime: 30_000,
+    retry: 1,
+  })
+
+  const {
+    data: liveCoupons,
+    isPending: liveCouponsLoading,
+    refetch: refetchLiveCoupons,
+  } = useQuery({
+    queryKey: ["popitry-control-center", "live-coupons", adminToken],
+    enabled: Boolean(adminToken),
+    queryFn: () => adminRequest<EntityListResponse<LiveCoupon>>("/api/coupons?limit=50&page=1"),
     staleTime: 30_000,
     retry: 1,
   })
@@ -1660,6 +1727,69 @@ const PopitryControlCenterPage = () => {
     }
   }
 
+  const moderateLiveReview = async (review: LiveReview, status: "approved" | "hidden") => {
+    const id = review.id || review._id
+    setReviewActionBusyId(id)
+    setReviewMessage("")
+    try {
+      await adminRequest("/api/reviews/" + encodeURIComponent(id) + "/status", "PUT", { status })
+      setReviewMessage(status === "approved" ? "Yorum yayınlandı." : "Yorum gizlendi.")
+      await refetchLiveReviews()
+    } catch (error) {
+      setReviewMessage(error instanceof Error ? error.message : "Yorum durumu kaydedilemedi.")
+    } finally {
+      setReviewActionBusyId("")
+    }
+  }
+
+  const createLiveCoupon = async () => {
+    const code = couponCode.trim().toUpperCase()
+    const name = couponName.trim()
+    const value = couponType === "free_shipping" ? 0 : Number(couponValue)
+    const minimumOrder = Number(couponMinimumOrder || 0)
+    const maxRedemptions = couponMaxRedemptions.trim() ? Number(couponMaxRedemptions) : null
+    if (!code || !name || !Number.isFinite(value) || value < 0 || !Number.isFinite(minimumOrder) || minimumOrder < 0 || (maxRedemptions !== null && (!Number.isInteger(maxRedemptions) || maxRedemptions < 1))) {
+      setCouponMessage("Kupon alanlarını kontrol et.")
+      return
+    }
+    setCouponSaveBusy(true)
+    setCouponMessage("")
+    try {
+      await adminRequest("/api/coupons", "POST", {
+        code, name, description: couponDescription.trim(), discount_type: couponType, discount_value: value,
+        currency: "TRY", minimum_order: minimumOrder, max_redemptions: maxRedemptions,
+        per_customer_limit: 1, applies_to: "all", target_ids: [], is_active: true
+      })
+      setCouponCode("")
+      setCouponName("")
+      setCouponDescription("")
+      setCouponValue("10")
+      setCouponMinimumOrder("0")
+      setCouponMaxRedemptions("")
+      setCouponMessage("Kupon üretim veritabanına kaydedildi.")
+      await refetchLiveCoupons()
+    } catch (error) {
+      setCouponMessage(error instanceof Error ? error.message : "Kupon oluşturulamadı.")
+    } finally {
+      setCouponSaveBusy(false)
+    }
+  }
+
+  const disableLiveCoupon = async (coupon: LiveCoupon) => {
+    const id = coupon.id || coupon._id || ""
+    if (!id || !window.confirm(coupon.code + " kuponunu pasifleştirmek istiyor musun?")) return
+    setCouponActionBusyId(id)
+    setCouponMessage("")
+    try {
+      await adminRequest("/api/coupons/" + encodeURIComponent(id), "DELETE")
+      setCouponMessage("Kupon pasifleştirildi.")
+      await refetchLiveCoupons()
+    } catch (error) {
+      setCouponMessage(error instanceof Error ? error.message : "Kupon pasifleştirilemedi.")
+    } finally {
+      setCouponActionBusyId("")
+    }
+  }
   const saveLiveBanner = async () => {
     if (!bannerTitle.trim() || !bannerImage.trim()) {
       setBannerMessage("Banner başlığı ve görsel adresi gerekli.")
@@ -2504,6 +2634,82 @@ const PopitryControlCenterPage = () => {
             {!liveBanners?.data?.length ? <Text size="small" className="text-ui-fg-subtle">Henüz banner yok.</Text> : null}
           </div>
         )}
+      </Container>
+
+      <Container className="flex flex-col gap-y-3">
+        <Heading level="h2">Yorum moderasyonu ve kuponlar</Heading>
+        <Text size="small" className="text-ui-fg-subtle">Yorumları yayınla veya gizle; indirim kuponlarını gerçek üretim tablosunda oluştur ve gerektiğinde pasifleştir.</Text>
+        <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+          <Container className="flex flex-col gap-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <Heading level="h3">Ürün yorumları</Heading>
+              <Badge color="grey">{formatNumber(liveReviews?.total)} kayıt</Badge>
+            </div>
+            {reviewMessage ? <Text size="small" className="text-ui-fg-subtle">{reviewMessage}</Text> : null}
+            {liveReviewsLoading ? <Skeleton className="h-10 w-full" /> : (
+              <div className="flex flex-col gap-y-2">
+                {(liveReviews?.data || []).map((review) => {
+                  const id = review.id || review._id
+                  const approved = ["approved", "published", "active"].includes(String(review.status || "").toLowerCase())
+                  return (
+                    <div key={id} className="flex flex-col gap-2 rounded-md border p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <Text size="small" weight="plus">{review.title || review.productName || review.product_id || "Ürün yorumu"}</Text>
+                        <Badge color={approved ? "green" : "grey"}>{review.status || "bekliyor"}</Badge>
+                      </div>
+                      <Text size="small">{review.comment || "Yorum metni yok."}</Text>
+                      <Text size="xsmall" className="text-ui-fg-muted">{review.user_name || "Müşteri"} · {review.rating ? review.rating + "/5" : "Puan yok"} · {formatDate(review.createdAt || review.created_at)}</Text>
+                      <div className="flex flex-wrap gap-2">
+                        <Button size="small" variant="secondary" disabled={approved || reviewActionBusyId === id} isLoading={reviewActionBusyId === id} onClick={() => moderateLiveReview(review, "approved")}>Yayınla</Button>
+                        <Button size="small" variant="danger" disabled={!approved || reviewActionBusyId === id} onClick={() => moderateLiveReview(review, "hidden")}>Gizle</Button>
+                      </div>
+                    </div>
+                  )
+                })}
+                {!liveReviews?.data?.length ? <Text size="small" className="text-ui-fg-subtle">Henüz yorum kaydı yok.</Text> : null}
+              </div>
+            )}
+          </Container>
+          <Container className="flex flex-col gap-y-3">
+            <Heading level="h3">Yeni indirim kuponu</Heading>
+            <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+              <input value={couponCode} onChange={(event) => setCouponCode(event.target.value.toUpperCase())} maxLength={40} placeholder="KUPON KODU" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+              <input value={couponName} onChange={(event) => setCouponName(event.target.value)} maxLength={140} placeholder="Kupon adı" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+              <select value={couponType} onChange={(event) => setCouponType(event.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none">
+                <option value="percentage">Yüzde indirim</option>
+                <option value="fixed">Sabit tutar</option>
+                <option value="free_shipping">Ücretsiz kargo</option>
+              </select>
+              <input value={couponValue} onChange={(event) => setCouponValue(event.target.value)} disabled={couponType === "free_shipping"} type="number" min="0" max={couponType === "percentage" ? "100" : undefined} placeholder="İndirim değeri" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+              <input value={couponMinimumOrder} onChange={(event) => setCouponMinimumOrder(event.target.value)} type="number" min="0" placeholder="Minimum sepet (TRY)" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+              <input value={couponMaxRedemptions} onChange={(event) => setCouponMaxRedemptions(event.target.value)} type="number" min="1" placeholder="Maksimum kullanım (boş = sınırsız)" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+            </div>
+            <textarea value={couponDescription} onChange={(event) => setCouponDescription(event.target.value)} maxLength={1000} rows={2} placeholder="Kupon açıklaması (isteğe bağlı)" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base rounded-md border p-3 outline-none" />
+            <div className="flex flex-wrap items-center gap-2">
+              <Button size="small" onClick={createLiveCoupon} isLoading={couponSaveBusy}>Kupon oluştur</Button>
+              {couponMessage ? <Text size="small" className="text-ui-fg-subtle">{couponMessage}</Text> : null}
+            </div>
+            <Heading level="h3">Mevcut kuponlar</Heading>
+            {liveCouponsLoading ? <Skeleton className="h-10 w-full" /> : (
+              <div className="flex flex-col gap-y-2">
+                {(liveCoupons?.data || []).map((coupon) => {
+                  const id = coupon.id || coupon._id || ""
+                  return (
+                    <div key={id} className="flex flex-wrap items-center gap-2 rounded-md border p-2">
+                      <div className="min-w-0 flex-1">
+                        <Text size="small" weight="plus">{coupon.code} · {coupon.name}</Text>
+                        <Text size="xsmall" className="text-ui-fg-muted">{coupon.discount_type || "percentage"} · {formatNumber(coupon.discount_value)} · {formatNumber(coupon.redemption_count)} kullanım</Text>
+                      </div>
+                      <Badge color={coupon.is_active ? "green" : "grey"}>{coupon.is_active ? "Aktif" : "Pasif"}</Badge>
+                      <Button size="small" variant="danger" disabled={!coupon.is_active || couponActionBusyId === id} isLoading={couponActionBusyId === id} onClick={() => disableLiveCoupon(coupon)}>Pasifleştir</Button>
+                    </div>
+                  )
+                })}
+                {!liveCoupons?.data?.length ? <Text size="small" className="text-ui-fg-subtle">Henüz kupon yok.</Text> : null}
+              </div>
+            )}
+          </Container>
+        </div>
       </Container>
 
       <div className="flex flex-col gap-y-3">

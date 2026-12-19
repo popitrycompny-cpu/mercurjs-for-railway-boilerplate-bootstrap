@@ -99,4 +99,6 @@ export const PopitryEditorPage = () => {
   )
 }
 
+export const Component = PopitryEditorPage
+
 export default PopitryEditorPage

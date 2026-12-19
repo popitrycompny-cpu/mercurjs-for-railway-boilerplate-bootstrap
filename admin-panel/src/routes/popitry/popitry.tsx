@@ -1992,18 +1992,10 @@ const PopitryControlCenterPage = () => {
       </Container>
 
       <Container className="flex flex-col gap-y-2">
-        <Heading level="h2">Mercury yönetim modülleri</Heading>
+        <Heading level="h2">Veri kaynağı ve yönetim kapsamı</Heading>
         <Text size="small" className="text-ui-fg-subtle">
-          Standart ticaret işlemleri tek Mercury panelinde kalır; ürün, sipariş, stok, müşteri, satıcı, kampanya ve mağaza ayarları bu ekranlardan yönetilir.
+          Bu merkezdeki ürün, sipariş, mağaza, kategori, banner, satış ve finans kayıtları Popitry üretim Supabase veritabanından okunur. Eski Mercury örnek veritabanının kayıtları Popitry müşteri verisi olarak gösterilmez.
         </Text>
-        <div className="flex flex-wrap gap-2">
-          <Button size="small" variant="secondary" asChild><a href="/products">Ürünler</a></Button>
-          <Button size="small" variant="secondary" asChild><a href="/orders">Siparişler</a></Button>
-          <Button size="small" variant="secondary" asChild><a href="/sellers">Satıcılar</a></Button>
-          <Button size="small" variant="secondary" asChild><a href="/customers">Müşteriler</a></Button>
-          <Button size="small" variant="secondary" asChild><a href="/promotions">Kampanyalar</a></Button>
-          <Button size="small" variant="secondary" asChild><a href="/settings/store">Mağaza ayarları</a></Button>
-        </div>
       </Container>
     </div>
   )

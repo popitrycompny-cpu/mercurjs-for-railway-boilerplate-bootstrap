@@ -1144,7 +1144,7 @@ const PopitryControlCenterPage = () => {
                 <div key={member.id} className="flex items-center justify-between gap-2 border-b pb-2">
                   <div className="flex min-w-0 flex-col">
                     <Text size="small" weight="plus">{member.name || member.email}</Text>
-                    <Text size="xsmall" color="secondary">{member.role} · {member.email}</Text>
+                    <Text size="xsmall" className="text-ui-fg-subtle">{member.role} · {member.email}</Text>
                   </div>
                   <Button
                     size="small"

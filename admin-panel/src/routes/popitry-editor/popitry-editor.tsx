@@ -3,27 +3,25 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 
 import { sdk } from "../../lib/client"
+import {
+  getPopitryAdminToken,
+  savePopitryAdminToken,
+} from "../../lib/popitry-admin-session"
 
 const CANVAS_URL = "https://fluttercanvas-studio.pages.dev"
 const ADMINIUM_FUNCTION_URL = "https://xakkmdhjsfajsgqbeqdt.supabase.co/functions/v1/adminium-api"
 const ADMINIUM_PUBLISHABLE_KEY = "sb_publishable_BOcuwjz6IVhXDnEozivW7g__3ef4xFw"
-const SSO_STORAGE_KEY = "popitry_adminium_sso_token"
 
 type SsoResponse = {
   token?: string
   requires2FA?: boolean
   tempToken?: string
   message?: string
+  expiresIn?: number
 }
 
 export const PopitryEditorPage = () => {
-  const [token, setToken] = useState<string | null>(() => {
-    try {
-      return window.sessionStorage.getItem(SSO_STORAGE_KEY)
-    } catch {
-      return null
-    }
-  })
+  const [token, setToken] = useState<string | null>(() => getPopitryAdminToken())
   const autoAttempted = useRef(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
@@ -45,7 +43,7 @@ export const PopitryEditorPage = () => {
       if (!result.token) {
         throw new Error(result.message || "Popitry yönetici oturumu kurulamadı.")
       }
-      window.sessionStorage.setItem(SSO_STORAGE_KEY, result.token)
+      savePopitryAdminToken(result.token, result.expiresIn)
       setToken(result.token)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Güvenli Popitry bağlantısı kurulamadı.")
@@ -81,7 +79,7 @@ export const PopitryEditorPage = () => {
       if (!response.ok || !result.token) {
         throw new Error(result?.message || "İki aşamalı doğrulama başarısız.")
       }
-      window.sessionStorage.setItem(SSO_STORAGE_KEY, result.token)
+      savePopitryAdminToken(result.token, result.expiresIn)
       setToken(result.token)
       setTwoFactorToken("")
       setTwoFactorCode("")

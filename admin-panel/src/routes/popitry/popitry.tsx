@@ -652,6 +652,7 @@ const PopitryControlCenterPage = () => {
     const payload = await response.json().catch(() => ({}))
     if (response.status === 401) {
       try { clearPopitryAdminToken() } catch {}
+      ssoAutoAttempted.current = false
       setAdminToken(null)
       throw new Error("Yönetici oturumu sona erdi. Yeniden bağlan.")
     }
@@ -684,7 +685,8 @@ const PopitryControlCenterPage = () => {
       const payload = await response.json()
       if (response.status === 401) {
         try { clearPopitryAdminToken() } catch {}
-        setAdminToken(null)
+        ssoAutoAttempted.current = false
+      setAdminToken(null)
         throw new Error("Popitry yönetici oturumu sona erdi. Yeniden bağlan.")
       }
       if (!response.ok) {
@@ -823,7 +825,8 @@ const PopitryControlCenterPage = () => {
       const payload = await response.json()
       if (response.status === 401) {
         try { clearPopitryAdminToken() } catch {}
-        setAdminToken(null)
+        ssoAutoAttempted.current = false
+      setAdminToken(null)
         throw new Error("Yönetici oturumu sona erdi. Tekrar bağlan.")
       }
       if (!response.ok || payload?.success !== true) {
@@ -1079,7 +1082,8 @@ const PopitryControlCenterPage = () => {
       const payload = await response.json()
       if (response.status === 401) {
         try { clearPopitryAdminToken() } catch {}
-        setAdminToken(null)
+        ssoAutoAttempted.current = false
+      setAdminToken(null)
         throw new Error("Popitry yönetici oturumu sona erdi. Yeniden bağlan.")
       }
       if (!response.ok) throw new Error(payload?.message || "Site ayarları okunamadı.")
@@ -1260,7 +1264,8 @@ const PopitryControlCenterPage = () => {
       const payload = await response.json()
       if (response.status === 401) {
         try { clearPopitryAdminToken() } catch {}
-        setAdminToken(null)
+        ssoAutoAttempted.current = false
+      setAdminToken(null)
         throw new Error("Yönetici oturumu sona erdi. Tekrar bağlan.")
       }
       if (!response.ok || payload?.success !== true) {
@@ -1307,7 +1312,8 @@ const PopitryControlCenterPage = () => {
       const payload = await response.json()
       if (response.status === 401) {
         try { clearPopitryAdminToken() } catch {}
-        setAdminToken(null)
+        ssoAutoAttempted.current = false
+      setAdminToken(null)
         throw new Error("Yönetici oturumu sona erdi. Tekrar bağlan.")
       }
       if (!response.ok || payload?.success !== true) {
@@ -1374,7 +1380,8 @@ const PopitryControlCenterPage = () => {
       const payload = await response.json()
       if (response.status === 401) {
         try { clearPopitryAdminToken() } catch {}
-        setAdminToken(null)
+        ssoAutoAttempted.current = false
+      setAdminToken(null)
         throw new Error("Yönetici oturumu sona erdi. Tekrar bağlan.")
       }
       if (!response.ok || payload?.success !== true) {

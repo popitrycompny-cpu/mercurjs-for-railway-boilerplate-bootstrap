@@ -1360,6 +1360,24 @@ const PopitryControlCenterPage = () => {
     }
   }
 
+  const confirmCashOnDeliveryPayment = async (order: LiveOrder) => {
+    const id = order._id || order.id || ""
+    const paymentStatus = order.paymentStatus || order.payment_status || ""
+    if (!id || order.paymentMethod !== "cash_on_delivery" || order.status !== "delivered" || paymentStatus !== "pending") return
+    const orderLabel = order.orderNumber || order.order_number || id
+    if (!window.confirm(`${orderLabel} siparişinin kapıda ödeme tutarını tahsil ettiğini onaylıyor musun? Bu işlem satıcı hakedişini oluşturur.`)) return
+    setOrderSaveBusyId(id)
+    setCommerceMessage("")
+    try {
+      await adminRequest("/api/orders/" + encodeURIComponent(id) + "/payment", "PUT", { status: "paid" })
+      setCommerceMessage("Kapıda ödeme tahsilatı onaylandı; satıcı hakedişi gerçek finans defterine işlendi.")
+      await Promise.all([refetchLiveOrders(), refetchDashboard(), refetchSalesAnalytics()])
+    } catch (error) {
+      setCommerceMessage(error instanceof Error ? error.message : "Ödeme tahsilatı onaylanamadı.")
+    } finally {
+      setOrderSaveBusyId("")
+    }
+  }
   const openStoreEditor = (store: LiveStore) => {
     const design = store.design && typeof store.design === "object" ? store.design : {}
     const profile = store.profile && typeof store.profile === "object" ? store.profile : {}
@@ -2268,6 +2286,9 @@ const PopitryControlCenterPage = () => {
                       <option value="pending">Bekliyor</option><option value="processing">Hazırlanıyor</option><option value="shipped">Kargoda</option><option value="delivered">Teslim edildi</option><option value="cancelled">İptal</option>
                     </select>
                     <Button size="small" variant="secondary" disabled={(orderStatusDrafts[id] || order.status) === order.status || orderSaveBusyId === id} isLoading={orderSaveBusyId === id} onClick={() => updateLiveOrder(order)}>Durumu kaydet</Button>
+                    {order.paymentMethod === "cash_on_delivery" && order.status === "delivered" && (order.paymentStatus || order.payment_status) === "pending" ? (
+                      <Button size="small" variant="secondary" disabled={orderSaveBusyId === id} isLoading={orderSaveBusyId === id} onClick={() => confirmCashOnDeliveryPayment(order)}>Ödeme tahsil edildi</Button>
+                    ) : null}
                   </div>
                 )
               })}

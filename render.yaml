@@ -8,9 +8,9 @@ services:
       - key: VITE_MEDUSA_BACKEND_URL
         value: https://popitry-mercur-api.onrender.com
       - key: VITE_MEDUSA_STOREFRONT_URL
-        value: https://popitry-web-live.vercel.app
+        value: https://popitry-customer-web.pages.dev
       - key: VITE_MEDUSA_VENDOR_URL
-        value: https://popitry-mercur-vendor.onrender.com
+        value: https://popitry-seller-web.pages.dev
 
   - type: static_site
     name: popitry-mercur-vendor
@@ -21,4 +21,4 @@ services:
       - key: NEXT_PUBLIC_MEDUSA_BACKEND_URL
         value: https://popitry-mercur-api.onrender.com
       - key: VITE_MEDUSA_STOREFRONT_URL
-        value: https://popitry-web-live.vercel.app
+        value: https://popitry-customer-web.pages.dev

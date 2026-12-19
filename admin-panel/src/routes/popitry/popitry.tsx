@@ -8,8 +8,6 @@ const ADMINIUM_FUNCTION_URL =
   "https://xakkmdhjsfajsgqbeqdt.supabase.co/functions/v1/adminium-api"
 const ADMINIUM_PUBLISHABLE_KEY =
   "sb_publishable_BOcuwjz6IVhXDnEozivW7g__3ef4xFw"
-const COMMERCE_API_URL =
-  "https://popitry-api-edge.popitrycompny.workers.dev"
 const CUSTOMER_STORE_URL = "https://popitry-customer-web.pages.dev"
 const SELLER_PORTAL_URL = "https://popitry-seller-web.pages.dev"
 const CANVAS_URL = "https://fluttercanvas-studio.pages.dev"
@@ -44,12 +42,6 @@ type DashboardResponse = {
     currency?: string
     created_at?: string
   }>
-}
-
-type CommerceHealth = {
-  ok?: boolean
-  service?: string
-  databaseConnected?: boolean
 }
 
 type SiteSettings = {
@@ -688,29 +680,6 @@ const PopitryControlCenterPage = () => {
     retry: 1,
   })
 
-  const {
-    data: commerceHealth,
-    isPending: commerceHealthLoading,
-    isError: commerceHealthError,
-    refetch: refetchCommerceHealth,
-    isFetching: commerceHealthFetching,
-  } = useQuery({
-    queryKey: ["popitry-control-center", "commerce-health"],
-    queryFn: async () => {
-      const response = await fetch(COMMERCE_API_URL + "/api/dashboard/health", {
-        method: "GET",
-        headers: { accept: "application/json", "cache-control": "no-cache" },
-        cache: "no-store",
-      })
-      const payload = await response.json()
-      if (!response.ok) throw new Error(payload?.message || "Commerce API sağlık kontrolü başarısız.")
-      return payload as CommerceHealth
-    },
-    staleTime: 15_000,
-    refetchInterval: 30_000,
-    retry: 1,
-  })
-
   const connectPopitry = useCallback(async () => {
     setSsoBusy(true)
     setSsoError("")
@@ -1342,7 +1311,6 @@ const PopitryControlCenterPage = () => {
   const refreshAll = async () => {
     await Promise.all([
       refetchDashboard(),
-      refetchCommerceHealth(),
       refetchMercuryHealth(),
       refetchSiteSettings(),
       refetchSalesAnalytics(),
@@ -2116,23 +2084,7 @@ const PopitryControlCenterPage = () => {
           </Text>
           <div><Button size="small" variant="secondary" onClick={() => refetchMercuryHealth()} isLoading={mercuryHealthFetching}>Tekrar kontrol et</Button></div>
         </Container>
-        <Container className="flex flex-col gap-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-col gap-y-1">
-              <Heading level="h2">Popitry Commerce API</Heading>
-              <Text size="small" className="text-ui-fg-subtle">Cloudflare Worker → Supabase üretim veritabanı</Text>
-            </div>
-            {commerceHealthLoading ? <Badge color="grey">Kontrol ediliyor</Badge>
-              : commerceHealthError || !commerceHealth?.databaseConnected ? <Badge color="red">Bağlantı sorunu</Badge>
-              : <Badge color="green">Veritabanı bağlı</Badge>}
-          </div>
-          <Text size="small" className="text-ui-fg-subtle">
-            {commerceHealthLoading ? "Üretim API kontrol ediliyor…"
-              : commerceHealthError ? "Canlı Commerce API sağlık kontrolü başarısız."
-              : `${commerceHealth?.service || "Popitry Commerce API"} · Supabase veritabanı: ${commerceHealth?.databaseConnected ? "bağlı" : "bağlı değil"}`}
-          </Text>
-          <div><Button size="small" variant="secondary" onClick={() => refetchCommerceHealth()} isLoading={commerceHealthFetching}>Tekrar kontrol et</Button></div>
-        </Container>
+
       </div>
 
       <div className="flex flex-col gap-y-2">

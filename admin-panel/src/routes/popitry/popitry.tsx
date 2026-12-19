@@ -251,6 +251,15 @@ type LiveStore = {
   profile?: { logo?: string; coverImage?: string }
 }
 
+type LiveMediaAsset = {
+  id: string
+  original_name: string
+  content_type: string
+  size_bytes: number
+  url: string
+  created_at: string
+}
+
 type LiveBanner = {
   _id: string
   id?: string
@@ -380,6 +389,9 @@ const PopitryControlCenterPage = () => {
   const [productCategoryId, setProductCategoryId] = useState("")
   const [productStoreId, setProductStoreId] = useState("")
   const [productImageUrl, setProductImageUrl] = useState("")
+  const [mediaPickerOpen, setMediaPickerOpen] = useState(false)
+  const [mediaUploadBusy, setMediaUploadBusy] = useState(false)
+  const [mediaMessage, setMediaMessage] = useState("")
   const [categoryName, setCategoryName] = useState("")
   const [categorySaveBusy, setCategorySaveBusy] = useState(false)
   const [categoryMessage, setCategoryMessage] = useState("")
@@ -756,6 +768,18 @@ const PopitryControlCenterPage = () => {
   })
 
   const {
+    data: mediaAssets,
+    isPending: mediaAssetsLoading,
+    refetch: refetchMediaAssets,
+  } = useQuery({
+    queryKey: ["popitry-control-center", "media-assets", adminToken],
+    enabled: Boolean(adminToken),
+    queryFn: () => adminRequest<EntityListResponse<LiveMediaAsset>>("/api/media/assets?limit=60&page=1"),
+    staleTime: 30_000,
+    retry: 1,
+  })
+
+  const {
     data: liveBanners,
     isPending: liveBannersLoading,
     refetch: refetchLiveBanners,
@@ -940,6 +964,37 @@ const PopitryControlCenterPage = () => {
       setProductImageUrl(product.imageUrl || product.image || "")
     }
     setProductDialogOpen(true)
+  }
+
+  const uploadProductMedia = async (file: File) => {
+    const allowed = ["image/jpeg", "image/png", "image/webp", "image/avif", "image/gif"]
+    if (!allowed.includes(file.type) || file.size > 8 * 1024 * 1024) {
+      setMediaMessage("JPEG, PNG, WebP, AVIF veya GIF dosyası seç. En fazla 8 MB.")
+      return
+    }
+    setMediaUploadBusy(true)
+    setMediaMessage("")
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(String(reader.result || ""))
+        reader.onerror = () => reject(new Error("Dosya okunamadı."))
+        reader.readAsDataURL(file)
+      })
+      const dataBase64 = dataUrl.split(",")[1] || ""
+      const result = await adminRequest<{ success: boolean; data: LiveMediaAsset }>(
+        "/api/media/assets",
+        "POST",
+        { fileName: file.name, contentType: file.type, dataBase64 },
+      )
+      setProductImageUrl(result.data.url)
+      setMediaMessage("Görsel medya kütüphanesine yüklendi ve ürüne seçildi.")
+      await refetchMediaAssets()
+    } catch (error) {
+      setMediaMessage(error instanceof Error ? error.message : "Görsel yüklenemedi.")
+    } finally {
+      setMediaUploadBusy(false)
+    }
   }
 
   const saveLiveProduct = async () => {
@@ -1620,8 +1675,29 @@ const PopitryControlCenterPage = () => {
               </div>
               <div className="flex flex-col gap-y-1 md:col-span-2">
                 <Text size="small" weight="plus">Ürün görseli</Text>
-                <input value={productImageUrl} onChange={(event) => setProductImageUrl(event.target.value)} maxLength={2000} placeholder="Mevcut görsel URL'si" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
-                <Text size="xsmall" className="text-ui-fg-muted">Bu sürümde mevcut görsel URL'si korunabilir veya değiştirilebilir. Medya kütüphanesinden dosya seçme/yükleme henüz bağlı değil.</Text>
+                {productImageUrl ? <img src={productImageUrl} alt="Seçili ürün görseli" className="h-28 w-28 rounded-lg border object-cover" /> : null}
+                <input value={productImageUrl} onChange={(event) => setProductImageUrl(event.target.value)} maxLength={2000} placeholder="Görsel URL'si (isteğe bağlı)" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+                <div className="flex flex-wrap gap-2">
+                  <Button size="small" type="button" variant="secondary" onClick={() => { setMediaPickerOpen((open) => !open); setMediaMessage(""); }}>
+                    {mediaPickerOpen ? "Kütüphaneyi kapat" : "Medya kütüphanesinden seç"}
+                  </Button>
+                  <label className="border-ui-border-base bg-ui-bg-field text-ui-fg-base inline-flex h-8 cursor-pointer items-center rounded-md border px-3 text-sm">
+                    {mediaUploadBusy ? "Yükleniyor…" : "Yeni görsel yükle"}
+                    <input type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/gif" disabled={mediaUploadBusy} className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadProductMedia(file); event.currentTarget.value = ""; }} />
+                  </label>
+                </div>
+                {mediaMessage ? <Text size="xsmall" className="text-ui-fg-subtle">{mediaMessage}</Text> : null}
+                {mediaPickerOpen ? (
+                  <div className="border-ui-border-base grid max-h-64 grid-cols-2 gap-2 overflow-y-auto rounded-lg border p-2 sm:grid-cols-4">
+                    {mediaAssetsLoading ? <Text size="small">Medya kütüphanesi yükleniyor…</Text>
+                      : mediaAssets?.data?.length ? mediaAssets.data.map((asset) => (
+                        <button key={asset.id} type="button" onClick={() => { setProductImageUrl(asset.url); setMediaMessage(asset.original_name + " seçildi."); setMediaPickerOpen(false); }} className="border-ui-border-base hover:bg-ui-bg-subtle flex min-w-0 flex-col gap-1 rounded-md border p-1 text-left">
+                          <img src={asset.url} alt={asset.original_name} className="h-20 w-full rounded object-cover" />
+                          <span className="truncate text-xs">{asset.original_name}</span>
+                        </button>
+                      )) : <Text size="small" className="text-ui-fg-subtle">Kütüphane henüz boş. “Yeni görsel yükle” ile ilk görseli ekleyebilirsin.</Text>}
+                  </div>
+                ) : null}
               </div>
             </div>
             {productMessage ? <Text size="small" className="text-ui-fg-error">{productMessage}</Text> : null}

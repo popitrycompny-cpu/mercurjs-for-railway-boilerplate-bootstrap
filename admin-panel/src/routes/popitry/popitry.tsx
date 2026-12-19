@@ -1238,9 +1238,9 @@ const PopitryControlCenterPage = () => {
     setMessage: (message: string) => void,
     destination: string,
   ) => {
-    const allowed = ["image/jpeg", "image/png", "image/webp", "image/avif", "image/gif"]
-    if (!allowed.includes(file.type) || file.size > 8 * 1024 * 1024) {
-      setMessage("JPEG, PNG, WebP, AVIF veya GIF dosyası seç. En fazla 8 MB.")
+    const allowed = ["image/jpeg", "image/png", "image/webp", "image/gif"]
+    if (!allowed.includes(file.type) || file.size > 4 * 1024 * 1024) {
+      setMessage("JPEG, PNG, WebP veya GIF dosyası seç. En fazla 4 MB.")
       return
     }
     setMediaUploadBusy(true)

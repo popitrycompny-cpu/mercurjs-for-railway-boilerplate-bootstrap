@@ -1769,12 +1769,11 @@ const PopitryControlCenterPage = () => {
       </Container>
 
       <div className="flex flex-col gap-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-col gap-y-1">
           <Heading level="h2">Finans, güvenlik ve ekip</Heading>
-            <Text size="small" className="text-ui-fg-subtle">
-              Canlı üretim API'sinden gelen yönetici verileri. Ziyaretçi trafiği henüz ayrı bir ölçüm kaynağı olarak kurulmadı.
-            </Text>
-          </div>
+          <Text size="small" className="text-ui-fg-subtle">
+            Canlı üretim API'sinden gelen yönetici verileri. Ziyaretçi trafiği henüz ayrı bir ölçüm kaynağı olarak kurulmadı.
+          </Text>
         </div>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
           <Container className="flex flex-col gap-y-2">

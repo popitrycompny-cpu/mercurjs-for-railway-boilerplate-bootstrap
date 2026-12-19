@@ -1365,12 +1365,12 @@ const PopitryControlCenterPage = () => {
     const paymentStatus = order.paymentStatus || order.payment_status || ""
     if (!id || order.paymentMethod !== "cash_on_delivery" || order.status !== "delivered" || paymentStatus !== "pending") return
     const orderLabel = order.orderNumber || order.order_number || id
-    if (!window.confirm(`${orderLabel} siparişinin kapıda ödeme tutarını tahsil ettiğini onaylıyor musun? Bu işlem satıcı hakedişini oluşturur.`)) return
+    if (!window.confirm(`${orderLabel} siparişinin kapıda ödeme tutarını tahsil ettiğini onaylıyor musun? Bu işlem siparişin ödeme durumunu tahsil edildi olarak işaretler.`)) return
     setOrderSaveBusyId(id)
     setCommerceMessage("")
     try {
       await adminRequest("/api/orders/" + encodeURIComponent(id) + "/payment", "PUT", { status: "paid" })
-      setCommerceMessage("Kapıda ödeme tahsilatı onaylandı; satıcı hakedişi gerçek finans defterine işlendi.")
+      setCommerceMessage("Kapıda ödeme tahsilatı onaylandı.")
       await Promise.all([refetchLiveOrders(), refetchDashboard(), refetchSalesAnalytics()])
     } catch (error) {
       setCommerceMessage(error instanceof Error ? error.message : "Ödeme tahsilatı onaylanamadı.")

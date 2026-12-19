@@ -14,7 +14,8 @@ import { StoreCurrencySection } from "./components/store-currency-section"
 type ServiceState = "checking" | "online" | "offline"
 
 const LEGACY_API = "https://popitry-production-mongo.onrender.com"
-const MERCUR_API = import.meta.env.VITE_MEDUSA_BACKEND_URL?.replace(/\\/$/, "") || "https://popitry-mercur-api.onrender.com"
+const configuredMercurApi = import.meta.env.VITE_MEDUSA_BACKEND_URL?.trim() || "https://popitry-mercur-api.onrender.com"
+const MERCUR_API = configuredMercurApi.endsWith("/") ? configuredMercurApi.slice(0, -1) : configuredMercurApi
 
 const ConnectionStatus = ({ label, url }: { label: string; url: string }) => {
   const [state, setState] = useState<ServiceState>("checking")

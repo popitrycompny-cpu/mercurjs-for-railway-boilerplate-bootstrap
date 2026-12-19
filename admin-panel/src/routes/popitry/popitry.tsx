@@ -2638,7 +2638,7 @@ const PopitryControlCenterPage = () => {
                 <div><Text size="xsmall" className="text-ui-fg-muted">Şirket</Text><Text size="small">{String(storeKycDetails.companyName || "—")}</Text></div>
                 <div><Text size="xsmall" className="text-ui-fg-muted">Vergi numarası</Text><Text size="small">{String(storeKycDetails.taxNumber || "—")}</Text></div>
                 <div><Text size="xsmall" className="text-ui-fg-muted">Vergi dairesi</Text><Text size="small">{String(storeKycDetails.taxOffice || "—")}</Text></div>
-                <div><Text size="xsmall" className="text-ui-fg-muted">IBAN</Text><Text size="small" tabularNums>{String(storeKycDetails.iban || "—")}</Text></div>
+                <div><Text size="xsmall" className="text-ui-fg-muted">IBAN</Text><Text size="small">{String(storeKycDetails.iban || "—")}</Text></div>
                 <div><Text size="xsmall" className="text-ui-fg-muted">Kategori</Text><Text size="small">{String(storeKycDetails.category || "—")}</Text></div>
               </div>
             </div>

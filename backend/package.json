@@ -17,7 +17,7 @@
     "ib": "init-backend",
     "ensure-publishable-key": "medusa exec ./src/scripts/ensure-publishable-key.ts",
     "init-algolia": "node .medusa/server/src/scripts/init-algolia.js",
-    "start": "if [ \"${BOOTSTRAP_ADMIN_ON_START:-false}\" = \"true\" ]; then if [ -z \"$BOOTSTRAP_ADMIN_EMAIL\" ] || [ -z \"$BOOTSTRAP_ADMIN_PASSWORD\" ]; then echo \"Bootstrap requested but BOOTSTRAP_ADMIN_EMAIL/BOOTSTRAP_ADMIN_PASSWORD are missing\"; exit 1; fi; pnpm exec medusa user -e \"$BOOTSTRAP_ADMIN_EMAIL\" -p \"$BOOTSTRAP_ADMIN_PASSWORD\" || exit $?; else echo \"bootstrap-admin=skipped (set BOOTSTRAP_ADMIN_ON_START=true for one-time setup)\"; fi; init-backend && pnpm run ensure-publishable-key && pnpm run init-algolia && cd .medusa/server && medusa start",
+    "start": "if [ \"${BOOTSTRAP_ADMIN_ON_START:-false}\" = \"true\" ]; then if [ -z \"$BOOTSTRAP_ADMIN_EMAIL\" ] || [ -z \"$BOOTSTRAP_ADMIN_PASSWORD\" ]; then echo \"Bootstrap requested but BOOTSTRAP_ADMIN_EMAIL/BOOTSTRAP_ADMIN_PASSWORD are missing\"; exit 1; fi; pnpm exec medusa user -e \"$BOOTSTRAP_ADMIN_EMAIL\" -p \"$BOOTSTRAP_ADMIN_PASSWORD\" || exit $?; else echo \"bootstrap-admin=skipped (set BOOTSTRAP_ADMIN_ON_START=true for one-time setup)\"; fi; init-backend && pnpm run ensure-publishable-key && pnpm run init-algolia && cd .medusa/server && medusa start --host 0.0.0.0 --port ${PORT:-10000}",
     "dev": "medusa develop",
     "seed": "medusa exec ./src/scripts/seed.ts",
     "test:integration:http": "TEST_TYPE=integration:http NODE_OPTIONS=--experimental-vm-modules jest --silent=false --runInBand --forceExit",

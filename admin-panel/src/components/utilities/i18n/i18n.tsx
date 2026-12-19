@@ -1,5 +1,4 @@
 import i18n from "i18next"
-import LanguageDetector from "i18next-browser-languagedetector"
 import { initReactI18next } from "react-i18next"
 
 import { defaultI18nOptions } from "../../../i18n/config"
@@ -9,15 +8,14 @@ export const I18n = () => {
     return null
   }
 
-  i18n
-    .use(
-      new LanguageDetector(null, {
-        lookupCookie: "lng",
-        lookupLocalStorage: "lng",
-      })
-    )
-    .use(initReactI18next)
-    .init(defaultI18nOptions)
+  // Keep the Popitry admin in Turkish by default. Do not let an old
+  // browser language cookie/localStorage value silently switch it to English.
+  i18n.use(initReactI18next).init({
+    ...defaultI18nOptions,
+    lng: "tr",
+    fallbackLng: "tr",
+    detection: undefined,
+  })
 
   return null
 }

@@ -184,6 +184,74 @@ type PopiChatMessage = {
   content: string
 }
 
+type EntityListResponse<T> = {
+  data: T[]
+  total: number
+  page: number
+  limit: number
+  pagination?: { total: number; totalPages: number; page: number; limit: number }
+}
+
+type LiveProduct = {
+  _id: string
+  id?: string
+  name: string
+  sku?: string
+  slug?: string
+  description?: string
+  price: number
+  salePrice?: number | null
+  sale_price?: number | null
+  stock?: number
+  stock_available?: number
+  status?: string
+  image?: string
+  imageUrl?: string
+  store_id?: string
+  category?: string
+}
+
+type LiveOrder = {
+  _id: string
+  id?: string
+  orderNumber?: string
+  order_number?: string
+  userName?: string
+  userEmail?: string
+  totalAmount?: number
+  total?: number
+  currency?: string
+  status: string
+  paymentStatus?: string
+  payment_status?: string
+  paymentMethod?: string
+  createdAt?: string
+  created_at?: string
+  carrier?: string
+  trackingNumber?: string
+}
+
+type LiveCategory = {
+  _id: string
+  id?: string
+  name: string
+  slug?: string
+  isActive?: boolean
+}
+
+type LiveBanner = {
+  _id: string
+  id?: string
+  title: string
+  subtitle?: string
+  image?: string
+  linkUrl?: string
+  placement?: string
+  status?: string
+  sortOrder?: number
+}
+
+
 const formatNumber = (value?: number) =>
   Number(value || 0).toLocaleString("tr-TR")
 
@@ -288,6 +356,29 @@ const PopitryControlCenterPage = () => {
   const [popiChatBusy, setPopiChatBusy] = useState(false)
   const [staffActionMessage, setStaffActionMessage] = useState("")
   const [staffBusyId, setStaffBusyId] = useState("")
+  const [productDialogOpen, setProductDialogOpen] = useState(false)
+  const [productEditId, setProductEditId] = useState("")
+  const [productName, setProductName] = useState("")
+  const [productSku, setProductSku] = useState("")
+  const [productDescription, setProductDescription] = useState("")
+  const [productPrice, setProductPrice] = useState("")
+  const [productSalePrice, setProductSalePrice] = useState("")
+  const [productStock, setProductStock] = useState("0")
+  const [productStatus, setProductStatus] = useState("active")
+  const [productImageUrl, setProductImageUrl] = useState("")
+  const [productSaveBusy, setProductSaveBusy] = useState(false)
+  const [productMessage, setProductMessage] = useState("")
+  const [orderStatusDrafts, setOrderStatusDrafts] = useState<Record<string, string>>({})
+  const [orderCarrier, setOrderCarrier] = useState("")
+  const [orderTracking, setOrderTracking] = useState("")
+  const [orderSaveBusyId, setOrderSaveBusyId] = useState("")
+  const [commerceMessage, setCommerceMessage] = useState("")
+  const [bannerTitle, setBannerTitle] = useState("")
+  const [bannerImage, setBannerImage] = useState("")
+  const [bannerTarget, setBannerTarget] = useState("")
+  const [bannerPlacement, setBannerPlacement] = useState("home")
+  const [bannerSaveBusy, setBannerSaveBusy] = useState(false)
+  const [bannerMessage, setBannerMessage] = useState("")
 
   async function adminRequest<T>(
     endpoint: string,
@@ -581,6 +672,58 @@ const PopitryControlCenterPage = () => {
   })
 
   const {
+    data: liveProducts,
+    isPending: liveProductsLoading,
+    isError: liveProductsError,
+    refetch: refetchLiveProducts,
+  } = useQuery({
+    queryKey: ["popitry-control-center", "live-products", adminToken],
+    enabled: Boolean(adminToken),
+    queryFn: () => adminRequest<EntityListResponse<LiveProduct>>("/api/products?limit=12&page=1"),
+    staleTime: 20_000,
+    refetchInterval: 60_000,
+    retry: 1,
+  })
+
+  const {
+    data: liveOrders,
+    isPending: liveOrdersLoading,
+    isError: liveOrdersError,
+    refetch: refetchLiveOrders,
+  } = useQuery({
+    queryKey: ["popitry-control-center", "live-orders", adminToken],
+    enabled: Boolean(adminToken),
+    queryFn: () => adminRequest<EntityListResponse<LiveOrder>>("/api/orders?limit=12&page=1"),
+    staleTime: 20_000,
+    refetchInterval: 60_000,
+    retry: 1,
+  })
+
+  const {
+    data: liveCategories,
+    isPending: liveCategoriesLoading,
+    refetch: refetchLiveCategories,
+  } = useQuery({
+    queryKey: ["popitry-control-center", "live-categories", adminToken],
+    enabled: Boolean(adminToken),
+    queryFn: () => adminRequest<EntityListResponse<LiveCategory>>("/api/categories?limit=100&page=1"),
+    staleTime: 60_000,
+    retry: 1,
+  })
+
+  const {
+    data: liveBanners,
+    isPending: liveBannersLoading,
+    refetch: refetchLiveBanners,
+  } = useQuery({
+    queryKey: ["popitry-control-center", "live-banners", adminToken],
+    enabled: Boolean(adminToken),
+    queryFn: () => adminRequest<EntityListResponse<LiveBanner>>("/api/banners?limit=12&page=1"),
+    staleTime: 30_000,
+    retry: 1,
+  })
+
+  const {
     data: siteSettings,
     isPending: siteSettingsLoading,
     isError: siteSettingsError,
@@ -714,7 +857,149 @@ const PopitryControlCenterPage = () => {
       refetchIntegrations(),
       refetchAutomations(),
       refetchTeam(),
+      refetchLiveProducts(),
+      refetchLiveOrders(),
+      refetchLiveCategories(),
+      refetchLiveBanners(),
     ])
+  }
+
+  const resetProductForm = () => {
+    setProductEditId("")
+    setProductName("")
+    setProductSku("")
+    setProductDescription("")
+    setProductPrice("")
+    setProductSalePrice("")
+    setProductStock("0")
+    setProductStatus("active")
+    setProductImageUrl("")
+    setProductMessage("")
+  }
+
+  const openProductForm = (product?: LiveProduct) => {
+    resetProductForm()
+    if (product) {
+      setProductEditId(product._id || product.id || "")
+      setProductName(product.name || "")
+      setProductSku(product.sku || "")
+      setProductDescription(product.description || "")
+      setProductPrice(String(product.price ?? ""))
+      setProductSalePrice(String(product.salePrice ?? product.sale_price ?? ""))
+      setProductStock(String(product.stock ?? product.stock_available ?? 0))
+      setProductStatus(product.status || "active")
+      setProductImageUrl(product.imageUrl || product.image || "")
+    }
+    setProductDialogOpen(true)
+  }
+
+  const saveLiveProduct = async () => {
+    const price = Number(productPrice)
+    const stock = Number(productStock)
+    const salePrice = productSalePrice.trim() === "" ? null : Number(productSalePrice)
+    if (!productName.trim() || !Number.isFinite(price) || price < 0 || !Number.isInteger(stock) || stock < 0) {
+      setProductMessage("Ürün adı, geçerli fiyat ve sıfır veya daha büyük tam sayı stok gerekli.")
+      return
+    }
+    if (salePrice !== null && (!Number.isFinite(salePrice) || salePrice < 0 || salePrice > price)) {
+      setProductMessage("İndirimli fiyat normal fiyattan yüksek olamaz.")
+      return
+    }
+    setProductSaveBusy(true)
+    setProductMessage("")
+    try {
+      const payload = {
+        name: productName.trim(),
+        sku: productSku.trim(),
+        description: productDescription.trim(),
+        price,
+        sale_price: salePrice,
+        stock_available: stock,
+        status: productStatus,
+        image_url: productImageUrl.trim(),
+      }
+      await adminRequest(
+        productEditId ? "/api/products/" + encodeURIComponent(productEditId) : "/api/products",
+        productEditId ? "PUT" : "POST",
+        payload,
+      )
+      setProductMessage(productEditId ? "Ürün canlı Popitry kataloğunda güncellendi." : "Ürün canlı Popitry kataloğuna eklendi.")
+      setProductDialogOpen(false)
+      await Promise.all([refetchLiveProducts(), refetchDashboard(), refetchSalesAnalytics()])
+    } catch (error) {
+      setProductMessage(error instanceof Error ? error.message : "Ürün kaydedilemedi.")
+    } finally {
+      setProductSaveBusy(false)
+    }
+  }
+
+  const archiveLiveProduct = async (product: LiveProduct) => {
+    const id = product._id || product.id || ""
+    if (!id || !window.confirm(`"${product.name}" ürününü arşivlemek istiyor musun? Ürün silinmez, mağazada pasifleştirilir.`)) return
+    setProductMessage("")
+    try {
+      await adminRequest("/api/products/" + encodeURIComponent(id), "DELETE")
+      setProductMessage("Ürün güvenli şekilde arşivlendi.")
+      await refetchLiveProducts()
+    } catch (error) {
+      setProductMessage(error instanceof Error ? error.message : "Ürün arşivlenemedi.")
+    }
+  }
+
+  const updateLiveOrder = async (order: LiveOrder) => {
+    const id = order._id || order.id || ""
+    const status = orderStatusDrafts[id] || order.status
+    if (!id || status === order.status) return
+    if (status === "shipped" && (!orderCarrier.trim() || !orderTracking.trim())) {
+      setCommerceMessage("Kargoya verme için kargo firması ve takip numarası gerekli.")
+      return
+    }
+    if (!window.confirm(`Sipariş ${order.orderNumber || order.order_number || id} durumunu "${status}" yap?`)) return
+    setOrderSaveBusyId(id)
+    setCommerceMessage("")
+    try {
+      await adminRequest("/api/orders/" + encodeURIComponent(id) + "/status", "PUT", {
+        status,
+        ...(status === "shipped" ? { carrier: orderCarrier.trim(), trackingNumber: orderTracking.trim() } : {}),
+      })
+      setCommerceMessage("Sipariş durumu gerçek üretim veritabanına kaydedildi.")
+      setOrderCarrier("")
+      setOrderTracking("")
+      await Promise.all([refetchLiveOrders(), refetchDashboard(), refetchSalesAnalytics()])
+    } catch (error) {
+      setCommerceMessage(error instanceof Error ? error.message : "Sipariş güncellenemedi.")
+    } finally {
+      setOrderSaveBusyId("")
+    }
+  }
+
+  const saveLiveBanner = async () => {
+    if (!bannerTitle.trim() || !bannerImage.trim()) {
+      setBannerMessage("Banner başlığı ve görsel adresi gerekli.")
+      return
+    }
+    try {
+      setBannerSaveBusy(true)
+      setBannerMessage("")
+      await adminRequest("/api/banners", "POST", {
+        title: bannerTitle.trim(),
+        image_url: bannerImage.trim(),
+        target_url: bannerTarget.trim(),
+        placement: bannerPlacement,
+        sort_order: (liveBanners?.data?.length || 0) + 1,
+        is_active: true,
+        _status: "active",
+      })
+      setBannerTitle("")
+      setBannerImage("")
+      setBannerTarget("")
+      setBannerMessage("Banner canlı CMS kaydına eklendi.")
+      await refetchLiveBanners()
+    } catch (error) {
+      setBannerMessage(error instanceof Error ? error.message : "Banner kaydedilemedi.")
+    } finally {
+      setBannerSaveBusy(false)
+    }
   }
 
   const savePopiIntegration = async () => {
@@ -1098,10 +1383,163 @@ const PopitryControlCenterPage = () => {
         </div>
       </Container>
 
+      <div className="flex flex-col gap-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-col gap-y-1">
+            <Heading level="h2">Canlı ürün kataloğu</Heading>
+            <Text size="small" className="text-ui-fg-subtle">
+              Bu liste doğrudan Popitry üretim Supabase kataloğundan okunur. Yeni ürün ekleme, güncelleme ve arşivleme işlemleri aynı canlı veriye yazılır.
+            </Text>
+          </div>
+          <Button size="small" onClick={() => openProductForm()}>Yeni ürün ekle</Button>
+        </div>
+        {liveProductsError ? <Text size="small" className="text-ui-fg-error">Popitry ürün API'si yanıt vermedi.</Text> : null}
+        {liveProductsLoading ? <Skeleton className="h-20 w-full" /> : (
+          <div className="flex flex-col gap-y-2">
+            {liveProducts?.data?.map((product) => (
+              <div key={product._id || product.id} className="flex flex-wrap items-center gap-3 rounded-lg border p-3">
+                {product.image || product.imageUrl ? (
+                  <img src={product.imageUrl || product.image} alt="" className="h-12 w-12 rounded-md object-cover" />
+                ) : <div className="h-12 w-12 rounded-md bg-ui-bg-subtle flex items-center justify-center"><Text size="xsmall">Görsel yok</Text></div>}
+                <div className="min-w-0 flex-1">
+                  <Text size="small" weight="plus">{product.name}</Text>
+                  <Text size="xsmall" className="text-ui-fg-subtle">
+                    {product.sku || "SKU yok"} · Stok {Number(product.stock ?? product.stock_available ?? 0)} · {formatMoney(Number(product.salePrice ?? product.sale_price ?? product.price))}
+                  </Text>
+                  <Text size="xsmall" className="text-ui-fg-muted">{product.status || "Durum belirtilmemiş"}</Text>
+                </div>
+                <Button size="small" variant="secondary" onClick={() => openProductForm(product)}>Düzenle</Button>
+                <Button size="small" variant="danger" onClick={() => archiveLiveProduct(product)}>Arşivle</Button>
+              </div>
+            ))}
+            {!liveProducts?.data?.length ? <Text size="small" className="text-ui-fg-subtle">Ürün kaydı bulunamadı.</Text> : null}
+            <Text size="xsmall" className="text-ui-fg-muted">{liveProducts?.total ?? 0} toplam ürün · ilk 12 kayıt gösteriliyor</Text>
+          </div>
+        )}
+        {productMessage ? <Text size="small" className="text-ui-fg-subtle">{productMessage}</Text> : null}
+        {productDialogOpen ? (
+          <Container className="flex flex-col gap-y-3">
+            <div className="flex items-center justify-between">
+              <Heading level="h2">{productEditId ? "Ürünü düzenle" : "Yeni Popitry ürünü"}</Heading>
+              <Button size="small" variant="secondary" onClick={() => setProductDialogOpen(false)}>Kapat</Button>
+            </div>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <div className="flex flex-col gap-y-1">
+                <Text size="small" weight="plus">Ürün adı</Text>
+                <input value={productName} onChange={(event) => setProductName(event.target.value)} maxLength={180} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+              </div>
+              <div className="flex flex-col gap-y-1">
+                <Text size="small" weight="plus">SKU</Text>
+                <input value={productSku} onChange={(event) => setProductSku(event.target.value)} maxLength={80} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+              </div>
+              <div className="flex flex-col gap-y-1">
+                <Text size="small" weight="plus">Fiyat (TRY)</Text>
+                <input type="number" min="0" step="0.01" value={productPrice} onChange={(event) => setProductPrice(event.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+              </div>
+              <div className="flex flex-col gap-y-1">
+                <Text size="small" weight="plus">İndirimli fiyat (isteğe bağlı)</Text>
+                <input type="number" min="0" step="0.01" value={productSalePrice} onChange={(event) => setProductSalePrice(event.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+              </div>
+              <div className="flex flex-col gap-y-1">
+                <Text size="small" weight="plus">Stok</Text>
+                <input type="number" min="0" step="1" value={productStock} onChange={(event) => setProductStock(event.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+              </div>
+              <div className="flex flex-col gap-y-1">
+                <Text size="small" weight="plus">Durum</Text>
+                <select value={productStatus} onChange={(event) => setProductStatus(event.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none">
+                  <option value="active">Aktif</option><option value="draft">Taslak</option><option value="inactive">Pasif</option>
+                </select>
+              </div>
+              <div className="flex flex-col gap-y-1 md:col-span-2">
+                <Text size="small" weight="plus">Ürün açıklaması</Text>
+                <textarea rows={3} value={productDescription} onChange={(event) => setProductDescription(event.target.value)} maxLength={4000} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base rounded-md border px-3 py-2 outline-none" />
+              </div>
+              <div className="flex flex-col gap-y-1 md:col-span-2">
+                <Text size="small" weight="plus">Ürün görseli</Text>
+                <input value={productImageUrl} onChange={(event) => setProductImageUrl(event.target.value)} maxLength={2000} placeholder="Mevcut görsel URL'si" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+                <Text size="xsmall" className="text-ui-fg-muted">Bu sürümde mevcut görsel URL'si korunabilir veya değiştirilebilir. Medya kütüphanesinden dosya seçme/yükleme henüz bağlı değil.</Text>
+              </div>
+            </div>
+            {productMessage ? <Text size="small" className="text-ui-fg-error">{productMessage}</Text> : null}
+            <div className="flex flex-wrap gap-2">
+              <Button size="small" onClick={saveLiveProduct} isLoading={productSaveBusy}>Canlı kataloğa kaydet</Button>
+              <Button size="small" variant="secondary" onClick={() => setProductDialogOpen(false)}>Vazgeç</Button>
+            </div>
+          </Container>
+        ) : null}
+      </div>
+
       <div className="flex flex-col gap-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-col gap-y-1">
-            <Heading level="h2">Finans, güvenlik ve ekip</Heading>
+            <Heading level="h2">Canlı siparişler</Heading>
+            <Text size="small" className="text-ui-fg-subtle">
+              Popitry üretim siparişleri. Kargoya verme işlemi taşıyıcı ve takip numarası olmadan kabul edilmez.
+            </Text>
+          </div>
+          <Button size="small" variant="secondary" onClick={() => refetchLiveOrders()}>Yenile</Button>
+        </div>
+        {liveOrdersError ? <Text size="small" className="text-ui-fg-error">Popitry sipariş API'si yanıt vermedi.</Text> : null}
+        <div className="rounded-lg border p-3 flex flex-col gap-y-3">
+          <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+            <input value={orderCarrier} onChange={(event) => setOrderCarrier(event.target.value)} maxLength={120} placeholder="Kargo firması (kargoya verirken)" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+            <input value={orderTracking} onChange={(event) => setOrderTracking(event.target.value)} maxLength={120} placeholder="Takip numarası (kargoya verirken)" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+          </div>
+          {liveOrdersLoading ? <Skeleton className="h-20 w-full" /> : (
+            <div className="flex flex-col gap-y-2">
+              {liveOrders?.data?.map((order) => {
+                const id = order._id || order.id || ""
+                return (
+                  <div key={id} className="flex flex-wrap items-center gap-3 border-b pb-3">
+                    <div className="min-w-0 flex-1">
+                      <Text size="small" weight="plus">{order.orderNumber || order.order_number || id}</Text>
+                      <Text size="xsmall" className="text-ui-fg-subtle">{order.userName || order.userEmail || "Müşteri belirtilmemiş"} · {formatMoney(Number(order.totalAmount ?? order.total))} {order.currency || "TRY"}</Text>
+                      <Text size="xsmall" className="text-ui-fg-muted">Ödeme: {order.paymentStatus || order.payment_status || "bilinmiyor"} · Sipariş: {order.status}</Text>
+                    </div>
+                    <select value={orderStatusDrafts[id] || order.status} onChange={(event) => setOrderStatusDrafts((current) => ({ ...current, [id]: event.target.value }))} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-2 outline-none">
+                      <option value="pending">Bekliyor</option><option value="processing">Hazırlanıyor</option><option value="shipped">Kargoda</option><option value="delivered">Teslim edildi</option><option value="cancelled">İptal</option>
+                    </select>
+                    <Button size="small" variant="secondary" disabled={(orderStatusDrafts[id] || order.status) === order.status || orderSaveBusyId === id} isLoading={orderSaveBusyId === id} onClick={() => updateLiveOrder(order)}>Durumu kaydet</Button>
+                  </div>
+                )
+              })}
+              {!liveOrders?.data?.length ? <Text size="small" className="text-ui-fg-subtle">Henüz gerçek sipariş bulunmuyor.</Text> : null}
+              <Text size="xsmall" className="text-ui-fg-muted">{liveOrders?.total ?? 0} toplam sipariş · ilk 12 kayıt gösteriliyor</Text>
+            </div>
+          )}
+          {commerceMessage ? <Text size="small" className="text-ui-fg-subtle">{commerceMessage}</Text> : null}
+        </div>
+      </div>
+
+      <Container className="flex flex-col gap-y-3">
+        <Heading level="h2">Ana sayfa banner yönetimi</Heading>
+        <Text size="small" className="text-ui-fg-subtle">Bu banner kayıtları Popitry üretim CMS tablosuna kaydedilir. Görüntü, hedef bağlantısı ve yerleşim bilgisi tutulur.</Text>
+        <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
+          <input value={bannerTitle} onChange={(event) => setBannerTitle(event.target.value)} maxLength={180} placeholder="Banner başlığı" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+          <input value={bannerImage} onChange={(event) => setBannerImage(event.target.value)} maxLength={2000} placeholder="Görsel HTTPS URL" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+          <input value={bannerTarget} onChange={(event) => setBannerTarget(event.target.value)} maxLength={2000} placeholder="Hedef bağlantı" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+        </div>
+        <div className="flex flex-wrap gap-2 items-center">
+          <select value={bannerPlacement} onChange={(event) => setBannerPlacement(event.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none"><option value="home">Ana sayfa</option><option value="category">Kategori</option><option value="campaign">Kampanya</option></select>
+          <Button size="small" onClick={saveLiveBanner} isLoading={bannerSaveBusy}>Banner ekle</Button>
+          {bannerMessage ? <Text size="small" className="text-ui-fg-subtle">{bannerMessage}</Text> : null}
+        </div>
+        {liveBannersLoading ? <Skeleton className="h-8 w-full" /> : (
+          <div className="flex flex-col gap-y-2">
+            {liveBanners?.data?.map((banner) => (
+              <div key={banner._id || banner.id} className="flex items-center gap-3 border-b pb-2">
+                {banner.image ? <img src={banner.image} alt="" className="h-10 w-16 rounded object-cover" /> : null}
+                <div className="min-w-0 flex-1"><Text size="small" weight="plus">{banner.title}</Text><Text size="xsmall" className="text-ui-fg-muted">{banner.placement || "yerleşim yok"} · {banner.status || "durum bilinmiyor"}</Text></div>
+              </div>
+            ))}
+            {!liveBanners?.data?.length ? <Text size="small" className="text-ui-fg-subtle">Henüz banner yok.</Text> : null}
+          </div>
+        )}
+      </Container>
+
+      <div className="flex flex-col gap-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Heading level="h2">Finans, güvenlik ve ekip</Heading>
             <Text size="small" className="text-ui-fg-subtle">
               Canlı üretim API'sinden gelen yönetici verileri. Ziyaretçi trafiği henüz ayrı bir ölçüm kaynağı olarak kurulmadı.
             </Text>

@@ -994,6 +994,8 @@ const PopitryControlCenterPage = () => {
       refetchLiveOrders(),
       refetchLiveCategories(),
       refetchLiveStores(),
+      refetchLiveUsers(),
+      refetchMediaAssets(),
       refetchLiveBanners(),
     ])
   }

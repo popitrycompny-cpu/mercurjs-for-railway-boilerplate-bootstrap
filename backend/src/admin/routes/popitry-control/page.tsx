@@ -1,7 +1,7 @@
 import { defineRouteConfig } from "@medusajs/admin-sdk"
 import { Badge, Button, Container, Heading, Skeleton, Text } from "@medusajs/ui"
 import { useQuery } from "@tanstack/react-query"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 
 import { sdk } from "../../lib/sdk"
 
@@ -51,6 +51,31 @@ type CommerceHealth = {
   ok?: boolean
   service?: string
   databaseConnected?: boolean
+}
+
+type SiteSettings = {
+  siteName?: string
+  siteDescription?: string
+  announcementText?: string
+  maintenanceMode?: boolean
+  maintenanceTitle?: string
+  maintenanceMessage?: string
+  appKillSwitch?: boolean
+  splashScreen?: {
+    enabled?: boolean
+    title?: string
+    badge?: string
+    subtitle?: string
+    image?: string
+    backgroundColor?: string
+    gradientColor?: string
+    accentColor?: string
+    durationSeconds?: number
+  }
+}
+
+type SiteSettingsResponse = {
+  settings: SiteSettings
 }
 
 const formatNumber = (value?: number) =>
@@ -119,6 +144,24 @@ const PopitryControlCenterPage = () => {
   const [twoFactorCode, setTwoFactorCode] = useState("")
   const [canvasOpen, setCanvasOpen] = useState(false)
   const [revokeBusy, setRevokeBusy] = useState(false)
+  const [maintenanceMode, setMaintenanceMode] = useState(false)
+  const [maintenanceTitle, setMaintenanceTitle] = useState("Sistem Bakımda")
+  const [maintenanceMessage, setMaintenanceMessage] = useState("Daha iyi bir alışveriş deneyimi sunabilmek için kısa süreli bakım yapıyoruz.")
+  const [appKillSwitch, setAppKillSwitch] = useState(false)
+  const [siteName, setSiteName] = useState("Popitry")
+  const [siteDescription, setSiteDescription] = useState("")
+  const [announcementText, setAnnouncementText] = useState("")
+  const [splashEnabled, setSplashEnabled] = useState(false)
+  const [splashTitle, setSplashTitle] = useState("")
+  const [splashBadge, setSplashBadge] = useState("")
+  const [splashSubtitle, setSplashSubtitle] = useState("")
+  const [splashImage, setSplashImage] = useState("")
+  const [splashBackgroundColor, setSplashBackgroundColor] = useState("#0A0A14")
+  const [splashGradientColor, setSplashGradientColor] = useState("#1E1B4B")
+  const [splashAccentColor, setSplashAccentColor] = useState("#A855F7")
+  const [splashDurationSeconds, setSplashDurationSeconds] = useState(3)
+  const [siteSaveBusy, setSiteSaveBusy] = useState(false)
+  const [siteSaveMessage, setSiteSaveMessage] = useState("")
 
   const {
     data: dashboard,
@@ -254,8 +297,120 @@ const PopitryControlCenterPage = () => {
     await refetchDashboard()
   }
 
+  const {
+    data: siteSettings,
+    isPending: siteSettingsLoading,
+    isError: siteSettingsError,
+    error: siteSettingsErrorValue,
+    refetch: refetchSiteSettings,
+  } = useQuery({
+    queryKey: ["popitry-control-center", "site-settings", adminToken],
+    enabled: Boolean(adminToken),
+    queryFn: async () => {
+      const response = await fetch(ADMINIUM_FUNCTION_URL + "/api/settings", {
+        method: "GET",
+        headers: {
+          apikey: ADMINIUM_PUBLISHABLE_KEY,
+          authorization: "Bearer " + adminToken,
+          accept: "application/json",
+        },
+        cache: "no-store",
+      })
+      const payload = await response.json()
+      if (response.status === 401) {
+        try { window.sessionStorage.removeItem(SSO_STORAGE_KEY) } catch {}
+        setAdminToken(null)
+        throw new Error("Popitry yönetici oturumu sona erdi. Yeniden bağlan.")
+      }
+      if (!response.ok) throw new Error(payload?.message || "Site ayarları okunamadı.")
+      return payload as SiteSettingsResponse
+    },
+    staleTime: 15_000,
+    refetchInterval: 60_000,
+    retry: 1,
+  })
+
+  useEffect(() => {
+    const settings = siteSettings?.settings
+    if (!settings) return
+    setSiteName(settings.siteName || "Popitry")
+    setSiteDescription(settings.siteDescription || "")
+    setAnnouncementText(settings.announcementText || "")
+    setMaintenanceMode(settings.maintenanceMode === true)
+    setMaintenanceTitle(settings.maintenanceTitle || "Sistem Bakımda")
+    setMaintenanceMessage(settings.maintenanceMessage || "")
+    setAppKillSwitch(settings.appKillSwitch === true)
+    const splash = settings.splashScreen || {}
+    setSplashEnabled(splash.enabled === true)
+    setSplashTitle(splash.title || "")
+    setSplashBadge(splash.badge || "")
+    setSplashSubtitle(splash.subtitle || "")
+    setSplashImage(splash.image || "")
+    setSplashBackgroundColor(splash.backgroundColor || "#0A0A14")
+    setSplashGradientColor(splash.gradientColor || "#1E1B4B")
+    setSplashAccentColor(splash.accentColor || "#A855F7")
+    setSplashDurationSeconds(Math.max(1, Math.min(15, Number(splash.durationSeconds || 3))))
+  }, [siteSettings])
+
+  const saveSiteControls = async () => {
+    if (!adminToken) return
+    if ((maintenanceMode || appKillSwitch) && !window.confirm(
+      appKillSwitch
+        ? "ACİL DURDURMA: Müşteri uygulamasını bakım ekranına alacaksın. Devam etmek istiyor musun?"
+        : "Bakım modunu açıp müşteri uygulamasını geçici olarak kapatmak istiyor musun?"
+    )) return
+
+    setSiteSaveBusy(true)
+    setSiteSaveMessage("")
+    try {
+      const response = await fetch(ADMINIUM_FUNCTION_URL + "/api/settings", {
+        method: "PUT",
+        headers: {
+          apikey: ADMINIUM_PUBLISHABLE_KEY,
+          authorization: "Bearer " + adminToken,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          siteName,
+          siteDescription,
+          announcementText,
+          maintenanceMode,
+          maintenanceTitle,
+          maintenanceMessage,
+          appKillSwitch,
+          splashScreen: {
+            enabled: splashEnabled,
+            title: splashTitle,
+            badge: splashBadge,
+            subtitle: splashSubtitle,
+            image: splashImage,
+            backgroundColor: splashBackgroundColor,
+            gradientColor: splashGradientColor,
+            accentColor: splashAccentColor,
+            durationSeconds: splashDurationSeconds,
+          },
+        }),
+      })
+      const payload = await response.json()
+      if (response.status === 401) {
+        try { window.sessionStorage.removeItem(SSO_STORAGE_KEY) } catch {}
+        setAdminToken(null)
+        throw new Error("Yönetici oturumu sona erdi. Tekrar bağlan.")
+      }
+      if (!response.ok || payload?.success !== true) {
+        throw new Error(payload?.message || "Site ayarları kaydedilemedi.")
+      }
+      setSiteSaveMessage("Site ayarları üretim veritabanına kaydedildi.")
+      await refetchSiteSettings()
+    } catch (error) {
+      setSiteSaveMessage(error instanceof Error ? error.message : "Site ayarları kaydedilemedi.")
+    } finally {
+      setSiteSaveBusy(false)
+    }
+  }
+
   const refreshAll = async () => {
-    await Promise.all([refetchDashboard(), refetchCommerceHealth()])
+    await Promise.all([refetchDashboard(), refetchCommerceHealth(), refetchSiteSettings()])
   }
 
   const stats = dashboard?.stats
@@ -370,6 +525,132 @@ const PopitryControlCenterPage = () => {
         ) : null}
         {ssoError ? <Text size="small" className="text-ui-fg-error">{ssoError}</Text> : null}
       </div>
+
+      <Container className="flex flex-col gap-y-4">
+        <div className="flex flex-col gap-y-1">
+          <Heading level="h2">Site ve uygulama kontrolü</Heading>
+          <Text size="small" className="text-ui-fg-subtle">
+            Bu ayarlar doğrudan popitry-production veritabanına kaydedilir ve müşteri uygulamasının herkese açık ayar API'sinden okunur.
+          </Text>
+        </div>
+        {siteSettingsLoading ? <Skeleton className="h-10 w-full" /> : null}
+        {siteSettingsError ? (
+          <Text size="small" className="text-ui-fg-error">
+            {siteSettingsErrorValue instanceof Error ? siteSettingsErrorValue.message : "Site ayarları alınamadı."}
+          </Text>
+        ) : null}
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div className="flex flex-col gap-y-1">
+            <Text size="small" weight="plus">Site adı</Text>
+            <input value={siteName} onChange={(event) => setSiteName(event.target.value)} maxLength={120}
+              className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+          </div>
+          <div className="flex flex-col gap-y-1">
+            <Text size="small" weight="plus">Duyuru bandı</Text>
+            <input value={announcementText} onChange={(event) => setAnnouncementText(event.target.value)} maxLength={500}
+              placeholder="Müşterilere gösterilecek duyuru"
+              className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+          </div>
+        </div>
+        <div className="flex flex-col gap-y-1">
+          <Text size="small" weight="plus">Site açıklaması</Text>
+          <textarea value={siteDescription} onChange={(event) => setSiteDescription(event.target.value)} maxLength={4000} rows={2}
+            className="border-ui-border-base bg-ui-bg-field text-ui-fg-base rounded-md border px-3 py-2 outline-none" />
+        </div>
+
+        <div className="rounded-lg border p-3 flex flex-col gap-y-3">
+          <Heading level="h3">Bakım ve acil durdurma</Heading>
+          <label className="flex items-start gap-3">
+            <input type="checkbox" checked={maintenanceMode} onChange={(event) => setMaintenanceMode(event.target.checked)} className="mt-1" />
+            <span className="flex flex-col gap-y-1">
+              <span className="text-sm font-medium">Bakım modunu aç</span>
+              <span className="text-xs text-ui-fg-subtle">Müşteri uygulamasını bakım ekranına alır. Sunucuyu kapatmaz.</span>
+            </span>
+          </label>
+          <label className="flex items-start gap-3">
+            <input type="checkbox" checked={appKillSwitch} onChange={(event) => setAppKillSwitch(event.target.checked)} className="mt-1" />
+            <span className="flex flex-col gap-y-1">
+              <span className="text-sm font-medium">Acil uygulama durdurma</span>
+              <span className="text-xs text-ui-fg-subtle">Uygulama başlangıcında bakım ekranını zorlar. Bu bir sunucu kapatma komutu değildir.</span>
+            </span>
+          </label>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <div className="flex flex-col gap-y-1">
+              <Text size="small" weight="plus">Bakım ekranı başlığı</Text>
+              <input value={maintenanceTitle} onChange={(event) => setMaintenanceTitle(event.target.value)} maxLength={500}
+                className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+            </div>
+            <div className="flex flex-col gap-y-1">
+              <Text size="small" weight="plus">Bakım ekranı mesajı</Text>
+              <textarea value={maintenanceMessage} onChange={(event) => setMaintenanceMessage(event.target.value)} maxLength={4000} rows={2}
+                className="border-ui-border-base bg-ui-bg-field text-ui-fg-base rounded-md border px-3 py-2 outline-none" />
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-lg border p-3 flex flex-col gap-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Heading level="h3">Açılış ekranı</Heading>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={splashEnabled} onChange={(event) => setSplashEnabled(event.target.checked)} />
+              Açılış ekranını etkinleştir
+            </label>
+          </div>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <div className="flex flex-col gap-y-1">
+              <Text size="small" weight="plus">Başlık</Text>
+              <input value={splashTitle} onChange={(event) => setSplashTitle(event.target.value)} maxLength={200}
+                className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+            </div>
+            <div className="flex flex-col gap-y-1">
+              <Text size="small" weight="plus">Üst etiket</Text>
+              <input value={splashBadge} onChange={(event) => setSplashBadge(event.target.value)} maxLength={120}
+                className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+            </div>
+            <div className="flex flex-col gap-y-1">
+              <Text size="small" weight="plus">Alt açıklama</Text>
+              <input value={splashSubtitle} onChange={(event) => setSplashSubtitle(event.target.value)} maxLength={300}
+                className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+            </div>
+            <div className="flex flex-col gap-y-1">
+              <Text size="small" weight="plus">Görsel URL'si</Text>
+              <input value={splashImage} onChange={(event) => setSplashImage(event.target.value)} maxLength={2000}
+                placeholder="https://..."
+                className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+            </div>
+            <div className="flex flex-col gap-y-1">
+              <Text size="small" weight="plus">Arka plan rengi</Text>
+              <input value={splashBackgroundColor} onChange={(event) => setSplashBackgroundColor(event.target.value)} maxLength={80}
+                className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+            </div>
+            <div className="flex flex-col gap-y-1">
+              <Text size="small" weight="plus">Gradient rengi</Text>
+              <input value={splashGradientColor} onChange={(event) => setSplashGradientColor(event.target.value)} maxLength={80}
+                className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+            </div>
+            <div className="flex flex-col gap-y-1">
+              <Text size="small" weight="plus">Vurgu rengi</Text>
+              <input value={splashAccentColor} onChange={(event) => setSplashAccentColor(event.target.value)} maxLength={80}
+                className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+            </div>
+            <div className="flex flex-col gap-y-1">
+              <Text size="small" weight="plus">Gösterim süresi (saniye)</Text>
+              <input type="number" min={1} max={15} value={splashDurationSeconds}
+                onChange={(event) => setSplashDurationSeconds(Math.max(1, Math.min(15, Number(event.target.value) || 1)))}
+                className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+            </div>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button size="small" onClick={saveSiteControls} isLoading={siteSaveBusy} disabled={siteSettingsLoading || !adminToken}>
+            Site ayarlarını kaydet
+          </Button>
+          <Button size="small" variant="secondary" onClick={() => refetchSiteSettings()}>
+            Kayıtlı ayarları yeniden yükle
+          </Button>
+          {siteSaveMessage ? <Text size="small" className="text-ui-fg-subtle">{siteSaveMessage}</Text> : null}
+        </div>
+      </Container>
 
       <div className="flex flex-col gap-y-2">
         <Heading level="h2">Canlı Popitry uygulamaları</Heading>

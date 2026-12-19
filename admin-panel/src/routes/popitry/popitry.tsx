@@ -1,6 +1,6 @@
 import { Badge, Button, Container, Heading, Skeleton, Text } from "@medusajs/ui"
 import { useQuery } from "@tanstack/react-query"
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 
 import { sdk } from "../../lib/client"
 
@@ -438,6 +438,7 @@ const PopitryControlCenterPage = () => {
   const [adminToken, setAdminToken] = useState<string | null>(() => {
     try { return window.sessionStorage.getItem(SSO_STORAGE_KEY) } catch { return null }
   })
+  const ssoAutoAttempted = useRef(false)
   const [ssoBusy, setSsoBusy] = useState(false)
   const [ssoError, setSsoError] = useState("")
   const [twoFactorToken, setTwoFactorToken] = useState("")
@@ -691,7 +692,7 @@ const PopitryControlCenterPage = () => {
     retry: 1,
   })
 
-  const connectPopitry = async () => {
+  const connectPopitry = useCallback(async () => {
     setSsoBusy(true)
     setSsoError("")
     try {
@@ -712,7 +713,13 @@ const PopitryControlCenterPage = () => {
     } finally {
       setSsoBusy(false)
     }
-  }
+  }, [])
+
+  useEffect(() => {
+    if (adminToken || ssoAutoAttempted.current || ssoBusy || twoFactorToken) return
+    ssoAutoAttempted.current = true
+    void connectPopitry()
+  }, [adminToken, ssoBusy, twoFactorToken, connectPopitry])
 
   const submitTwoFactor = async () => {
     if (!twoFactorToken || !/^[0-9]{6}$/.test(twoFactorCode.trim())) {

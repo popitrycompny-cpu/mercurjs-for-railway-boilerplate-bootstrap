@@ -2074,7 +2074,7 @@ const PopitryControlCenterPage = () => {
           </div>
           <Text size="xsmall" className="text-ui-fg-muted">KDV oranını satışa başlamadan önce mali müşavirinle doğrula. Bu alanlar Türkiye varsayılan vergi kuralını ve standart kargoyu düzenler; özel ürün grupları için ayrı vergi kuralları gerekebilir.</Text>
           {logisticsSaveMessage ? <Text size="small" className="text-ui-fg-subtle">{logisticsSaveMessage}</Text> : null}
-          <div className="flex justify-end"><Button size="small" onClick={saveLogisticsSettings} isLoading={logisticsSaveBusy}>Kargo ve vergi ayarlarını kaydet</Button></div>
+          <div className="flex justify-end"><Button size="small" onClick={saveLogisticsSettings} isLoading={logisticsSaveBusy} disabled={siteSettingsLoading || !siteSettings}>Kargo ve vergi ayarlarını kaydet</Button></div>
         </div>
         <div className="rounded-lg border p-3 flex flex-col gap-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">

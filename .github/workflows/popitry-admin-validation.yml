@@ -42,6 +42,19 @@ jobs:
       - name: Install admin dependencies
         working-directory: admin-panel
         run: pnpm install --frozen-lockfile
+      - name: Check Popitry control center TypeScript diagnostics
+        working-directory: admin-panel
+        shell: bash
+        run: |
+          set +e
+          pnpm exec tsc --noEmit --pretty false > /tmp/admin-tsc.log 2>&1
+          set -e
+          if grep -q "src/routes/popitry/popitry.tsx" /tmp/admin-tsc.log; then
+            grep "src/routes/popitry/popitry.tsx" /tmp/admin-tsc.log
+            exit 1
+          fi
+          echo "Popitry control center has no TypeScript diagnostics."
+          echo "Unrelated existing dashboard diagnostics ignored: $(grep -c 'error TS' /tmp/admin-tsc.log || true)"
       - name: Build Mercury admin with Popitry extension
         working-directory: admin-panel
         env:

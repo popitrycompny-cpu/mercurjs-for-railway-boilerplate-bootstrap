@@ -1,4 +1,4 @@
-import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
+import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { createPrivateKey, randomUUID, sign as signJwt } from "node:crypto"
 
 const ADMINIUM_FUNCTION_URL =
@@ -10,14 +10,11 @@ function base64Url(value: Buffer | string) {
   return Buffer.from(value).toString("base64url")
 }
 
-export async function POST(req: MedusaRequest, res: MedusaResponse) {
+export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse) {
   try {
     // The /admin route namespace is protected by Medusa's authenticated admin middleware.
     // Never accept the identity email from the request body.
-    const authContext = (req as unknown as {
-      auth_context?: { actor_id?: string }
-    }).auth_context
-    const actorId = String(authContext?.actor_id || "").trim()
+    const actorId = String(req.auth_context?.actor_id || "").trim()
     if (!actorId) {
       return res.status(401).json({ message: "Mercury yönetici oturumu gerekli." })
     }

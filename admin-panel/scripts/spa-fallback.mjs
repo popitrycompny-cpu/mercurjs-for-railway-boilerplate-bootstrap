@@ -10,6 +10,9 @@ const indexFile = path.join(dist, "index.html")
 
 const routes = [
   "login",
+  // Popitry is the real integrated control-center route. Render static sites
+  // need an index fallback folder so direct navigation and browser refresh work.
+  "popitry",
   "orders",
   "products",
   "customers",

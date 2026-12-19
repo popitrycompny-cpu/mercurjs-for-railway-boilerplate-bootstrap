@@ -441,7 +441,11 @@ const PopitryControlCenterPage = () => {
   const [userMessage, setUserMessage] = useState("")
   const [sellerName, setSellerName] = useState("")
   const [sellerEmail, setSellerEmail] = useState("")
-  const [sellerPassword, setSellerPassword] = useState("")
+  const [sellerOwnerName, setSellerOwnerName] = useState("")
+  const [sellerTaxNumber, setSellerTaxNumber] = useState("")
+  const [sellerDescription, setSellerDescription] = useState("")
+  const [sellerCommissionRate, setSellerCommissionRate] = useState("10")
+  const [sellerTempPassword, setSellerTempPassword] = useState("")
   const [sellerPhone, setSellerPhone] = useState("")
   const [sellerCreateBusy, setSellerCreateBusy] = useState(false)
   const [storeEditId, setStoreEditId] = useState("")
@@ -1219,27 +1223,38 @@ const PopitryControlCenterPage = () => {
   }
 
   const createSellerAccount = async () => {
-    if (!sellerName.trim() || !sellerEmail.trim() || sellerPassword.length < 12) {
-      setUserMessage("Satıcı adı, geçerli e-posta ve en az 12 karakterli geçici parola gerekli.")
+    const commissionRate = Number(sellerCommissionRate)
+    if (!sellerName.trim() || !sellerEmail.trim() || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(sellerEmail.trim()) ||
+        !Number.isFinite(commissionRate) || commissionRate < 0 || commissionRate > 100) {
+      setUserMessage("Mağaza adı, geçerli satıcı e-postası ve %0-100 arasında komisyon oranı gerekli.")
       return
     }
     setSellerCreateBusy(true)
     setUserMessage("")
+    setSellerTempPassword("")
     try {
-      await adminRequest("/api/admin/users", "POST", {
-        name: sellerName.trim(),
-        email: sellerEmail.trim().toLowerCase(),
-        password: sellerPassword,
-        phone: sellerPhone.trim(),
-        role: "seller",
-        sellerStatus: "pending",
-      })
+      const result = await adminRequest<{ success: boolean; data: { temporaryPassword: string } }>(
+        "/api/admin-v2/sellers",
+        "POST",
+        {
+          name: sellerName.trim(),
+          ownerName: sellerOwnerName.trim(),
+          ownerEmail: sellerEmail.trim().toLowerCase(),
+          ownerPhone: sellerPhone.trim(),
+          taxNumber: sellerTaxNumber.trim(),
+          description: sellerDescription.trim(),
+          commissionRate,
+        },
+      )
+      setSellerTempPassword(result.data.temporaryPassword)
       setSellerName("")
+      setSellerOwnerName("")
       setSellerEmail("")
-      setSellerPassword("")
       setSellerPhone("")
-      setUserMessage("Satıcı hesabı oluşturuldu. İlk girişten sonra parolasını değiştirmesini iste.")
-      await Promise.all([refetchLiveUsers(), refetchDashboard()])
+      setSellerTaxNumber("")
+      setSellerDescription("")
+      setUserMessage("Satıcı hesabı ve bekleyen mağaza kaydı oluşturuldu. Geçici parolayı satıcıya güvenli kanaldan ilet.")
+      await Promise.all([refetchLiveUsers(), refetchLiveStores(), refetchDashboard()])
     } catch (error) {
       setUserMessage(error instanceof Error ? error.message : "Satıcı hesabı oluşturulamadı.")
     } finally {
@@ -2021,15 +2036,28 @@ const PopitryControlCenterPage = () => {
         <div className="rounded-lg border p-3 flex flex-col gap-y-2">
           <Text size="small" weight="plus">Yeni satıcı hesabı oluştur</Text>
           <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-            <input value={sellerName} onChange={(event) => setSellerName(event.target.value)} maxLength={120} placeholder="Satıcı adı / işletme yetkilisi" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+            <input value={sellerName} onChange={(event) => setSellerName(event.target.value)} maxLength={120} placeholder="Mağaza adı" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+            <input value={sellerOwnerName} onChange={(event) => setSellerOwnerName(event.target.value)} maxLength={120} placeholder="Mağaza yetkilisinin adı" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
             <input type="email" value={sellerEmail} onChange={(event) => setSellerEmail(event.target.value)} maxLength={254} placeholder="Satıcı e-posta adresi" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
-            <input type="password" value={sellerPassword} onChange={(event) => setSellerPassword(event.target.value)} minLength={12} maxLength={256} autoComplete="new-password" placeholder="Geçici parola (en az 12 karakter)" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
             <input value={sellerPhone} onChange={(event) => setSellerPhone(event.target.value)} maxLength={40} placeholder="Telefon (isteğe bağlı)" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+            <input value={sellerTaxNumber} onChange={(event) => setSellerTaxNumber(event.target.value)} maxLength={80} placeholder="Vergi / TCKN (isteğe bağlı)" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+            <label className="flex items-center gap-2 text-xs">Komisyon oranı (%)
+              <input type="number" min="0" max="100" step="0.1" value={sellerCommissionRate} onChange={(event) => setSellerCommissionRate(event.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 w-24 rounded-md border px-3 outline-none" />
+            </label>
+            <textarea value={sellerDescription} onChange={(event) => setSellerDescription(event.target.value)} maxLength={2000} rows={2} placeholder="Mağaza açıklaması (isteğe bağlı)" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base rounded-md border p-3 outline-none md:col-span-2" />
           </div>
-          <div className="flex items-center justify-between gap-2">
-            <Text size="xsmall" className="text-ui-fg-muted">Hesap satıcı rolü ve bekleyen onay durumuyla oluşturulur.</Text>
-            <Button size="small" onClick={createSellerAccount} isLoading={sellerCreateBusy}>Satıcı hesabı oluştur</Button>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Text size="xsmall" className="text-ui-fg-muted">Tek işlemde satıcı hesabı ve bekleyen mağaza kaydı açılır; geçici parola güvenli biçimde üretilir.</Text>
+            <Button size="small" onClick={createSellerAccount} isLoading={sellerCreateBusy}>Satıcı ve mağaza oluştur</Button>
           </div>
+          {sellerTempPassword ? <div className="rounded-md border p-3">
+            <Text size="small" weight="plus">Tek seferlik geçici parola</Text>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <code className="rounded bg-ui-bg-subtle px-2 py-1 text-sm">{sellerTempPassword}</code>
+              <Button size="small" variant="secondary" onClick={() => { void navigator.clipboard?.writeText(sellerTempPassword); }}>Parolayı kopyala</Button>
+            </div>
+            <Text size="xsmall" className="text-ui-fg-muted">Parola tekrar gösterilmez; satıcıya güvenli kanaldan ilet ve ilk girişte değiştirmesini iste.</Text>
+          </div> : null}
         </div>
         <div className="flex flex-wrap gap-2">
           <input value={userSearch} onChange={(event) => setUserSearch(event.target.value)} maxLength={100} placeholder="Ad veya e-posta ara" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 min-w-[220px] flex-1 rounded-md border px-3 outline-none" />

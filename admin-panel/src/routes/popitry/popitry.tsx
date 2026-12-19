@@ -46,6 +46,9 @@ type DashboardResponse = {
 
 type SiteSettings = {
   siteName?: string
+  logoUrl?: string
+  faviconUrl?: string
+  appIconUrl?: string
   siteDescription?: string
   announcementText?: string
   maintenanceMode?: boolean
@@ -465,6 +468,9 @@ const PopitryControlCenterPage = () => {
   const [maintenanceMessage, setMaintenanceMessage] = useState("Daha iyi bir alışveriş deneyimi sunabilmek için kısa süreli bakım yapıyoruz.")
   const [appKillSwitch, setAppKillSwitch] = useState(false)
   const [siteName, setSiteName] = useState("Popitry")
+  const [logoUrl, setLogoUrl] = useState("")
+  const [faviconUrl, setFaviconUrl] = useState("")
+  const [appIconUrl, setAppIconUrl] = useState("")
   const [siteDescription, setSiteDescription] = useState("")
   const [announcementText, setAnnouncementText] = useState("")
   const [splashEnabled, setSplashEnabled] = useState(false)
@@ -1107,6 +1113,9 @@ const PopitryControlCenterPage = () => {
     const settings = siteSettings?.settings
     if (!settings) return
     setSiteName(settings.siteName || "Popitry")
+    setLogoUrl(settings.logoUrl || "")
+    setFaviconUrl(settings.faviconUrl || "")
+    setAppIconUrl(settings.appIconUrl || "")
     setSiteDescription(settings.siteDescription || "")
     setAnnouncementText(settings.announcementText || "")
     setMaintenanceMode(settings.maintenanceMode === true)
@@ -1313,6 +1322,9 @@ const PopitryControlCenterPage = () => {
         },
         body: JSON.stringify({
           siteName,
+          logoUrl,
+          faviconUrl,
+          appIconUrl,
           siteDescription,
           announcementText,
           maintenanceMode,
@@ -2289,6 +2301,17 @@ const PopitryControlCenterPage = () => {
               placeholder="Müşterilere gösterilecek duyuru"
               className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
           </div>
+        </div>
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          <label className="flex flex-col gap-y-1 text-sm">Logo görseli URL
+            <input type="url" value={logoUrl} onChange={(event) => setLogoUrl(event.target.value)} maxLength={500} placeholder="https://.../logo.png" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3" />
+          </label>
+          <label className="flex flex-col gap-y-1 text-sm">Favicon URL
+            <input type="url" value={faviconUrl} onChange={(event) => setFaviconUrl(event.target.value)} maxLength={500} placeholder="https://.../favicon.ico" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3" />
+          </label>
+          <label className="flex flex-col gap-y-1 text-sm">Uygulama simgesi URL
+            <input type="url" value={appIconUrl} onChange={(event) => setAppIconUrl(event.target.value)} maxLength={500} placeholder="https://.../app-icon.png" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3" />
+          </label>
         </div>
         <div className="flex flex-col gap-y-1">
           <Text size="small" weight="plus">Site açıklaması</Text>

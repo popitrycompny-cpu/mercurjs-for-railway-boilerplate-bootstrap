@@ -2024,7 +2024,7 @@ const PopitryControlCenterPage = () => {
                 </select>
                 <label className="border-ui-border-base bg-ui-bg-field text-ui-fg-base inline-flex h-9 cursor-pointer items-center rounded-md border px-3 text-xs">
                   {mediaUploadBusy ? "Yükleniyor…" : "Görsel yükle"}
-                  <input type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/gif" disabled={mediaUploadBusy} className="hidden" onChange={(event) => { const f = event.target.files?.[0]; if (f) void uploadMediaAsset(f, setSplashImage, setSplashMediaMessage, "açılış ekranına"); event.currentTarget.value = ""; }} />
+                  <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" disabled={mediaUploadBusy} className="hidden" onChange={(event) => { const f = event.target.files?.[0]; if (f) void uploadMediaAsset(f, setSplashImage, setSplashMediaMessage, "açılış ekranına"); event.currentTarget.value = ""; }} />
                 </label>
               </div>
               {splashImage ? <img src={splashImage} alt="Açılış ekranı önizlemesi" className="h-20 w-full rounded-md border object-cover" /> : null}
@@ -2211,7 +2211,7 @@ const PopitryControlCenterPage = () => {
                   </Button>
                   <label className="border-ui-border-base bg-ui-bg-field text-ui-fg-base inline-flex h-8 cursor-pointer items-center rounded-md border px-3 text-sm">
                     {mediaUploadBusy ? "Yükleniyor…" : "Yeni görsel yükle"}
-                    <input type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/gif" disabled={mediaUploadBusy} className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadProductMedia(file); event.currentTarget.value = ""; }} />
+                    <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" disabled={mediaUploadBusy} className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadProductMedia(file); event.currentTarget.value = ""; }} />
                   </label>
                 </div>
                 {mediaMessage ? <Text size="xsmall" className="text-ui-fg-subtle">{mediaMessage}</Text> : null}
@@ -2388,7 +2388,7 @@ const PopitryControlCenterPage = () => {
                 </select>
                 <label className="border-ui-border-base bg-ui-bg-field text-ui-fg-base inline-flex h-8 cursor-pointer items-center self-start rounded-md border px-3 text-xs">
                   Logo yükle
-                  <input type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/gif" disabled={mediaUploadBusy} className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void uploadMediaAsset(f, setStoreLogo, setStoreMediaMessage, "mağaza logosuna"); e.currentTarget.value = ""; }} />
+                  <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" disabled={mediaUploadBusy} className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void uploadMediaAsset(f, setStoreLogo, setStoreMediaMessage, "mağaza logosuna"); e.currentTarget.value = ""; }} />
                 </label>
                 {storeLogo ? <img src={storeLogo} alt="Mağaza logosu önizlemesi" className="h-16 w-16 rounded-md border object-contain" /> : null}
               </div>
@@ -2401,7 +2401,7 @@ const PopitryControlCenterPage = () => {
                 </select>
                 <label className="border-ui-border-base bg-ui-bg-field text-ui-fg-base inline-flex h-8 cursor-pointer items-center self-start rounded-md border px-3 text-xs">
                   Kapak yükle
-                  <input type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/gif" disabled={mediaUploadBusy} className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void uploadMediaAsset(f, setStoreCover, setStoreMediaMessage, "mağaza kapağına"); e.currentTarget.value = ""; }} />
+                  <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" disabled={mediaUploadBusy} className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void uploadMediaAsset(f, setStoreCover, setStoreMediaMessage, "mağaza kapağına"); e.currentTarget.value = ""; }} />
                 </label>
                 {storeCover ? <img src={storeCover} alt="Mağaza kapağı önizlemesi" className="h-20 w-full rounded-md border object-cover" /> : null}
               </div>
@@ -2461,7 +2461,7 @@ const PopitryControlCenterPage = () => {
               </select>
               <label className="border-ui-border-base bg-ui-bg-field text-ui-fg-base inline-flex h-9 cursor-pointer items-center rounded-md border px-3 text-xs">
                 {mediaUploadBusy ? "Yükleniyor…" : "Yükle"}
-                <input type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/gif" disabled={mediaUploadBusy} className="hidden" onChange={(event) => { const f = event.target.files?.[0]; if (f) void uploadMediaAsset(f, setBannerImage, setBannerMessage, "banner'a"); event.currentTarget.value = ""; }} />
+                <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" disabled={mediaUploadBusy} className="hidden" onChange={(event) => { const f = event.target.files?.[0]; if (f) void uploadMediaAsset(f, setBannerImage, setBannerMessage, "banner'a"); event.currentTarget.value = ""; }} />
               </label>
             </div>
           </div>

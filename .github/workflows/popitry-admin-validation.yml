@@ -9,6 +9,7 @@ on:
       - feat/popitry-admin-panel-live-popitry-20261219
       - feat/popitry-admin-automation-controls-20261219
       - feat/popitry-admin-analytics-link-20261219
+      - feat/admin-cod-payment-controls-20261219
   pull_request:
     branches:
       - master

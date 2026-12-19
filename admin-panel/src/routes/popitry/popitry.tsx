@@ -60,6 +60,14 @@ type SiteSettings = {
   maintenanceTitle?: string
   maintenanceMessage?: string
   appKillSwitch?: boolean
+  commerce?: {
+    paymentMethods?: {
+      cash_on_delivery?: {
+        enabled?: boolean
+        maxOrderTotal?: number
+      }
+    }
+  }
   splashScreen?: {
     enabled?: boolean
     title?: string
@@ -389,6 +397,10 @@ const PopitryControlCenterPage = () => {
   const [splashDurationSeconds, setSplashDurationSeconds] = useState(3)
   const [siteSaveBusy, setSiteSaveBusy] = useState(false)
   const [siteSaveMessage, setSiteSaveMessage] = useState("")
+  const [codEnabled, setCodEnabled] = useState(true)
+  const [codMaxOrderTotal, setCodMaxOrderTotal] = useState("0")
+  const [paymentSaveBusy, setPaymentSaveBusy] = useState(false)
+  const [paymentSaveMessage, setPaymentSaveMessage] = useState("")
   const [popiProvider, setPopiProvider] = useState("openai-compatible")
   const [popiBaseUrl, setPopiBaseUrl] = useState("https://api.openai.com/v1")
   const [popiModel, setPopiModel] = useState("")
@@ -920,7 +932,57 @@ const PopitryControlCenterPage = () => {
     setSplashGradientColor(splash.gradientColor || "#1E1B4B")
     setSplashAccentColor(splash.accentColor || "#A855F7")
     setSplashDurationSeconds(Math.max(1, Math.min(15, Number(splash.durationSeconds || 3))))
+    const cod = settings.commerce?.paymentMethods?.cash_on_delivery || {}
+    setCodEnabled(cod.enabled !== false)
+    setCodMaxOrderTotal(String(Number(cod.maxOrderTotal || 0)))
   }, [siteSettings])
+
+  const savePaymentControls = async () => {
+    if (!adminToken) return
+    const maxOrderTotal = Number(codMaxOrderTotal)
+    if (!Number.isFinite(maxOrderTotal) || maxOrderTotal < 0 || maxOrderTotal > 100000000) {
+      setPaymentSaveMessage("Kapıda ödeme üst limiti 0–100.000.000 TL arasında olmalı.")
+      return
+    }
+    if (!codEnabled && !window.confirm("Kapıda ödemeyi kapatmak mevcut müşterilerin ödeme seçeneklerinden kaldırır. Devam edilsin mi?")) return
+    setPaymentSaveBusy(true)
+    setPaymentSaveMessage("")
+    try {
+      const response = await fetch(ADMINIUM_FUNCTION_URL + "/api/settings", {
+        method: "PUT",
+        headers: {
+          apikey: ADMINIUM_PUBLISHABLE_KEY,
+          authorization: "Bearer " + adminToken,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          commerce: {
+            paymentMethods: {
+              cash_on_delivery: {
+                enabled: codEnabled,
+                maxOrderTotal,
+              },
+            },
+          },
+        }),
+      })
+      const payload = await response.json()
+      if (response.status === 401) {
+        try { window.sessionStorage.removeItem(SSO_STORAGE_KEY) } catch {}
+        setAdminToken(null)
+        throw new Error("Yönetici oturumu sona erdi. Tekrar bağlan.")
+      }
+      if (!response.ok || payload?.success !== true) {
+        throw new Error(payload?.message || "Ödeme ayarları kaydedilemedi.")
+      }
+      setPaymentSaveMessage("Kapıda ödeme ayarı kaydedildi. Checkout API'si ve veritabanı üst limiti sunucu tarafında uygular.")
+      await refetchSiteSettings()
+    } catch (error) {
+      setPaymentSaveMessage(error instanceof Error ? error.message : "Ödeme ayarları kaydedilemedi.")
+    } finally {
+      setPaymentSaveBusy(false)
+    }
+  }
 
   const saveSiteControls = async () => {
     if (!adminToken) return
@@ -1853,6 +1915,32 @@ const PopitryControlCenterPage = () => {
                 onChange={(event) => setSplashDurationSeconds(Math.max(1, Math.min(15, Number(event.target.value) || 1)))}
                 className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
             </div>
+          </div>
+        </div>
+        <div className="rounded-lg border p-3 flex flex-col gap-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Heading level="h3">Ödeme yöntemi yönetimi</Heading>
+            <Badge color={codEnabled ? "green" : "grey"}>{codEnabled ? "Kapıda ödeme açık" : "Kapıda ödeme kapalı"}</Badge>
+          </div>
+          <label className="flex items-start gap-3">
+            <input type="checkbox" checked={codEnabled} onChange={(event) => setCodEnabled(event.target.checked)} className="mt-1" />
+            <span className="flex flex-col gap-y-1">
+              <span className="text-sm font-medium">Kapıda ödemeyi etkinleştir</span>
+              <span className="text-xs text-ui-fg-subtle">Müşteri checkout ekranında yalnızca Türkiye için görünür; kargo ve vergi ayarları da hazır olmalıdır.</span>
+            </span>
+          </label>
+          <div className="flex flex-col gap-y-1 md:max-w-sm">
+            <Text size="small" weight="plus">Kapıda ödeme azami sipariş tutarı (TL)</Text>
+            <input type="number" min="0" max="100000000" step="1" value={codMaxOrderTotal} onChange={(event) => setCodMaxOrderTotal(event.target.value)} placeholder="0 = limitsiz" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+            <Text size="xsmall" className="text-ui-fg-muted">0 girilirse üst limit uygulanmaz. Üst limit PostgreSQL sipariş oluşturma işlemi içinde sunucu tarafında kontrol edilir.</Text>
+          </div>
+          <div className="rounded-md bg-ui-bg-subtle p-3 flex flex-col gap-y-1">
+            <Text size="small" weight="plus">Henüz etkinleştirilmeyen yöntemler</Text>
+            <Text size="xsmall" className="text-ui-fg-subtle">Kart (Stripe / iyzico / PayTR) ve Havale/EFT; sağlayıcı bağlantısı, sunucu tarafı tahsilat doğrulaması ve webhook testleri tamamlanana kadar kapalı kalır. Bu ekrandan sahte biçimde açılamaz.</Text>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button size="small" onClick={savePaymentControls} isLoading={paymentSaveBusy} disabled={siteSettingsLoading || !adminToken}>Ödeme ayarlarını kaydet</Button>
+            {paymentSaveMessage ? <Text size="small" className="text-ui-fg-subtle">{paymentSaveMessage}</Text> : null}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-3">

@@ -147,7 +147,6 @@ const PopitryControlCenterPage = () => {
           apikey: ADMINIUM_PUBLISHABLE_KEY,
           authorization: "Bearer " + adminToken,
           accept: "application/json",
-          "cache-control": "no-cache",
         },
         cache: "no-store",
       })

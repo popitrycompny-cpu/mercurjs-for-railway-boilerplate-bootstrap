@@ -10,7 +10,7 @@ services:
       - key: VITE_MEDUSA_STOREFRONT_URL
         value: https://popitry-customer-web.pages.dev
       - key: VITE_MEDUSA_VENDOR_URL
-        value: https://popitry-mercur-vendor.onrender.com
+        value: https://popitry-seller-web.pages.dev
 
   - type: static_site
     name: popitry-mercur-vendor

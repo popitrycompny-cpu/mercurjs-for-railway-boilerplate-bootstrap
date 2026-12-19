@@ -404,6 +404,8 @@ const PopitryControlCenterPage = () => {
   const [mediaUploadBusy, setMediaUploadBusy] = useState(false)
   const [mediaMessage, setMediaMessage] = useState("")
   const [categoryName, setCategoryName] = useState("")
+  const [categoryEditId, setCategoryEditId] = useState("")
+  const [categoryActionBusyId, setCategoryActionBusyId] = useState("")
   const [categorySaveBusy, setCategorySaveBusy] = useState(false)
   const [categoryMessage, setCategoryMessage] = useState("")
   const [productSaveBusy, setProductSaveBusy] = useState(false)
@@ -1298,19 +1300,44 @@ const PopitryControlCenterPage = () => {
         .replace(/ı/g, "i").replace(/ğ/g, "g").replace(/ü/g, "u")
         .replace(/ş/g, "s").replace(/ö/g, "o").replace(/ç/g, "c")
         .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
-      await adminRequest("/api/categories", "POST", {
-        name: categoryName.trim(),
-        slug,
-        is_active: true,
-        description: "",
-      })
+      await adminRequest(
+        categoryEditId ? "/api/categories/" + encodeURIComponent(categoryEditId) : "/api/categories",
+        categoryEditId ? "PUT" : "POST",
+        {
+          name: categoryName.trim(),
+          slug,
+          is_active: true,
+          description: "",
+        },
+      )
       setCategoryName("")
-      setCategoryMessage("Kategori canlı Popitry kataloğuna eklendi.")
+      setCategoryEditId("")
+      setCategoryMessage(categoryEditId ? "Kategori güncellendi." : "Kategori canlı Popitry kataloğuna eklendi.")
       await Promise.all([refetchLiveCategories(), refetchDashboard()])
     } catch (error) {
       setCategoryMessage(error instanceof Error ? error.message : "Kategori kaydedilemedi.")
     } finally {
       setCategorySaveBusy(false)
+    }
+  }
+
+  const archiveLiveCategory = async (category: LiveCategory) => {
+    const id = category._id || category.id || ""
+    if (!id || !window.confirm('"' + category.name + '" kategorisini arşivlemek istiyor musun? Ürünler silinmez.')) return
+    setCategoryActionBusyId(id)
+    setCategoryMessage("")
+    try {
+      await adminRequest("/api/categories/" + encodeURIComponent(id), "DELETE")
+      if (categoryEditId === id) {
+        setCategoryEditId("")
+        setCategoryName("")
+      }
+      setCategoryMessage("Kategori arşivlendi. Bağlı ürün kayıtları korunuyor.")
+      await Promise.all([refetchLiveCategories(), refetchDashboard()])
+    } catch (error) {
+      setCategoryMessage(error instanceof Error ? error.message : "Kategori arşivlenemedi.")
+    } finally {
+      setCategoryActionBusyId("")
     }
   }
 
@@ -1979,15 +2006,24 @@ const PopitryControlCenterPage = () => {
         <Heading level="h2">Kategori yönetimi</Heading>
         <Text size="small" className="text-ui-fg-subtle">Kategori listesi canlı üretim tablosundan gelir; yeni kategoriler müşteri kataloğuna kaydedilir.</Text>
         <div className="flex flex-wrap gap-2">
-          <input value={categoryName} onChange={(event) => setCategoryName(event.target.value)} maxLength={120} placeholder="Yeni kategori adı" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 min-w-[240px] rounded-md border px-3 outline-none" />
-          <Button size="small" onClick={saveLiveCategory} isLoading={categorySaveBusy}>Kategori ekle</Button>
+          <input value={categoryName} onChange={(event) => setCategoryName(event.target.value)} maxLength={120} placeholder={categoryEditId ? "Kategori adını düzenle" : "Yeni kategori adı"} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 min-w-[240px] rounded-md border px-3 outline-none" />
+          <Button size="small" onClick={saveLiveCategory} isLoading={categorySaveBusy}>{categoryEditId ? "Değişiklikleri kaydet" : "Kategori ekle"}</Button>
+          {categoryEditId ? <Button size="small" variant="secondary" onClick={() => { setCategoryEditId(""); setCategoryName(""); }}>Vazgeç</Button> : null}
         </div>
         {categoryMessage ? <Text size="small" className="text-ui-fg-subtle">{categoryMessage}</Text> : null}
         {liveCategoriesLoading ? <Skeleton className="h-8 w-full" /> : (
-          <div className="flex flex-wrap gap-2">
-            {liveCategories?.data?.map((category) => (
-              <Badge key={category._id || category.id} color={category.isActive === false ? "grey" : "green"}>{category.name}</Badge>
-            ))}
+          <div className="flex flex-col gap-y-2">
+            {liveCategories?.data?.map((category) => {
+              const id = category._id || category.id || ""
+              return (
+                <div key={id} className="flex flex-wrap items-center gap-2 rounded-md border p-2">
+                  <div className="min-w-0 flex-1"><Text size="small" weight="plus">{category.name}</Text><Text size="xsmall" className="text-ui-fg-muted">{category.slug || id}</Text></div>
+                  <Badge color={category.isActive === false ? "grey" : "green"}>{category.isActive === false ? "Pasif" : "Aktif"}</Badge>
+                  <Button size="small" variant="secondary" onClick={() => { setCategoryEditId(id); setCategoryName(category.name); }}>Düzenle</Button>
+                  <Button size="small" variant="danger" disabled={categoryActionBusyId === id} onClick={() => archiveLiveCategory(category)} isLoading={categoryActionBusyId === id}>Arşivle</Button>
+                </div>
+              )
+            })}
           </div>
         )}
       </Container>

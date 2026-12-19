@@ -176,6 +176,9 @@ export const Home = () => {
           </div>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
             <Button size="small" variant="secondary" asChild>
+              <Link to="/popitry">Popitry Kontrol Merkezi</Link>
+            </Button>
+            <Button size="small" variant="secondary" asChild>
               <Link to="/products/create">Ürün ekle</Link>
             </Button>
             <Button size="small" asChild>

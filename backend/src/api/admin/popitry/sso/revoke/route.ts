@@ -1,16 +1,13 @@
-import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
+import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 
 const ADMINIUM_FUNCTION_URL =
   "https://xakkmdhjsfajsgqbeqdt.supabase.co/functions/v1/adminium-api"
 const SUPABASE_PUBLISHABLE_KEY =
   "sb_publishable_BOcuwjz6IVhXDnEozivW7g__3ef4xFw"
 
-export async function POST(req: MedusaRequest, res: MedusaResponse) {
+export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse) {
   try {
-    const authContext = (req as unknown as {
-      auth_context?: { actor_id?: string }
-    }).auth_context
-    const actorId = String(authContext?.actor_id || "").trim()
+    const actorId = String(req.auth_context?.actor_id || "").trim()
     if (!actorId) return res.status(401).json({ message: "Mercury yönetici oturumu gerekli." })
 
     const body = (req as unknown as { body?: { token?: unknown } }).body || {}

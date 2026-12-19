@@ -63,16 +63,6 @@ const formatMoney = (value?: number) =>
     maximumFractionDigits: 2,
   }).format(Number(value || 0))
 
-const formatDate = (value?: string) => {
-  if (!value) return "—"
-  const date = new Date(value)
-  return Number.isNaN(date.getTime())
-    ? "—"
-    : new Intl.DateTimeFormat("tr-TR", {
-        dateStyle: "short",
-        timeStyle: "short",
-      }).format(date)
-}
 
 const StatCard = ({
   label,

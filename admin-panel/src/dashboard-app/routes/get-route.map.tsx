@@ -1,7 +1,7 @@
 import type { HttpTypes } from "@medusajs/types";
 
 import { t } from "i18next";
-import { Outlet, type RouteObject, type UIMatch } from "react-router-dom";
+import { Navigate, Outlet, type RouteObject, type UIMatch } from "react-router-dom";
 
 import { ProtectedRoute } from "@components/authentication/protected-route";
 import { MainLayout } from "@components/layout/main-layout";
@@ -47,189 +47,15 @@ export function getRouteMap({
                 breadcrumb: () => "Popitry Yönetim Merkezi",
               },
               lazy: () => import("../../routes/popitry"),
-            },
-            {
+                 {
               path: "/products",
               errorElement: <ErrorBoundary />,
               handle: {
                 breadcrumb: () => t("products.domain"),
               },
-              children: [
-                {
-                  path: "",
-                  lazy: () => import("../../routes/products/product-list"),
-                  children: [
-                    {
-                      path: "create",
-                      lazy: () =>
-                        import("../../routes/products/product-create"),
-                    },
-                    {
-                      path: "import",
-                      lazy: () =>
-                        import("../../routes/products/product-import"),
-                    },
-                    {
-                      path: "export",
-                      lazy: () =>
-                        import("../../routes/products/product-export"),
-                    },
-                  ],
-                },
-                {
-                  path: ":id",
-                  errorElement: <ErrorBoundary />,
-                  lazy: async () => {
-                    const { Breadcrumb, loader } = await import(
-                      "../../routes/products/product-detail"
-                    );
-
-                    return {
-                      Component: Outlet,
-                      loader,
-                      handle: {
-                        breadcrumb: (
-                          match: UIMatch<HttpTypes.AdminProductResponse>,
-                        ) => <Breadcrumb {...match} />,
-                      },
-                    };
-                  },
-                  children: [
-                    {
-                      path: "",
-                      lazy: () =>
-                        import("../../routes/products/product-detail"),
-                      children: [
-                        {
-                          path: "edit",
-                          lazy: () =>
-                            import("../../routes/products/product-edit"),
-                        },
-                        {
-                          path: "edit-variant",
-                          lazy: () =>
-                            import(
-                              "../../routes/product-variants/product-variant-edit"
-                            ),
-                        },
-                        {
-                          path: "sales-channels",
-                          lazy: () =>
-                            import(
-                              "../../routes/products/product-sales-channels"
-                            ),
-                        },
-                        {
-                          path: "attributes",
-                          lazy: () =>
-                            import("../../routes/products/product-attributes"),
-                        },
-                        {
-                          path: "organization",
-                          lazy: () =>
-                            import(
-                              "../../routes/products/product-organization"
-                            ),
-                        },
-                        {
-                          path: "shipping-profile",
-                          lazy: () =>
-                            import(
-                              "../../routes/products/product-shipping-profile"
-                            ),
-                        },
-                        {
-                          path: "media",
-                          lazy: () =>
-                            import("../../routes/products/product-media"),
-                        },
-                        {
-                          path: "prices",
-                          lazy: () =>
-                            import("../../routes/products/product-prices"),
-                        },
-                        {
-                          path: "options/create",
-                          lazy: () =>
-                            import(
-                              "../../routes/products/product-create-option"
-                            ),
-                        },
-                        {
-                          path: "options/:option_id/edit",
-                          lazy: () =>
-                            import("../../routes/products/product-edit-option"),
-                        },
-                        {
-                          path: "variants/create",
-                          lazy: () =>
-                            import(
-                              "../../routes/products/product-create-variant"
-                            ),
-                        },
-                        {
-                          path: "stock",
-                          lazy: () =>
-                            import("../../routes/products/product-stock"),
-                        },
-                        {
-                          path: "metadata/edit",
-                          lazy: () =>
-                            import("../../routes/products/product-metadata"),
-                        },
-                      ],
-                    },
-                    {
-                      path: "variants/:variant_id",
-                      lazy: async () => {
-                        const { Component, Breadcrumb, loader } = await import(
-                          "../../routes/product-variants/product-variant-detail"
-                        );
-
-                        return {
-                          Component,
-                          loader,
-                          handle: {
-                            breadcrumb: (
-                              // eslint-disable-next-line max-len
-                              match: UIMatch<HttpTypes.AdminProductVariantResponse>,
-                            ) => <Breadcrumb {...match} />,
-                          },
-                        };
-                      },
-                      children: [
-                        {
-                          path: "edit",
-                          lazy: () =>
-                            import(
-                              "../../routes/product-variants/product-variant-edit"
-                            ),
-                        },
-                        {
-                          path: "prices",
-                          lazy: () =>
-                            import("../../routes/products/product-prices"),
-                        },
-                        {
-                          path: "manage-items",
-                          lazy: () =>
-                            import(
-                              "../../routes/product-variants/product-variant-manage-inventory-items"
-                            ),
-                        },
-                        {
-                          path: "metadata/edit",
-                          lazy: () =>
-                            import(
-                              "../../routes/product-variants/product-variant-metadata"
-                            ),
-                        },
-                      ],
-                    },
-                  ],
-                },
-              ],
+              element: <Navigate to="/popitry#products" replace />,
             },
+       },
             {
               path: "/categories",
               errorElement: <ErrorBoundary />,

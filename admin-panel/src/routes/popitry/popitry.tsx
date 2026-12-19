@@ -434,6 +434,7 @@ const PopitryControlCenterPage = () => {
   const [storeTextColor, setStoreTextColor] = useState("#111827")
   const [storeSaveBusy, setStoreSaveBusy] = useState(false)
   const [storeMessage, setStoreMessage] = useState("")
+  const [storeMediaMessage, setStoreMediaMessage] = useState("")
   const [automationName, setAutomationName] = useState("")
   const [automationTrigger, setAutomationTrigger] = useState("order.status_changed")
   const [automationTitle, setAutomationTitle] = useState("")
@@ -1932,8 +1933,32 @@ const PopitryControlCenterPage = () => {
                 </select>
               </div>
               <div className="flex flex-col gap-y-1"><Text size="small" weight="plus">Komisyon (%)</Text><input type="number" min="0" max="100" step="0.1" value={storeCommission} onChange={(e) => setStoreCommission(e.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" /></div>
-              <div className="flex flex-col gap-y-1"><Text size="small" weight="plus">Logo URL</Text><input value={storeLogo} onChange={(e) => setStoreLogo(e.target.value)} maxLength={4000} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" /></div>
-              <div className="flex flex-col gap-y-1"><Text size="small" weight="plus">Kapak görseli URL</Text><input value={storeCover} onChange={(e) => setStoreCover(e.target.value)} maxLength={4000} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" /></div>
+              <div className="flex flex-col gap-y-1">
+                <Text size="small" weight="plus">Mağaza logosu</Text>
+                <input value={storeLogo} onChange={(e) => setStoreLogo(e.target.value)} maxLength={4000} placeholder="Logo URL'si" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+                <select aria-label="Mağaza logosunu medya kütüphanesinden seç" value={storeLogo} onChange={(e) => setStoreLogo(e.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-2 text-xs">
+                  <option value="">Medya kütüphanesinden logo seç</option>
+                  {(mediaAssets?.data || []).map((asset) => <option key={asset.id} value={asset.url}>{asset.original_name}</option>)}
+                </select>
+                <label className="border-ui-border-base bg-ui-bg-field text-ui-fg-base inline-flex h-8 cursor-pointer items-center self-start rounded-md border px-3 text-xs">
+                  Logo yükle
+                  <input type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/gif" disabled={mediaUploadBusy} className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void uploadMediaAsset(f, setStoreLogo, setStoreMediaMessage, "mağaza logosuna"); e.currentTarget.value = ""; }} />
+                </label>
+                {storeLogo ? <img src={storeLogo} alt="Mağaza logosu önizlemesi" className="h-16 w-16 rounded-md border object-contain" /> : null}
+              </div>
+              <div className="flex flex-col gap-y-1">
+                <Text size="small" weight="plus">Mağaza kapak görseli</Text>
+                <input value={storeCover} onChange={(e) => setStoreCover(e.target.value)} maxLength={4000} placeholder="Kapak görseli URL'si" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+                <select aria-label="Mağaza kapak görselini medya kütüphanesinden seç" value={storeCover} onChange={(e) => setStoreCover(e.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-2 text-xs">
+                  <option value="">Medya kütüphanesinden kapak seç</option>
+                  {(mediaAssets?.data || []).map((asset) => <option key={asset.id} value={asset.url}>{asset.original_name}</option>)}
+                </select>
+                <label className="border-ui-border-base bg-ui-bg-field text-ui-fg-base inline-flex h-8 cursor-pointer items-center self-start rounded-md border px-3 text-xs">
+                  Kapak yükle
+                  <input type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/gif" disabled={mediaUploadBusy} className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void uploadMediaAsset(f, setStoreCover, setStoreMediaMessage, "mağaza kapağına"); e.currentTarget.value = ""; }} />
+                </label>
+                {storeCover ? <img src={storeCover} alt="Mağaza kapağı önizlemesi" className="h-20 w-full rounded-md border object-cover" /> : null}
+              </div>
               <div className="flex flex-col gap-y-1"><Text size="small" weight="plus">Slogan</Text><input value={storeSlogan} onChange={(e) => setStoreSlogan(e.target.value)} maxLength={180} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" /></div>
               <div className="flex flex-col gap-y-1"><Text size="small" weight="plus">Rozet yazısı</Text><input value={storeBadgeText} onChange={(e) => setStoreBadgeText(e.target.value)} maxLength={100} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" /></div>
               <div className="flex flex-col gap-y-1"><Text size="small" weight="plus">Arka plan rengi</Text><input type="color" value={storeBackgroundColor} onChange={(e) => setStoreBackgroundColor(e.target.value)} className="h-9 w-full" /></div>
@@ -1944,6 +1969,7 @@ const PopitryControlCenterPage = () => {
             <div className="flex flex-wrap items-center gap-2">
               <Button size="small" onClick={saveStoreSettings} isLoading={storeSaveBusy}>Mağaza ayarlarını kaydet</Button>
               {storeMessage ? <Text size="small" className="text-ui-fg-subtle">{storeMessage}</Text> : null}
+              {storeMediaMessage ? <Text size="xsmall" className="text-ui-fg-subtle">{storeMediaMessage}</Text> : null}
             </div>
           </div>
         ) : null}

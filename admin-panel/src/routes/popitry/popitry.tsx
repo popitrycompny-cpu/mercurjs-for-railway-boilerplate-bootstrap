@@ -2061,12 +2061,12 @@ const PopitryControlCenterPage = () => {
             Canlı mağaza verileri, müşteri ve satıcı siteleri, görsel düzenleyici ve Mercury bağlantısı.
           </Text>
         </div>
-        <Button size="small" variant="secondary" onClick={refreshAll} isLoading={dashboardFetching || commerceHealthFetching}>
+        <Button size="small" variant="secondary" onClick={refreshAll} isLoading={dashboardFetching || mercuryHealthFetching}>
           Verileri yenile
         </Button>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 xl:grid-cols-1">
         <Container className="flex flex-col gap-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-col gap-y-1">

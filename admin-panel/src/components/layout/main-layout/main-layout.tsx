@@ -210,6 +210,11 @@ const useCoreRoutes = (): Omit<INavItem, "pathname">[] => {
       to: "/popitry",
     },
     {
+      icon: <SquaresPlus />,
+      label: "Görsel Düzenleyici",
+      to: "/popitry/editor",
+    },
+    {
       icon: <ShoppingCart />,
       label: t("orders.domain"),
       to: "/orders",

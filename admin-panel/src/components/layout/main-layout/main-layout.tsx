@@ -29,6 +29,7 @@ import { Shell } from "../../layout/shell";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useLogout } from "../../../hooks/api";
 import { queryClient } from "../../../lib/query-client";
+import { sdk } from "../../../lib/client";
 import { useExtension } from "../../../providers/extension-provider";
 import { useSearch } from "../../../providers/search-provider";
 import { UserMenu } from "../user-menu";
@@ -74,6 +75,26 @@ const Logout = () => {
   const { mutateAsync: logoutMutation } = useLogout();
 
   const handleLogout = async () => {
+    // Revoke the linked Popitry/Canvas bearer session before ending the Mercury session.
+    // The token is tab-scoped and is never written to localStorage.
+    const popitryToken =
+      typeof window !== "undefined"
+        ? window.sessionStorage.getItem("popitry_adminium_sso_token")
+        : null;
+
+    if (popitryToken) {
+      try {
+        await sdk.client.fetch("/admin/popitry/sso/revoke", {
+          method: "POST",
+          body: { token: popitryToken },
+        });
+      } catch (error) {
+        console.warn("Popitry editor session revoke failed during logout.", error);
+      } finally {
+        window.sessionStorage.removeItem("popitry_adminium_sso_token");
+      }
+    }
+
     await logoutMutation(undefined, {
       onSuccess: () => {
         /**

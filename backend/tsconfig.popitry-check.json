@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.json",
+  "include": ["src/api/admin/popitry/**/*.ts"],
+  "exclude": ["node_modules", ".medusa/server", ".medusa/admin", ".cache"]
+}

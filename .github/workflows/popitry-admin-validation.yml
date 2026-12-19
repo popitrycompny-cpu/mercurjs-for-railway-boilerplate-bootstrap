@@ -1,0 +1,59 @@
+name: Popitry admin validation
+
+on:
+  push:
+    branches:
+      - feat/popitry-one-admin-control-center-20261219
+  pull_request:
+    branches:
+      - master
+    paths:
+      - "admin-panel/**"
+      - "backend/src/admin/**"
+      - "backend/src/api/admin/popitry/**"
+      - ".github/workflows/popitry-admin-validation.yml"
+
+jobs:
+  admin-panel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.32.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+          cache-dependency-path: admin-panel/pnpm-lock.yaml
+      - name: Install admin dependencies
+        working-directory: admin-panel
+        run: pnpm install --frozen-lockfile
+      - name: Build Mercury admin with Popitry extension
+        working-directory: admin-panel
+        env:
+          VITE_MEDUSA_PROJECT: ../backend
+          VITE_MEDUSA_BACKEND_URL: https://popitry-mercur-api.onrender.com
+          VITE_MEDUSA_STOREFRONT_URL: https://popitry-customer-web.pages.dev
+          VITE_MEDUSA_VENDOR_URL: https://popitry-seller-web.pages.dev
+        run: pnpm build
+
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.32.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+          cache-dependency-path: backend/pnpm-lock.yaml
+      - name: Install backend dependencies
+        working-directory: backend
+        run: pnpm install --no-frozen-lockfile
+      - name: Type-check Medusa backend and Popitry routes
+        working-directory: backend
+        run: pnpm exec tsc --noEmit --pretty false --project tsconfig.popitry-check.json
+

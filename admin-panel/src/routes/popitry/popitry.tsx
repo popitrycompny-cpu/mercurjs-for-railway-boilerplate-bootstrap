@@ -61,6 +61,17 @@ type SiteSettings = {
   maintenanceMessage?: string
   appKillSwitch?: boolean
   commerce?: {
+    taxProfiles?: Array<{
+      countryCode: string
+      type?: string
+      rules: Array<{ rate: number; code?: string; name?: string; isDefault?: boolean; productType?: string; [key: string]: unknown }>
+      [key: string]: unknown
+    }>
+    shippingZones?: Array<{
+      countries: string[]
+      methods: Array<{ code: string; name: string; price?: number; currency?: string; enabled?: boolean; freeShippingThreshold?: number; minDeliveryDays?: number; maxDeliveryDays?: number; [key: string]: unknown }>
+      [key: string]: unknown
+    }>
     paymentMethods?: {
       cash_on_delivery?: {
         enabled?: boolean
@@ -401,6 +412,13 @@ const PopitryControlCenterPage = () => {
   const [codMaxOrderTotal, setCodMaxOrderTotal] = useState("0")
   const [paymentSaveBusy, setPaymentSaveBusy] = useState(false)
   const [paymentSaveMessage, setPaymentSaveMessage] = useState("")
+  const [taxRateInput, setTaxRateInput] = useState("10")
+  const [shippingPriceInput, setShippingPriceInput] = useState("100")
+  const [freeShippingInput, setFreeShippingInput] = useState("400")
+  const [shippingMinDaysInput, setShippingMinDaysInput] = useState("1")
+  const [shippingMaxDaysInput, setShippingMaxDaysInput] = useState("3")
+  const [logisticsSaveBusy, setLogisticsSaveBusy] = useState(false)
+  const [logisticsSaveMessage, setLogisticsSaveMessage] = useState("")
   const [popiProvider, setPopiProvider] = useState("openai-compatible")
   const [popiBaseUrl, setPopiBaseUrl] = useState("https://api.openai.com/v1")
   const [popiModel, setPopiModel] = useState("")
@@ -932,6 +950,16 @@ const PopitryControlCenterPage = () => {
     setSplashGradientColor(splash.gradientColor || "#1E1B4B")
     setSplashAccentColor(splash.accentColor || "#A855F7")
     setSplashDurationSeconds(Math.max(1, Math.min(15, Number(splash.durationSeconds || 3))))
+    const commerce = settings.commerce || {}
+    const taxProfile = commerce.taxProfiles?.find((profile) => profile.countryCode?.toUpperCase() === "TR")
+    const taxRule = taxProfile?.rules?.find((rule) => rule.isDefault === true) || taxProfile?.rules?.[0]
+    setTaxRateInput(String(Number(taxRule?.rate ?? 10)))
+    const shippingZone = commerce.shippingZones?.find((zone) => zone.countries?.some((country) => country.toUpperCase() === "TR"))
+    const shippingMethod = shippingZone?.methods?.find((method) => method.code === "standard") || shippingZone?.methods?.[0]
+    setShippingPriceInput(String(Number(shippingMethod?.price ?? 100)))
+    setFreeShippingInput(String(Number(shippingMethod?.freeShippingThreshold ?? 400)))
+    setShippingMinDaysInput(String(Number(shippingMethod?.minDeliveryDays ?? 1)))
+    setShippingMaxDaysInput(String(Number(shippingMethod?.maxDeliveryDays ?? 3)))
     const cod = settings.commerce?.paymentMethods?.cash_on_delivery || {}
     setCodEnabled(cod.enabled !== false)
     setCodMaxOrderTotal(String(Number(cod.maxOrderTotal || 0)))

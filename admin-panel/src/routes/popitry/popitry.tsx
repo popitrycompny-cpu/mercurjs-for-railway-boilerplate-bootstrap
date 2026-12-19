@@ -2254,7 +2254,7 @@ const PopitryControlCenterPage = () => {
 
       <div className="flex flex-col gap-y-2">
         <Heading level="h2">Canlı Popitry uygulamaları</Heading>
-        <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
           <LinkCard
             title="Müşteri mağazası"
             description="Gerçek müşteri sitesi: ürün keşfi, sepet, ödeme ve sipariş deneyimi."
@@ -2266,6 +2266,12 @@ const PopitryControlCenterPage = () => {
             description="Satıcıların mağaza, ürün, stok ve sipariş yönetimi."
             href={SELLER_PORTAL_URL}
             action="Satıcı panelini aç"
+          />
+          <LinkCard
+            title="Ziyaretçi ve performans analitiği"
+            description="Cloudflare Web Analytics: ziyaretler, sayfa görüntülemeleri, yönlendiren kaynaklar, cihazlar ve gerçek kullanıcı performansı."
+            href="https://dash.cloudflare.com/?to=/:account/web-analytics"
+            action="Trafik raporlarını aç"
           />
         </div>
       </div>

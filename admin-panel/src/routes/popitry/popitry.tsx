@@ -370,6 +370,19 @@ type LiveDispute = {
   created_at?: string
 }
 
+type LiveNotification = {
+  id: string
+  _id?: string
+  user_id?: string
+  title: string
+  message: string
+  type?: string
+  isRead?: boolean
+  createdAt?: string
+  target?: string
+  link?: string
+}
+
 
 const formatNumber = (value?: number) =>
   Number(value || 0).toLocaleString("tr-TR")
@@ -541,6 +554,12 @@ const PopitryControlCenterPage = () => {
   const [disputeStatusDrafts, setDisputeStatusDrafts] = useState<Record<string, string>>({})
   const [disputePriorityDrafts, setDisputePriorityDrafts] = useState<Record<string, string>>({})
   const [disputeResolutionDrafts, setDisputeResolutionDrafts] = useState<Record<string, string>>({})
+  const [notificationTitle, setNotificationTitle] = useState("")
+  const [notificationBody, setNotificationBody] = useState("")
+  const [notificationTarget, setNotificationTarget] = useState("all")
+  const [notificationLink, setNotificationLink] = useState("")
+  const [notificationBusy, setNotificationBusy] = useState(false)
+  const [notificationMessage, setNotificationMessage] = useState("")
   const [userRoleFilter, setUserRoleFilter] = useState("all")
   const [userSearch, setUserSearch] = useState("")
   const [userActionBusyId, setUserActionBusyId] = useState("")
@@ -1015,6 +1034,18 @@ const PopitryControlCenterPage = () => {
     enabled: Boolean(adminToken),
     queryFn: () => adminRequest<EntityListResponse<LiveDispute>>("/api/disputes?limit=50&page=1"),
     staleTime: 30_000,
+    retry: 1,
+  })
+
+  const {
+    data: liveNotifications,
+    isPending: liveNotificationsLoading,
+    refetch: refetchLiveNotifications,
+  } = useQuery({
+    queryKey: ["popitry-control-center", "live-notifications", adminToken],
+    enabled: Boolean(adminToken),
+    queryFn: () => adminRequest<EntityListResponse<LiveNotification>>("/api/notifications?limit=30&page=1"),
+    staleTime: 20_000,
     retry: 1,
   })
 
@@ -1792,6 +1823,29 @@ const PopitryControlCenterPage = () => {
     }
   }
 
+  const sendLiveNotification = async () => {
+    const title = notificationTitle.trim()
+    const message = notificationBody.trim()
+    const link = notificationLink.trim()
+    if (title.length < 2 || message.length < 3 || (link && (!link.startsWith("/") || link.startsWith("//")))) {
+      setNotificationMessage("Başlık, mesaj ve güvenli uygulama içi bağlantıyı kontrol et.")
+      return
+    }
+    setNotificationBusy(true)
+    setNotificationMessage("")
+    try {
+      const result = await adminRequest<{ success?: boolean; recipientCount?: number }>("/api/notifications", "POST", { title, message, target: notificationTarget, link })
+      setNotificationMessage("Bildirim " + formatNumber(result.recipientCount) + " kullanıcıya uygulama içi olarak kaydedildi.")
+      setNotificationTitle("")
+      setNotificationBody("")
+      setNotificationLink("")
+      await refetchLiveNotifications()
+    } catch (error) {
+      setNotificationMessage(error instanceof Error ? error.message : "Bildirim gönderilemedi.")
+    } finally {
+      setNotificationBusy(false)
+    }
+  }
   const updateLiveReturn = async (item: LiveReturn, status: string) => {
     const id = item.id || item._id || ""
     if (!id) return
@@ -2835,6 +2889,47 @@ const PopitryControlCenterPage = () => {
                   )
                 })}
                 {!liveCoupons?.data?.length ? <Text size="small" className="text-ui-fg-subtle">Henüz kupon yok.</Text> : null}
+              </div>
+            )}
+          </Container>
+        </div>
+      </Container>
+
+      <Container className="flex flex-col gap-y-3">
+        <Heading level="h2">Uygulama içi duyurular</Heading>
+        <Text size="small" className="text-ui-fg-subtle">Müşteri ve satıcılara uygulama içi bildirim oluştur. Bildirimler gerçek kullanıcı hesaplarına kaydedilir.</Text>
+        <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+          <Container className="flex flex-col gap-y-2">
+            <input value={notificationTitle} onChange={(event) => setNotificationTitle(event.target.value)} maxLength={160} placeholder="Bildirim başlığı" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+            <textarea value={notificationBody} onChange={(event) => setNotificationBody(event.target.value)} maxLength={2000} rows={3} placeholder="Bildirim mesajı" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base rounded-md border p-3 outline-none" />
+            <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+              <select value={notificationTarget} onChange={(event) => setNotificationTarget(event.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none">
+                <option value="all">Tüm müşteriler ve satıcılar</option>
+                <option value="customers">Yalnızca müşteriler</option>
+                <option value="sellers">Yalnızca satıcılar</option>
+              </select>
+              <input value={notificationLink} onChange={(event) => setNotificationLink(event.target.value)} maxLength={500} placeholder="Uygulama içi yol (isteğe bağlı)" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button size="small" onClick={sendLiveNotification} isLoading={notificationBusy}>Bildirimi kaydet ve gönder</Button>
+              {notificationMessage ? <Text size="small" className="text-ui-fg-subtle">{notificationMessage}</Text> : null}
+            </div>
+          </Container>
+          <Container className="flex flex-col gap-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <Heading level="h3">Son bildirimler</Heading>
+              <Badge color="grey">{formatNumber(liveNotifications?.total)} kayıt</Badge>
+            </div>
+            {liveNotificationsLoading ? <Skeleton className="h-10 w-full" /> : (
+              <div className="flex flex-col gap-y-2">
+                {(liveNotifications?.data || []).slice(0, 8).map((item) => (
+                  <div key={item.id || item._id} className="rounded-md border p-2">
+                    <Text size="small" weight="plus">{item.title}</Text>
+                    <Text size="small">{item.message}</Text>
+                    <Text size="xsmall" className="text-ui-fg-muted">{item.target || item.type || "Bildirim"} · {formatDate(item.createdAt)}</Text>
+                  </div>
+                ))}
+                {!liveNotifications?.data?.length ? <Text size="small" className="text-ui-fg-subtle">Henüz bildirim kaydı yok.</Text> : null}
               </div>
             )}
           </Container>

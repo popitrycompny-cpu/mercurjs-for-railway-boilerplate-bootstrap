@@ -439,6 +439,11 @@ const PopitryControlCenterPage = () => {
   const [userSearch, setUserSearch] = useState("")
   const [userActionBusyId, setUserActionBusyId] = useState("")
   const [userMessage, setUserMessage] = useState("")
+  const [sellerName, setSellerName] = useState("")
+  const [sellerEmail, setSellerEmail] = useState("")
+  const [sellerPassword, setSellerPassword] = useState("")
+  const [sellerPhone, setSellerPhone] = useState("")
+  const [sellerCreateBusy, setSellerCreateBusy] = useState(false)
   const [storeEditId, setStoreEditId] = useState("")
   const [storeName, setStoreName] = useState("")
   const [storeSlug, setStoreSlug] = useState("")
@@ -1213,6 +1218,35 @@ const PopitryControlCenterPage = () => {
     }
   }
 
+  const createSellerAccount = async () => {
+    if (!sellerName.trim() || !sellerEmail.trim() || sellerPassword.length < 12) {
+      setUserMessage("Satıcı adı, geçerli e-posta ve en az 12 karakterli geçici parola gerekli.")
+      return
+    }
+    setSellerCreateBusy(true)
+    setUserMessage("")
+    try {
+      await adminRequest("/api/admin/users", "POST", {
+        name: sellerName.trim(),
+        email: sellerEmail.trim().toLowerCase(),
+        password: sellerPassword,
+        phone: sellerPhone.trim(),
+        role: "seller",
+        sellerStatus: "pending",
+      })
+      setSellerName("")
+      setSellerEmail("")
+      setSellerPassword("")
+      setSellerPhone("")
+      setUserMessage("Satıcı hesabı oluşturuldu. İlk girişten sonra parolasını değiştirmesini iste.")
+      await Promise.all([refetchLiveUsers(), refetchDashboard()])
+    } catch (error) {
+      setUserMessage(error instanceof Error ? error.message : "Satıcı hesabı oluşturulamadı.")
+    } finally {
+      setSellerCreateBusy(false)
+    }
+  }
+
   const updateAdminUser = async (user: LiveUser, patch: Record<string, unknown>, successMessage: string) => {
     const id = user.id || user._id || ""
     if (!id) return
@@ -1983,6 +2017,19 @@ const PopitryControlCenterPage = () => {
             <Text size="small" className="text-ui-fg-subtle">Gerçek kullanıcı kayıtları. Satıcı başvurularını onayla veya reddet; müşteri ve satıcı hesaplarını gerektiğinde askıya al.</Text>
           </div>
           <Button size="small" variant="secondary" onClick={() => refetchLiveUsers()}>Yenile</Button>
+        </div>
+        <div className="rounded-lg border p-3 flex flex-col gap-y-2">
+          <Text size="small" weight="plus">Yeni satıcı hesabı oluştur</Text>
+          <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+            <input value={sellerName} onChange={(event) => setSellerName(event.target.value)} maxLength={120} placeholder="Satıcı adı / işletme yetkilisi" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+            <input type="email" value={sellerEmail} onChange={(event) => setSellerEmail(event.target.value)} maxLength={254} placeholder="Satıcı e-posta adresi" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+            <input type="password" value={sellerPassword} onChange={(event) => setSellerPassword(event.target.value)} minLength={12} maxLength={256} autoComplete="new-password" placeholder="Geçici parola (en az 12 karakter)" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+            <input value={sellerPhone} onChange={(event) => setSellerPhone(event.target.value)} maxLength={40} placeholder="Telefon (isteğe bağlı)" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <Text size="xsmall" className="text-ui-fg-muted">Hesap satıcı rolü ve bekleyen onay durumuyla oluşturulur.</Text>
+            <Button size="small" onClick={createSellerAccount} isLoading={sellerCreateBusy}>Satıcı hesabı oluştur</Button>
+          </div>
         </div>
         <div className="flex flex-wrap gap-2">
           <input value={userSearch} onChange={(event) => setUserSearch(event.target.value)} maxLength={100} placeholder="Ad veya e-posta ara" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 min-w-[220px] flex-1 rounded-md border px-3 outline-none" />

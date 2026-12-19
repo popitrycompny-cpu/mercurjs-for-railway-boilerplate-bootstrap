@@ -113,6 +113,16 @@ type MercuryHealth = {
   timestamp: string
 }
 
+type UiThemeSettings = {
+  primaryColor: string
+  secondaryColor: string
+  accentColor: string
+  fontFamily: string
+  buttonRadius: number
+  cardRadius: number
+  darkMode: boolean
+}
+
 type SecurityStatsResponse = {
   data: {
     totalAuditLogs: number
@@ -469,6 +479,15 @@ const PopitryControlCenterPage = () => {
   const [splashDurationSeconds, setSplashDurationSeconds] = useState(3)
   const [siteSaveBusy, setSiteSaveBusy] = useState(false)
   const [siteSaveMessage, setSiteSaveMessage] = useState("")
+  const [themePrimaryColor, setThemePrimaryColor] = useState("#111111")
+  const [themeSecondaryColor, setThemeSecondaryColor] = useState("#6B7280")
+  const [themeAccentColor, setThemeAccentColor] = useState("#9CA3AF")
+  const [themeFontFamily, setThemeFontFamily] = useState("Poppins")
+  const [themeButtonRadius, setThemeButtonRadius] = useState("16")
+  const [themeCardRadius, setThemeCardRadius] = useState("16")
+  const [themeDarkMode, setThemeDarkMode] = useState(false)
+  const [themeSaveBusy, setThemeSaveBusy] = useState(false)
+  const [themeSaveMessage, setThemeSaveMessage] = useState("")
   const [codEnabled, setCodEnabled] = useState(true)
   const [codMaxOrderTotal, setCodMaxOrderTotal] = useState("0")
   const [paymentSaveBusy, setPaymentSaveBusy] = useState(false)
@@ -1051,7 +1070,30 @@ const PopitryControlCenterPage = () => {
     retry: 1,
   })
 
+  const {
+    data: uiTheme,
+    isPending: uiThemeLoading,
+    isError: uiThemeError,
+    refetch: refetchUiTheme,
+  } = useQuery({
+    queryKey: ["popitry-control-center", "ui-theme", adminToken],
+    enabled: Boolean(adminToken),
+    queryFn: () => adminRequest<UiThemeSettings>("/api/ui/theme"),
+    staleTime: 15_000,
+  })
+
   const popiIntegration = integrations?.integrations?.find((item) => item.integration_key === "popi")
+
+  useEffect(() => {
+    if (!uiTheme) return
+    setThemePrimaryColor(uiTheme.primaryColor || "#111111")
+    setThemeSecondaryColor(uiTheme.secondaryColor || "#6B7280")
+    setThemeAccentColor(uiTheme.accentColor || "#9CA3AF")
+    setThemeFontFamily(uiTheme.fontFamily || "Poppins")
+    setThemeButtonRadius(String(uiTheme.buttonRadius ?? 16))
+    setThemeCardRadius(String(uiTheme.cardRadius ?? 16))
+    setThemeDarkMode(uiTheme.darkMode === true)
+  }, [uiTheme])
 
   useEffect(() => {
     if (!popiIntegration) return
@@ -1308,11 +1350,40 @@ const PopitryControlCenterPage = () => {
     }
   }
 
+  const saveUiTheme = async () => {
+    const buttonRadius = Number(themeButtonRadius)
+    const cardRadius = Number(themeCardRadius)
+    if (!Number.isFinite(buttonRadius) || buttonRadius < 0 || buttonRadius > 80 || !Number.isFinite(cardRadius) || cardRadius < 0 || cardRadius > 80) {
+      setThemeSaveMessage("Buton ve kart köşeleri 0–80 arasında olmalı.")
+      return
+    }
+    setThemeSaveBusy(true)
+    setThemeSaveMessage("")
+    try {
+      await adminRequest("/api/ui/theme", "PUT", {
+        primaryColor: themePrimaryColor,
+        secondaryColor: themeSecondaryColor,
+        accentColor: themeAccentColor,
+        fontFamily: themeFontFamily,
+        buttonRadius,
+        cardRadius,
+        darkMode: themeDarkMode,
+      })
+      await refetchUiTheme()
+      setThemeSaveMessage("Görünüm ayarları üretim veritabanına kaydedildi.")
+    } catch (error) {
+      setThemeSaveMessage(error instanceof Error ? error.message : "Görünüm ayarları kaydedilemedi.")
+    } finally {
+      setThemeSaveBusy(false)
+    }
+  }
+
   const refreshAll = async () => {
     await Promise.all([
       refetchDashboard(),
       refetchMercuryHealth(),
       refetchSiteSettings(),
+      refetchUiTheme(),
       refetchSalesAnalytics(),
       refetchSecurity(),
       refetchFinance(),
@@ -2379,6 +2450,47 @@ const PopitryControlCenterPage = () => {
             Kayıtlı ayarları yeniden yükle
           </Button>
           {siteSaveMessage ? <Text size="small" className="text-ui-fg-subtle">{siteSaveMessage}</Text> : null}
+        </div>
+      </Container>
+
+      <Container className="flex flex-col gap-y-4">
+        <div className="flex flex-col gap-y-1">
+          <Heading level="h2">Mağaza görünümü ve tema</Heading>
+          <Text size="small" className="text-ui-fg-subtle">Müşteri uygulamasının genel renklerini, yazı tipini, buton ve kart biçimini gerçek tema API'si üzerinden yönet.</Text>
+        </div>
+        {uiThemeLoading ? <Skeleton className="h-10 w-full" /> : null}
+        {uiThemeError ? <Text size="small" className="text-ui-fg-error">Tema ayarları okunamadı.</Text> : null}
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          <label className="flex flex-col gap-y-1 text-sm">Ana renk
+            <input type="color" value={themePrimaryColor} onChange={(event) => setThemePrimaryColor(event.target.value)} className="h-10 w-full cursor-pointer rounded-md border p-1" />
+          </label>
+          <label className="flex flex-col gap-y-1 text-sm">İkincil renk
+            <input type="color" value={themeSecondaryColor} onChange={(event) => setThemeSecondaryColor(event.target.value)} className="h-10 w-full cursor-pointer rounded-md border p-1" />
+          </label>
+          <label className="flex flex-col gap-y-1 text-sm">Vurgu rengi
+            <input type="color" value={themeAccentColor} onChange={(event) => setThemeAccentColor(event.target.value)} className="h-10 w-full cursor-pointer rounded-md border p-1" />
+          </label>
+          <label className="flex flex-col gap-y-1 text-sm">Yazı tipi
+            <select value={themeFontFamily} onChange={(event) => setThemeFontFamily(event.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3">
+              <option value="Poppins">Poppins</option><option value="Inter">Inter</option><option value="Roboto">Roboto</option><option value="System">Sistem varsayılanı</option>
+            </select>
+          </label>
+          <label className="flex flex-col gap-y-1 text-sm">Buton köşe yarıçapı (0–80)
+            <input type="number" min="0" max="80" value={themeButtonRadius} onChange={(event) => setThemeButtonRadius(event.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3" />
+          </label>
+          <label className="flex flex-col gap-y-1 text-sm">Kart köşe yarıçapı (0–80)
+            <input type="number" min="0" max="80" value={themeCardRadius} onChange={(event) => setThemeCardRadius(event.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3" />
+          </label>
+        </div>
+        <label className="flex items-center gap-3 text-sm"><input type="checkbox" checked={themeDarkMode} onChange={(event) => setThemeDarkMode(event.target.checked)} />Koyu görünüm</label>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button size="small" onClick={saveUiTheme} isLoading={themeSaveBusy} disabled={!adminToken || uiThemeLoading}>Tema ayarlarını kaydet</Button>
+          <Button size="small" variant="secondary" onClick={() => refetchUiTheme()}>Sunucudan yeniden yükle</Button>
+          {themeSaveMessage ? <Text size="small" className="text-ui-fg-subtle">{themeSaveMessage}</Text> : null}
+        </div>
+        <div className="rounded-lg border p-4" style={{ backgroundColor: themeDarkMode ? "#111827" : "#ffffff", color: themeDarkMode ? "#f9fafb" : "#111827", borderRadius: `${Math.max(0, Math.min(80, Number(themeCardRadius) || 0))}px`, fontFamily: themeFontFamily }}>
+          <div className="flex flex-wrap items-center justify-between gap-3"><span className="font-semibold">Popitry görünüm önizlemesi</span><span className="text-xs" style={{ color: themeAccentColor }}>Vurgu rengi</span></div>
+          <div className="mt-3 flex flex-wrap gap-2"><span className="rounded-md px-3 py-2 text-sm text-white" style={{ backgroundColor: themePrimaryColor, borderRadius: `${Math.max(0, Math.min(80, Number(themeButtonRadius) || 0))}px` }}>Ana buton</span><span className="rounded-md px-3 py-2 text-sm" style={{ backgroundColor: themeSecondaryColor, color: "white" }}>İkincil</span></div>
         </div>
       </Container>
 

@@ -3,6 +3,11 @@ import { useQuery } from "@tanstack/react-query"
 import { useCallback, useEffect, useRef, useState } from "react"
 
 import { sdk } from "../../lib/client"
+import {
+  clearPopitryAdminToken,
+  getPopitryAdminToken,
+  savePopitryAdminToken,
+} from "../../lib/popitry-admin-session"
 
 const ADMINIUM_FUNCTION_URL =
   "https://xakkmdhjsfajsgqbeqdt.supabase.co/functions/v1/adminium-api"
@@ -11,7 +16,6 @@ const ADMINIUM_PUBLISHABLE_KEY =
 const CUSTOMER_STORE_URL = "https://popitry-customer-web.pages.dev"
 const SELLER_PORTAL_URL = "https://popitry-seller-web.pages.dev"
 const CANVAS_URL = "https://fluttercanvas-studio.pages.dev"
-const SSO_STORAGE_KEY = "popitry_adminium_sso_token"
 
 type SsoResponse = {
   token?: string
@@ -460,9 +464,7 @@ const LinkCard = ({
 )
 
 const PopitryControlCenterPage = () => {
-  const [adminToken, setAdminToken] = useState<string | null>(() => {
-    try { return window.sessionStorage.getItem(SSO_STORAGE_KEY) } catch { return null }
-  })
+  const [adminToken, setAdminToken] = useState<string | null>(() => getPopitryAdminToken())
   const ssoAutoAttempted = useRef(false)
   const [ssoBusy, setSsoBusy] = useState(false)
   const [ssoError, setSsoError] = useState("")
@@ -649,7 +651,7 @@ const PopitryControlCenterPage = () => {
     })
     const payload = await response.json().catch(() => ({}))
     if (response.status === 401) {
-      try { window.sessionStorage.removeItem(SSO_STORAGE_KEY) } catch {}
+      try { clearPopitryAdminToken() } catch {}
       setAdminToken(null)
       throw new Error("Yönetici oturumu sona erdi. Yeniden bağlan.")
     }
@@ -681,7 +683,7 @@ const PopitryControlCenterPage = () => {
       })
       const payload = await response.json()
       if (response.status === 401) {
-        try { window.sessionStorage.removeItem(SSO_STORAGE_KEY) } catch {}
+        try { clearPopitryAdminToken() } catch {}
         setAdminToken(null)
         throw new Error("Popitry yönetici oturumu sona erdi. Yeniden bağlan.")
       }
@@ -730,7 +732,7 @@ const PopitryControlCenterPage = () => {
         return
       }
       if (!result.token) throw new Error(result.message || "Popitry yönetici oturumu kurulamadı.")
-      window.sessionStorage.setItem(SSO_STORAGE_KEY, result.token)
+      savePopitryAdminToken(result.token, result.expiresIn)
       setAdminToken(result.token)
       setTwoFactorToken("")
     } catch (error) {
@@ -766,7 +768,7 @@ const PopitryControlCenterPage = () => {
       if (!response.ok || !result.token) {
         throw new Error(result?.message || "İki aşamalı doğrulama başarısız.")
       }
-      window.sessionStorage.setItem(SSO_STORAGE_KEY, result.token)
+      savePopitryAdminToken(result.token, result.expiresIn)
       setAdminToken(result.token)
       setTwoFactorToken("")
       setTwoFactorCode("")
@@ -791,7 +793,7 @@ const PopitryControlCenterPage = () => {
       setRevokeBusy(false)
       return
     }
-    try { window.sessionStorage.removeItem(SSO_STORAGE_KEY) } catch {}
+    try { clearPopitryAdminToken() } catch {}
     setAdminToken(null)
     setCanvasOpen(false)
     setRevokeBusy(false)
@@ -820,7 +822,7 @@ const PopitryControlCenterPage = () => {
       })
       const payload = await response.json()
       if (response.status === 401) {
-        try { window.sessionStorage.removeItem(SSO_STORAGE_KEY) } catch {}
+        try { clearPopitryAdminToken() } catch {}
         setAdminToken(null)
         throw new Error("Yönetici oturumu sona erdi. Tekrar bağlan.")
       }
@@ -1076,7 +1078,7 @@ const PopitryControlCenterPage = () => {
       })
       const payload = await response.json()
       if (response.status === 401) {
-        try { window.sessionStorage.removeItem(SSO_STORAGE_KEY) } catch {}
+        try { clearPopitryAdminToken() } catch {}
         setAdminToken(null)
         throw new Error("Popitry yönetici oturumu sona erdi. Yeniden bağlan.")
       }
@@ -1257,7 +1259,7 @@ const PopitryControlCenterPage = () => {
       })
       const payload = await response.json()
       if (response.status === 401) {
-        try { window.sessionStorage.removeItem(SSO_STORAGE_KEY) } catch {}
+        try { clearPopitryAdminToken() } catch {}
         setAdminToken(null)
         throw new Error("Yönetici oturumu sona erdi. Tekrar bağlan.")
       }
@@ -1304,7 +1306,7 @@ const PopitryControlCenterPage = () => {
       })
       const payload = await response.json()
       if (response.status === 401) {
-        try { window.sessionStorage.removeItem(SSO_STORAGE_KEY) } catch {}
+        try { clearPopitryAdminToken() } catch {}
         setAdminToken(null)
         throw new Error("Yönetici oturumu sona erdi. Tekrar bağlan.")
       }
@@ -1371,7 +1373,7 @@ const PopitryControlCenterPage = () => {
       })
       const payload = await response.json()
       if (response.status === 401) {
-        try { window.sessionStorage.removeItem(SSO_STORAGE_KEY) } catch {}
+        try { clearPopitryAdminToken() } catch {}
         setAdminToken(null)
         throw new Error("Yönetici oturumu sona erdi. Tekrar bağlan.")
       }

@@ -965,6 +965,112 @@ const PopitryControlCenterPage = () => {
     setCodMaxOrderTotal(String(Number(cod.maxOrderTotal || 0)))
   }, [siteSettings])
 
+  const saveLogisticsSettings = async () => {
+    if (!adminToken) return
+    const taxRate = Number(taxRateInput)
+    const shippingPrice = Number(shippingPriceInput)
+    const freeShippingThreshold = Number(freeShippingInput)
+    const minDeliveryDays = Number(shippingMinDaysInput)
+    const maxDeliveryDays = Number(shippingMaxDaysInput)
+    if (!Number.isFinite(taxRate) || taxRate < 0 || taxRate > 100 ||
+        !Number.isFinite(shippingPrice) || shippingPrice < 0 ||
+        !Number.isFinite(freeShippingThreshold) || freeShippingThreshold < 0 ||
+        !Number.isInteger(minDeliveryDays) || minDeliveryDays < 0 ||
+        !Number.isInteger(maxDeliveryDays) || maxDeliveryDays < minDeliveryDays || maxDeliveryDays > 365) {
+      setLogisticsSaveMessage("KDV %0-100, kargo tutarları pozitif ve teslimat günleri geçerli tam sayı olmalı.")
+      return
+    }
+    setLogisticsSaveBusy(true)
+    setLogisticsSaveMessage("")
+    try {
+      const commerce = siteSettings?.settings?.commerce || {}
+      const taxProfiles = (commerce.taxProfiles || []).map((profile) => ({
+        ...profile,
+        rules: [...(profile.rules || [])],
+      }))
+      const trTaxIndex = taxProfiles.findIndex((profile) => profile.countryCode?.toUpperCase() === "TR")
+      if (trTaxIndex >= 0) {
+        const profile = taxProfiles[trTaxIndex]
+        const rules = [...profile.rules]
+        const ruleIndex = Math.max(0, rules.findIndex((rule) => rule.isDefault === true))
+        const currentRule = rules[ruleIndex] || {}
+        rules[ruleIndex] = {
+          ...currentRule,
+          code: currentRule.code || "standard",
+          name: currentRule.name || "Genel KDV",
+          rate: taxRate,
+          isDefault: true,
+          productType: currentRule.productType || "standard",
+        }
+        taxProfiles[trTaxIndex] = { ...profile, rules }
+      } else {
+        taxProfiles.push({
+          countryCode: "TR",
+          type: "vat",
+          rules: [{ code: "standard", name: "Genel KDV", rate: taxRate, isDefault: true, productType: "standard" }],
+        })
+      }
+
+      const shippingZones = (commerce.shippingZones || []).map((zone) => ({
+        ...zone,
+        countries: [...(zone.countries || [])],
+        methods: [...(zone.methods || [])],
+      }))
+      const trZoneIndex = shippingZones.findIndex((zone) => zone.countries?.some((country) => country.toUpperCase() === "TR"))
+      const updatedMethod = (current: NonNullable<SiteSettings["commerce"]>["shippingZones"][number]["methods"][number]) => ({
+        ...current,
+        code: current.code || "standard",
+        name: current.name || "Standart Kargo",
+        label: current.label || "Standart Kargo",
+        price: shippingPrice,
+        currency: "TRY",
+        enabled: true,
+        freeShippingThreshold,
+        minDeliveryDays,
+        maxDeliveryDays,
+      })
+      if (trZoneIndex >= 0) {
+        const zone = shippingZones[trZoneIndex]
+        const methods = [...zone.methods]
+        const methodIndex = Math.max(0, methods.findIndex((method) => method.code === "standard"))
+        methods[methodIndex] = updatedMethod(methods[methodIndex] || { code: "standard", name: "Standart Kargo" })
+        shippingZones[trZoneIndex] = { ...zone, methods }
+      } else {
+        shippingZones.push({
+          code: "TR",
+          label: "Türkiye",
+          countries: ["TR"],
+          methods: [updatedMethod({ code: "standard", name: "Standart Kargo" })],
+        })
+      }
+
+      const response = await fetch(ADMINIUM_FUNCTION_URL + "/api/settings", {
+        method: "PUT",
+        headers: {
+          apikey: ADMINIUM_PUBLISHABLE_KEY,
+          authorization: "Bearer " + adminToken,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ commerce: { taxProfiles, shippingZones } }),
+      })
+      const payload = await response.json()
+      if (response.status === 401) {
+        try { window.sessionStorage.removeItem(SSO_STORAGE_KEY) } catch {}
+        setAdminToken(null)
+        throw new Error("Yönetici oturumu sona erdi. Tekrar bağlan.")
+      }
+      if (!response.ok || payload?.success !== true) {
+        throw new Error(payload?.message || "Kargo ve vergi ayarları kaydedilemedi.")
+      }
+      setLogisticsSaveMessage("Türkiye kargo ve vergi ayarları kaydedildi. Ürün türlerine göre farklı vergi oranları mali müşavir onayıyla ayrıca tanımlanmalı.")
+      await refetchSiteSettings()
+    } catch (error) {
+      setLogisticsSaveMessage(error instanceof Error ? error.message : "Kargo ve vergi ayarları kaydedilemedi.")
+    } finally {
+      setLogisticsSaveBusy(false)
+    }
+  }
+
   const savePaymentControls = async () => {
     if (!adminToken) return
     const maxOrderTotal = Number(codMaxOrderTotal)
@@ -1944,6 +2050,31 @@ const PopitryControlCenterPage = () => {
                 className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
             </div>
           </div>
+        </div>
+        <div className="rounded-lg border p-3 flex flex-col gap-y-3">
+          <Heading level="h3">Türkiye kargo ve vergi ayarları</Heading>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <label className="flex flex-col gap-y-1 text-sm">Varsayılan KDV oranı (%)
+              <input type="number" min="0" max="100" step="0.1" value={taxRateInput} onChange={(event) => setTaxRateInput(event.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+            </label>
+            <label className="flex flex-col gap-y-1 text-sm">Standart kargo ücreti (TL)
+              <input type="number" min="0" step="1" value={shippingPriceInput} onChange={(event) => setShippingPriceInput(event.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+            </label>
+            <label className="flex flex-col gap-y-1 text-sm">Ücretsiz kargo eşiği (TL)
+              <input type="number" min="0" step="1" value={freeShippingInput} onChange={(event) => setFreeShippingInput(event.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="flex flex-col gap-y-1 text-sm">En az teslimat (gün)
+                <input type="number" min="0" max="365" step="1" value={shippingMinDaysInput} onChange={(event) => setShippingMinDaysInput(event.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+              </label>
+              <label className="flex flex-col gap-y-1 text-sm">En çok teslimat (gün)
+                <input type="number" min="0" max="365" step="1" value={shippingMaxDaysInput} onChange={(event) => setShippingMaxDaysInput(event.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+              </label>
+            </div>
+          </div>
+          <Text size="xsmall" className="text-ui-fg-muted">KDV oranını satışa başlamadan önce mali müşavirinle doğrula. Bu alanlar Türkiye varsayılan vergi kuralını ve standart kargoyu düzenler; özel ürün grupları için ayrı vergi kuralları gerekebilir.</Text>
+          {logisticsSaveMessage ? <Text size="small" className="text-ui-fg-subtle">{logisticsSaveMessage}</Text> : null}
+          <div className="flex justify-end"><Button size="small" onClick={saveLogisticsSettings} isLoading={logisticsSaveBusy}>Kargo ve vergi ayarlarını kaydet</Button></div>
         </div>
         <div className="rounded-lg border p-3 flex flex-col gap-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">

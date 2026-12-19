@@ -188,7 +188,7 @@ const Header = () => {
             <DropdownMenu.Item className="gap-x-2" asChild>
               <Link to="/settings/store">
                 <BuildingStorefront className="text-ui-fg-subtle" />
-                {t("app.nav.main.storeSettings")}
+                Mağaza ayarları
               </Link>
             </DropdownMenu.Item>
             <DropdownMenu.Separator />
@@ -451,7 +451,7 @@ const UtilitySection = () => {
   return (
     <div className="flex flex-col gap-y-0.5 py-3">
       <NavItem
-        label={t("app.nav.settings.header")}
+        label="Ayarlar"
         to="/settings"
         from={location.pathname}
         icon={<CogSixTooth />}

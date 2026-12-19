@@ -103,6 +103,87 @@ type MercuryHealth = {
   timestamp: string
 }
 
+type SecurityStatsResponse = {
+  data: {
+    totalAuditLogs: number
+    blockedIpCount: number
+    activeSessions: number
+    securityEvents: number
+  }
+}
+
+type FinanceSummaryResponse = {
+  success?: boolean
+  summary: {
+    orderRevenueByCurrency: Record<string, number>
+    financeGrossByCurrency: Record<string, number>
+    commissionsByCurrency: Record<string, number>
+    sellerNetByCurrency: Record<string, number>
+    pendingPayoutByCurrency: Record<string, number>
+    paidPayoutByCurrency: Record<string, number>
+    paidOrderCount: number
+    financeRecordCount: number
+    ledgerEntryCount: number
+    payoutRequestCount: number
+    pendingPayoutCount: number
+  }
+}
+
+type IntegrationInfo = {
+  integration_key: string
+  name: string
+  category: string
+  provider: string
+  base_url: string
+  model: string
+  enabled: boolean
+  has_secret: boolean
+  last_test_status?: string | null
+  last_tested_at?: string | null
+}
+
+type IntegrationsResponse = {
+  success: boolean
+  integrations: IntegrationInfo[]
+}
+
+type StaffMember = {
+  id: string
+  name: string
+  email: string
+  role: string
+  status: string
+  is_active: boolean
+  is_banned: boolean
+}
+
+type StaffResponse = {
+  success: boolean
+  data: StaffMember[]
+  pagination: { total: number; page: number; limit: number; totalPages: number }
+  roleCounts: Record<string, number>
+}
+
+type AutomationInfo = {
+  id: string
+  name: string
+  trigger: string
+  action: string
+  isActive: boolean
+  executionCount: number
+  last_executed_at?: string | null
+}
+
+type AutomationsResponse = {
+  success: boolean
+  data: AutomationInfo[]
+}
+
+type PopiChatMessage = {
+  role: "user" | "assistant"
+  content: string
+}
+
 const formatNumber = (value?: number) =>
   Number(value || 0).toLocaleString("tr-TR")
 
@@ -194,6 +275,48 @@ const PopitryControlCenterPage = () => {
   const [splashDurationSeconds, setSplashDurationSeconds] = useState(3)
   const [siteSaveBusy, setSiteSaveBusy] = useState(false)
   const [siteSaveMessage, setSiteSaveMessage] = useState("")
+  const [popiProvider, setPopiProvider] = useState("openai-compatible")
+  const [popiBaseUrl, setPopiBaseUrl] = useState("https://api.openai.com/v1")
+  const [popiModel, setPopiModel] = useState("")
+  const [popiApiKey, setPopiApiKey] = useState("")
+  const [popiHealthPath, setPopiHealthPath] = useState("/models")
+  const [popiConfigMessage, setPopiConfigMessage] = useState("")
+  const [popiConfigBusy, setPopiConfigBusy] = useState(false)
+  const [popiChatInput, setPopiChatInput] = useState("")
+  const [popiChatMessages, setPopiChatMessages] = useState<PopiChatMessage[]>([])
+  const [popiChatError, setPopiChatError] = useState("")
+  const [popiChatBusy, setPopiChatBusy] = useState(false)
+  const [staffActionMessage, setStaffActionMessage] = useState("")
+  const [staffBusyId, setStaffBusyId] = useState("")
+
+  async function adminRequest<T>(
+    endpoint: string,
+    method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" = "GET",
+    body?: unknown,
+  ): Promise<T> {
+    if (!adminToken) throw new Error("Önce Popitry yönetici hesabına bağlan.")
+    const response = await fetch(ADMINIUM_FUNCTION_URL + endpoint, {
+      method,
+      headers: {
+        apikey: ADMINIUM_PUBLISHABLE_KEY,
+        authorization: "Bearer " + adminToken,
+        accept: "application/json",
+        ...(body !== undefined ? { "content-type": "application/json" } : {}),
+      },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      cache: "no-store",
+    })
+    const payload = await response.json().catch(() => ({}))
+    if (response.status === 401) {
+      try { window.sessionStorage.removeItem(SSO_STORAGE_KEY) } catch {}
+      setAdminToken(null)
+      throw new Error("Yönetici oturumu sona erdi. Yeniden bağlan.")
+    }
+    if (!response.ok) {
+      throw new Error(payload?.message || `API isteği başarısız (HTTP ${response.status}).`)
+    }
+    return payload as T
+  }
 
   const {
     data: dashboard,
@@ -388,6 +511,76 @@ const PopitryControlCenterPage = () => {
   })
 
   const {
+    data: securityStats,
+    isPending: securityLoading,
+    isError: securityError,
+    refetch: refetchSecurity,
+  } = useQuery({
+    queryKey: ["popitry-control-center", "security", adminToken],
+    enabled: Boolean(adminToken),
+    queryFn: () => adminRequest<SecurityStatsResponse>("/api/security/stats"),
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+    retry: 1,
+  })
+
+  const {
+    data: financeSummary,
+    isPending: financeLoading,
+    isError: financeError,
+    refetch: refetchFinance,
+  } = useQuery({
+    queryKey: ["popitry-control-center", "finance", adminToken],
+    enabled: Boolean(adminToken),
+    queryFn: () => adminRequest<FinanceSummaryResponse>("/api/finance/summary"),
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+    retry: 1,
+  })
+
+  const {
+    data: integrations,
+    isPending: integrationsLoading,
+    isError: integrationsError,
+    refetch: refetchIntegrations,
+  } = useQuery({
+    queryKey: ["popitry-control-center", "integrations", adminToken],
+    enabled: Boolean(adminToken),
+    queryFn: () => adminRequest<IntegrationsResponse>("/api/admin-v2/integrations"),
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+    retry: 1,
+  })
+
+  const {
+    data: automations,
+    isPending: automationsLoading,
+    isError: automationsError,
+    refetch: refetchAutomations,
+  } = useQuery({
+    queryKey: ["popitry-control-center", "automations", adminToken],
+    enabled: Boolean(adminToken),
+    queryFn: () => adminRequest<AutomationsResponse>("/api/admin-v2/automations"),
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+    retry: 1,
+  })
+
+  const {
+    data: team,
+    isPending: teamLoading,
+    isError: teamError,
+    refetch: refetchTeam,
+  } = useQuery({
+    queryKey: ["popitry-control-center", "team", adminToken],
+    enabled: Boolean(adminToken),
+    queryFn: () => adminRequest<StaffResponse>("/api/admin-v2/staff?limit=100"),
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+    retry: 1,
+  })
+
+  const {
     data: siteSettings,
     isPending: siteSettingsLoading,
     isError: siteSettingsError,
@@ -419,6 +612,16 @@ const PopitryControlCenterPage = () => {
     refetchInterval: 60_000,
     retry: 1,
   })
+
+  const popiIntegration = integrations?.integrations?.find((item) => item.integration_key === "popi")
+
+  useEffect(() => {
+    if (!popiIntegration) return
+    setPopiProvider(popiIntegration.provider || "openai-compatible")
+    setPopiBaseUrl(popiIntegration.base_url || "https://api.openai.com/v1")
+    setPopiModel(popiIntegration.model || "")
+    setPopiHealthPath("/models")
+  }, [popiIntegration?.integration_key, popiIntegration?.provider, popiIntegration?.base_url, popiIntegration?.model])
 
   useEffect(() => {
     const settings = siteSettings?.settings
@@ -506,7 +709,108 @@ const PopitryControlCenterPage = () => {
       refetchMercuryHealth(),
       refetchSiteSettings(),
       refetchSalesAnalytics(),
+      refetchSecurity(),
+      refetchFinance(),
+      refetchIntegrations(),
+      refetchAutomations(),
+      refetchTeam(),
     ])
+  }
+
+  const savePopiIntegration = async () => {
+    if (!popiModel.trim() || !popiBaseUrl.trim()) {
+      setPopiConfigMessage("AI sağlayıcı adresi ve model adı gerekli.")
+      return
+    }
+    if (!popiApiKey.trim() && !popiIntegration?.has_secret) {
+      setPopiConfigMessage("İlk bağlantı için API anahtarını gir.")
+      return
+    }
+    setPopiConfigBusy(true)
+    setPopiConfigMessage("")
+    try {
+      await adminRequest("/api/admin-v2/integrations", "POST", {
+        integrationKey: "popi",
+        name: "Popi AI",
+        category: "ai",
+        provider: popiProvider,
+        baseUrl: popiBaseUrl.trim(),
+        model: popiModel.trim(),
+        authType: "bearer",
+        apiKey: popiApiKey.trim(),
+        enabled: true,
+        config: { healthPath: popiHealthPath.trim() || "/models" },
+      })
+      setPopiApiKey("")
+      setPopiConfigMessage("Popi AI bağlantısı güvenli biçimde kaydedildi. Anahtar sunucuda şifreli saklanır.")
+      await refetchIntegrations()
+    } catch (error) {
+      setPopiConfigMessage(error instanceof Error ? error.message : "Popi AI kaydedilemedi.")
+    } finally {
+      setPopiConfigBusy(false)
+    }
+  }
+
+  const testPopiIntegration = async () => {
+    setPopiConfigBusy(true)
+    setPopiConfigMessage("")
+    try {
+      const result = await adminRequest<{ success: boolean; message?: string; models?: string[] }>(
+        "/api/admin-v2/integrations/test",
+        "POST",
+        { integrationKey: "popi" },
+      )
+      setPopiConfigMessage(result.message || "Bağlantı testi tamamlandı.")
+      await refetchIntegrations()
+    } catch (error) {
+      setPopiConfigMessage(error instanceof Error ? error.message : "Bağlantı testi başarısız.")
+    } finally {
+      setPopiConfigBusy(false)
+    }
+  }
+
+  const sendPopiMessage = async () => {
+    const message = popiChatInput.trim()
+    if (!message) return
+    setPopiChatBusy(true)
+    setPopiChatError("")
+    setPopiChatMessages((current) => [...current, { role: "user", content: message }])
+    setPopiChatInput("")
+    try {
+      const history = [...popiChatMessages, { role: "user" as const, content: message }]
+      const result = await adminRequest<{ success: boolean; content: string }>(
+        "/api/admin-v2/popi/chat",
+        "POST",
+        { message, history },
+      )
+      setPopiChatMessages((current) => [...current, { role: "assistant", content: result.content }])
+    } catch (error) {
+      setPopiChatError(error instanceof Error ? error.message : "Popi AI yanıt veremedi.")
+    } finally {
+      setPopiChatBusy(false)
+    }
+  }
+
+  const toggleStaff = async (member: StaffMember) => {
+    if (member.id === team?.data?.find((item) => item.role === "super_admin")?.id && team?.data?.length === 1) {
+      setStaffActionMessage("Son süper yönetici hesabı dondurulamaz.")
+      return
+    }
+    if (!window.confirm(`${member.name || member.email} hesabını ${member.is_active === false ? "yeniden etkinleştirmek" : "dondurmak"} istiyor musun?`)) return
+    setStaffBusyId(member.id)
+    setStaffActionMessage("")
+    try {
+      const result = await adminRequest<{ message?: string }>(
+        `/api/admin-v2/staff/${encodeURIComponent(member.id)}/toggle-active`,
+        "POST",
+      )
+      setStaffActionMessage(result.message || "Personel durumu güncellendi.")
+      await refetchTeam()
+    } catch (error) {
+      setStaffActionMessage(error instanceof Error ? error.message : "Personel durumu güncellenemedi.")
+    } finally {
+      setStaffBusyId("")
+    }
   }
 
   const stats = dashboard?.stats
@@ -794,6 +1098,178 @@ const PopitryControlCenterPage = () => {
         </div>
       </Container>
 
+      <div className="flex flex-col gap-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-col gap-y-1">
+            <Heading level="h2">Finans, güvenlik ve ekip</Heading>
+            <Text size="small" className="text-ui-fg-subtle">
+              Canlı üretim API'sinden gelen yönetici verileri. Ziyaretçi trafiği henüz ayrı bir ölçüm kaynağı olarak kurulmadı.
+            </Text>
+          </div>
+        </div>
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+          <Container className="flex flex-col gap-y-2">
+            <Heading level="h2">Finans özeti</Heading>
+            {financeError ? <Text size="small" className="text-ui-fg-error">Finans verisi alınamadı.</Text> : null}
+            <StatCard label="Ödenen sipariş" value={formatNumber(financeSummary?.summary.paidOrderCount)} loading={financeLoading} />
+            <StatCard label="Finans kayıtları" value={formatNumber(financeSummary?.summary.financeRecordCount)} loading={financeLoading} />
+            <StatCard label="Ödeme talepleri" value={formatNumber(financeSummary?.summary.payoutRequestCount)} loading={financeLoading} />
+            <StatCard label="Bekleyen ödemeler" value={formatNumber(financeSummary?.summary.pendingPayoutCount)} loading={financeLoading} />
+            {!financeLoading && financeSummary?.summary.orderRevenueByCurrency ? (
+              <div className="flex flex-wrap gap-2">
+                {Object.entries(financeSummary.summary.orderRevenueByCurrency).map(([currency, value]) => (
+                  <Badge key={currency} color="green">{currency}: {Number(value).toLocaleString("tr-TR")}</Badge>
+                ))}
+              </div>
+            ) : null}
+          </Container>
+
+          <Container className="flex flex-col gap-y-2">
+            <Heading level="h2">Güvenlik merkezi</Heading>
+            {securityError ? <Text size="small" className="text-ui-fg-error">Güvenlik verileri alınamadı.</Text> : null}
+            <StatCard label="Aktif yönetici oturumu" value={formatNumber(securityStats?.data.activeSessions)} loading={securityLoading} />
+            <StatCard label="Denetim kaydı" value={formatNumber(securityStats?.data.totalAuditLogs)} loading={securityLoading} />
+            <StatCard label="Engellenen IP" value={formatNumber(securityStats?.data.blockedIpCount)} loading={securityLoading} />
+            <StatCard label="Geçici engelli giriş" value={formatNumber(securityStats?.data.securityEvents)} loading={securityLoading} />
+            <Text size="xsmall" className="text-ui-fg-muted">Güvenlik puanı mevcut API tarafından hesaplanmadığı için gösterilmiyor.</Text>
+          </Container>
+
+          <Container className="flex flex-col gap-y-2">
+            <Heading level="h2">Yönetici ve personel</Heading>
+            {teamError ? <Text size="small" className="text-ui-fg-error">Ekip listesi alınamadı.</Text> : null}
+            <StatCard label="Toplam yönetici/personel" value={formatNumber(team?.pagination.total)} loading={teamLoading} />
+            <StatCard label="Aktif personel" value={formatNumber(team?.data.filter((item) => item.is_active !== false && !item.is_banned).length)} loading={teamLoading} />
+            <div className="flex flex-col gap-y-2">
+              {team?.data.slice(0, 5).map((member) => (
+                <div key={member.id} className="flex items-center justify-between gap-2 border-b pb-2">
+                  <div className="flex min-w-0 flex-col">
+                    <Text size="small" weight="plus">{member.name || member.email}</Text>
+                    <Text size="xsmall" className="text-ui-fg-subtle">{member.role} · {member.email}</Text>
+                  </div>
+                  <Button
+                    size="small"
+                    variant="secondary"
+                    disabled={member.id === team?.data?.find((item) => item.role === "super_admin")?.id || staffBusyId === member.id}
+                    isLoading={staffBusyId === member.id}
+                    onClick={() => toggleStaff(member)}
+                  >
+                    {member.is_active === false ? "Aç" : "Dondur"}
+                  </Button>
+                </div>
+              ))}
+            </div>
+            {staffActionMessage ? <Text size="xsmall" className="text-ui-fg-subtle">{staffActionMessage}</Text> : null}
+          </Container>
+        </div>
+      </div>
+
+      <Container className="flex flex-col gap-y-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex flex-col gap-y-1">
+            <Heading level="h2">Popi AI ve API entegrasyonları</Heading>
+            <Text size="small" className="text-ui-fg-subtle">
+              AI sağlayıcı anahtarı tarayıcıda tutulmaz; mevcut entegrasyon API'si üzerinden şifreli olarak kaydedilir.
+            </Text>
+          </div>
+          {integrationsLoading ? <Badge color="grey">Yükleniyor</Badge>
+            : integrationsError ? <Badge color="red">Entegrasyon API hatası</Badge>
+            : popiIntegration?.enabled ? <Badge color="green">Popi AI etkin</Badge>
+            : <Badge color="grey">AI sağlayıcısı bekleniyor</Badge>}
+        </div>
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div className="flex flex-col gap-y-1">
+            <Text size="small" weight="plus">Sağlayıcı türü</Text>
+            <select value={popiProvider} onChange={(event) => setPopiProvider(event.target.value)}
+              className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none">
+              <option value="openai-compatible">OpenAI uyumlu Chat Completions API</option>
+              <option value="cloudflare-workers-ai">Cloudflare Workers AI</option>
+            </select>
+          </div>
+          <div className="flex flex-col gap-y-1">
+            <Text size="small" weight="plus">Model adı</Text>
+            <input value={popiModel} onChange={(event) => setPopiModel(event.target.value)} maxLength={160}
+              placeholder="Sağlayıcının model kimliği"
+              className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+          </div>
+          <div className="flex flex-col gap-y-1 md:col-span-2">
+            <Text size="small" weight="plus">API temel adresi (HTTPS)</Text>
+            <input value={popiBaseUrl} onChange={(event) => setPopiBaseUrl(event.target.value)} maxLength={500}
+              placeholder="https://api.openai.com/v1"
+              className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+          </div>
+          <div className="flex flex-col gap-y-1">
+            <Text size="small" weight="plus">API anahtarı</Text>
+            <input type="password" autoComplete="new-password" value={popiApiKey} onChange={(event) => setPopiApiKey(event.target.value)} maxLength={4096}
+              placeholder={popiIntegration?.has_secret ? "Kayıtlı anahtarı değiştirmek için yeni anahtar gir" : "API anahtarını gir"}
+              className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+            <Text size="xsmall" className="text-ui-fg-muted">{popiIntegration?.has_secret ? "Mevcut anahtar tekrar gösterilmez." : "Anahtar yalnızca HTTPS üzerinden sunucuya gönderilir."}</Text>
+          </div>
+          <div className="flex flex-col gap-y-1">
+            <Text size="small" weight="plus">Bağlantı test yolu</Text>
+            <input value={popiHealthPath} onChange={(event) => setPopiHealthPath(event.target.value)} maxLength={300}
+              placeholder="/models"
+              className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="small" onClick={savePopiIntegration} isLoading={popiConfigBusy}>Popi AI'ı kaydet</Button>
+          <Button size="small" variant="secondary" onClick={testPopiIntegration} disabled={!popiIntegration?.enabled || popiConfigBusy} isLoading={popiConfigBusy}>Bağlantıyı test et</Button>
+          {popiIntegration?.last_test_status ? (
+            <Badge color={popiIntegration.last_test_status === "ok" ? "green" : "red"}>
+              Son test: {popiIntegration.last_test_status}
+            </Badge>
+          ) : null}
+        </div>
+        {popiConfigMessage ? <Text size="small" className="text-ui-fg-subtle">{popiConfigMessage}</Text> : null}
+        <div className="rounded-lg border p-3 flex flex-col gap-y-3">
+          <Heading level="h3">Popi AI sohbeti</Heading>
+          <div className="max-h-72 overflow-y-auto flex flex-col gap-y-2">
+            {popiChatMessages.length === 0 ? (
+              <Text size="small" className="text-ui-fg-subtle">AI sağlayıcısını bağladıktan sonra sipariş, satıcı, ürün veya arayüz geliştirme hakkında Popi'ye yaz.</Text>
+            ) : popiChatMessages.map((message, index) => (
+              <div key={index} className={message.role === "user" ? "self-end max-w-[90%] rounded-lg bg-ui-bg-subtle p-3" : "self-start max-w-[90%] rounded-lg border p-3"}>
+                <Text size="small" weight="plus">{message.role === "user" ? "Sen" : "Popi"}</Text>
+                <Text size="small">{message.content}</Text>
+              </div>
+            ))}
+          </div>
+          <textarea value={popiChatInput} onChange={(event) => setPopiChatInput(event.target.value)} rows={2}
+            placeholder="Popi'ye ne yapmak istediğini yaz…"
+            className="border-ui-border-base bg-ui-bg-field text-ui-fg-base rounded-md border px-3 py-2 outline-none" />
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="small" onClick={sendPopiMessage} disabled={!popiIntegration?.enabled || !popiChatInput.trim()} isLoading={popiChatBusy}>Mesaj gönder</Button>
+            {!popiIntegration?.enabled ? <Text size="xsmall" className="text-ui-fg-muted">Önce AI sağlayıcısını kaydet ve etkinleştir.</Text> : null}
+          </div>
+          {popiChatError ? <Text size="small" className="text-ui-fg-error">{popiChatError}</Text> : null}
+        </div>
+      </Container>
+
+      <Container className="flex flex-col gap-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-col gap-y-1">
+            <Heading level="h2">Otomasyonlar</Heading>
+            <Text size="small" className="text-ui-fg-subtle">
+              Kayıtlı akışlar veritabanından okunur. Bu sürümde yalnızca yönetici bildirimi eylemi çalıştırılabilir; e-posta ve olay tetiklemeli n8n akışları ayrıca kurulacak.
+            </Text>
+          </div>
+          {automationsError ? <Badge color="red">API hatası</Badge> : <Badge color="grey">{automations?.data?.length ?? 0} kayıtlı akış</Badge>}
+        </div>
+        {automationsLoading ? <Skeleton className="h-8 w-full" /> : (
+          <div className="flex flex-col gap-y-2">
+            {automations?.data?.slice(0, 6).map((flow) => (
+              <div key={flow.id} className="flex items-center justify-between gap-3 border-b pb-2">
+                <div className="min-w-0 flex flex-col">
+                  <Text size="small" weight="plus">{flow.name}</Text>
+                  <Text size="xsmall" color="secondary">{flow.trigger} → {flow.action} · {flow.executionCount} çalıştırma</Text>
+                </div>
+                <Badge color={flow.isActive ? "green" : "grey"}>{flow.isActive ? "Etkin" : "Pasif"}</Badge>
+              </div>
+            ))}
+            {!automations?.data?.length ? <Text size="small" className="text-ui-fg-subtle">Henüz tanımlı otomasyon yok.</Text> : null}
+          </div>
+        )}
+      </Container>
+
       <div className="flex flex-col gap-y-2">
         <Heading level="h2">Canlı Popitry uygulamaları</Heading>
         <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
@@ -853,12 +1329,12 @@ const PopitryControlCenterPage = () => {
           Standart ticaret işlemleri tek Mercury panelinde kalır; ürün, sipariş, stok, müşteri, satıcı, kampanya ve mağaza ayarları bu ekranlardan yönetilir.
         </Text>
         <div className="flex flex-wrap gap-2">
-          <Button size="small" variant="secondary" asChild><a href="/app/products">Ürünler</a></Button>
-          <Button size="small" variant="secondary" asChild><a href="/app/orders">Siparişler</a></Button>
-          <Button size="small" variant="secondary" asChild><a href="/app/sellers">Satıcılar</a></Button>
-          <Button size="small" variant="secondary" asChild><a href="/app/customers">Müşteriler</a></Button>
-          <Button size="small" variant="secondary" asChild><a href="/app/promotions">Kampanyalar</a></Button>
-          <Button size="small" variant="secondary" asChild><a href="/app/settings/store">Mağaza ayarları</a></Button>
+          <Button size="small" variant="secondary" asChild><a href="/products">Ürünler</a></Button>
+          <Button size="small" variant="secondary" asChild><a href="/orders">Siparişler</a></Button>
+          <Button size="small" variant="secondary" asChild><a href="/sellers">Satıcılar</a></Button>
+          <Button size="small" variant="secondary" asChild><a href="/customers">Müşteriler</a></Button>
+          <Button size="small" variant="secondary" asChild><a href="/promotions">Kampanyalar</a></Button>
+          <Button size="small" variant="secondary" asChild><a href="/settings/store">Mağaza ayarları</a></Button>
         </div>
       </Container>
     </div>

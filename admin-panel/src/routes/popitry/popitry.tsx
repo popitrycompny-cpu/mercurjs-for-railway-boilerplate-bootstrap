@@ -1783,7 +1783,55 @@ const PopitryControlCenterPage = () => {
     }
   }
 
-  const updateLiveReturn = async (item: LiveReturn, status: string) => {,    const id = item.id || item._id || "",    if (!id) return,    const refundReference = (refundReferences[id] || "").trim(),    if (status === "refunded" && refundReference.length < 3) {,      setReturnMessage("İade ödendi olarak işaretlenmeden önce gerçek ödeme sağlayıcısının işlem referansı gerekli."),      return,    },    setReturnActionBusyId(id),    setReturnMessage(""),    try {,      await adminRequest("/api/returns/" + encodeURIComponent(id), "PUT", {,        status,,        resolutionNote: status === "refunded" ? "Gerçek ödeme sağlayıcısı iade referansı ile onaylandı." : "Yönetici tarafından iade talebi işlendi.",,        ...(status === "refunded" ? { refundTransactionId: refundReference } : {}),      }),      setReturnMessage("İade talebi güncellendi."),      await refetchLiveReturns(),    } catch (error) {,      setReturnMessage(error instanceof Error ? error.message : "İade talebi güncellenemedi."),    } finally {,      setReturnActionBusyId(""),    },  },,  const updateLiveDispute = async (item: LiveDispute) => {,    const id = item.id || item._id || "",    if (!id) return,    const status = disputeStatusDrafts[id] || item.status,    const priority = disputePriorityDrafts[id] || item.priority || "normal",    const resolution = (disputeResolutionDrafts[id] || "").trim(),    if (["resolved_customer", "resolved_seller", "closed"].includes(status) && !resolution) {,      setDisputeMessage("Uyuşmazlığı sonuçlandırmak için çözüm notu gerekli."),      return,    },    setDisputeActionBusyId(id),    setDisputeMessage(""),    try {,      await adminRequest("/api/disputes/" + encodeURIComponent(id), "PUT", { status, priority, resolution }),      setDisputeMessage("Uyuşmazlık kaydı güncellendi."),      await refetchLiveDisputes(),    } catch (error) {,      setDisputeMessage(error instanceof Error ? error.message : "Uyuşmazlık güncellenemedi."),    } finally {,      setDisputeActionBusyId(""),    },  },  const moderateLiveReview = async (review: LiveReview, status: "approved" | "hidden") => {
+  const updateLiveReturn = async (item: LiveReturn, status: string) => {
+    const id = item.id || item._id || ""
+    if (!id) return
+    const refundReference = (refundReferences[id] || "").trim()
+    if (status === "refunded" && refundReference.length < 3) {
+      setReturnMessage("İade ödendi olarak işaretlenmeden önce gerçek ödeme sağlayıcısının işlem referansı gerekli.")
+      return
+    }
+    setReturnActionBusyId(id)
+    setReturnMessage("")
+    try {
+      await adminRequest("/api/returns/" + encodeURIComponent(id), "PUT", {
+        status,
+        resolutionNote: status === "refunded" ? "Gerçek ödeme sağlayıcısı iade referansı ile onaylandı." : "Yönetici tarafından iade talebi işlendi.",
+        ...(status === "refunded" ? { refundTransactionId: refundReference } : {})
+      })
+      setReturnMessage("İade talebi güncellendi.")
+      await refetchLiveReturns()
+    } catch (error) {
+      setReturnMessage(error instanceof Error ? error.message : "İade talebi güncellenemedi.")
+    } finally {
+      setReturnActionBusyId("")
+    }
+  }
+
+  const updateLiveDispute = async (item: LiveDispute) => {
+    const id = item.id || item._id || ""
+    if (!id) return
+    const status = disputeStatusDrafts[id] || item.status
+    const priority = disputePriorityDrafts[id] || item.priority || "normal"
+    const resolution = (disputeResolutionDrafts[id] || "").trim()
+    if (["resolved_customer", "resolved_seller", "closed"].includes(status) && !resolution) {
+      setDisputeMessage("Uyuşmazlığı sonuçlandırmak için çözüm notu gerekli.")
+      return
+    }
+    setDisputeActionBusyId(id)
+    setDisputeMessage("")
+    try {
+      await adminRequest("/api/disputes/" + encodeURIComponent(id), "PUT", { status, priority, resolution })
+      setDisputeMessage("Uyuşmazlık kaydı güncellendi.")
+      await refetchLiveDisputes()
+    } catch (error) {
+      setDisputeMessage(error instanceof Error ? error.message : "Uyuşmazlık güncellenemedi.")
+    } finally {
+      setDisputeActionBusyId("")
+    }
+  }
+
+  const moderateLiveReview = async (review: LiveReview, status: "approved" | "hidden") => {
     const id = review.id || review._id
     setReviewActionBusyId(id)
     setReviewMessage("")

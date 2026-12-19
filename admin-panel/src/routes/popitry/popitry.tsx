@@ -555,6 +555,7 @@ const PopitryControlCenterPage = () => {
   const [sellerPhone, setSellerPhone] = useState("")
   const [sellerCreateBusy, setSellerCreateBusy] = useState(false)
   const [storeEditId, setStoreEditId] = useState("")
+  const [storeKycDetails, setStoreKycDetails] = useState<Record<string, unknown>>({})
   const [storeName, setStoreName] = useState("")
   const [storeSlug, setStoreSlug] = useState("")
   const [storeStatus, setStoreStatus] = useState("pending")
@@ -1504,6 +1505,7 @@ const PopitryControlCenterPage = () => {
   const openStoreEditor = (store: LiveStore) => {
     const design = store.design && typeof store.design === "object" ? store.design : {}
     const profile = store.profile && typeof store.profile === "object" ? store.profile : {}
+    setStoreKycDetails(profile)
     setStoreEditId(store._id || store.id || "")
     setStoreName(store.name || "")
     setStoreSlug(store.slug || "")
@@ -2623,6 +2625,22 @@ const PopitryControlCenterPage = () => {
             <div className="flex items-center justify-between gap-2">
               <Heading level="h3">Mağaza ayarları</Heading>
               <Button size="small" variant="secondary" onClick={() => setStoreEditId("")}>Kapat</Button>
+            </div>
+            <div className="rounded-md border p-3 flex flex-col gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Heading level="h3">Satıcı başvuru ve KYC bilgileri</Heading>
+                <Badge color={String(storeKycDetails.kycStatus || "pending") === "approved" ? "green" : "grey"}>{String(storeKycDetails.kycStatus || "pending")}</Badge>
+              </div>
+              <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+                <div><Text size="xsmall" className="text-ui-fg-muted">Yetkili</Text><Text size="small">{String(storeKycDetails.ownerName || "—")}</Text></div>
+                <div><Text size="xsmall" className="text-ui-fg-muted">E-posta</Text><Text size="small">{String(storeKycDetails.ownerEmail || "—")}</Text></div>
+                <div><Text size="xsmall" className="text-ui-fg-muted">Telefon</Text><Text size="small">{String(storeKycDetails.ownerPhone || storeKycDetails.phone || "—")}</Text></div>
+                <div><Text size="xsmall" className="text-ui-fg-muted">Şirket</Text><Text size="small">{String(storeKycDetails.companyName || "—")}</Text></div>
+                <div><Text size="xsmall" className="text-ui-fg-muted">Vergi numarası</Text><Text size="small">{String(storeKycDetails.taxNumber || "—")}</Text></div>
+                <div><Text size="xsmall" className="text-ui-fg-muted">Vergi dairesi</Text><Text size="small">{String(storeKycDetails.taxOffice || "—")}</Text></div>
+                <div><Text size="xsmall" className="text-ui-fg-muted">IBAN</Text><Text size="small" tabularNums>{String(storeKycDetails.iban || "—")}</Text></div>
+                <div><Text size="xsmall" className="text-ui-fg-muted">Kategori</Text><Text size="small">{String(storeKycDetails.category || "—")}</Text></div>
+              </div>
             </div>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               <div className="flex flex-col gap-y-1"><Text size="small" weight="plus">Mağaza adı</Text><input value={storeName} onChange={(e) => setStoreName(e.target.value)} maxLength={140} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" /></div>

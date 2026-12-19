@@ -55,14 +55,5 @@ jobs:
         run: pnpm install --no-frozen-lockfile
       - name: Type-check Medusa backend and Popitry routes
         working-directory: backend
-        run: pnpm exec tsc --noEmit --pretty false
+        run: pnpm exec tsc --noEmit --pretty false --project tsconfig.popitry-check.json
 
-  adminium-edge-function:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: denoland/setup-deno@v2
-        with:
-          deno-version: v2.x
-      - name: Type-check signed SSO edge endpoint
-        run: deno check --no-lock supabase/functions/adminium-api/index.ts

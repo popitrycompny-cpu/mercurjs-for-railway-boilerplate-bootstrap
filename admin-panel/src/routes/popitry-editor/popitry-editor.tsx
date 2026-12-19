@@ -123,7 +123,7 @@ export const PopitryEditorPage = () => {
             inputMode="numeric"
             maxLength={6}
             value={twoFactorCode}
-            onChange={(event) => setTwoFactorCode(event.target.value.replace(/\\D/g, "").slice(0, 6))}
+            onChange={(event) => setTwoFactorCode(event.target.value.replace(/[^0-9]/g, "").slice(0, 6))}
             className="border-ui-border-base bg-ui-bg-field text-ui-fg-base focus:shadow-borders-focus h-9 max-w-[220px] rounded-md border px-3 outline-none"
             placeholder="000000"
           />

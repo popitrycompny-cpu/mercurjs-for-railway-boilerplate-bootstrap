@@ -2632,7 +2632,7 @@ const PopitryControlCenterPage = () => {
           <div className="flex flex-col gap-y-1">
             <Heading level="h2">Otomasyonlar</Heading>
             <Text size="small" className="text-ui-fg-subtle">
-              Sipariş durumu değiştiğinde otomatik çalışan ve manuel test edilebilen gerçek akışlar. Şimdilik güvenli olarak yalnızca yönetici bildirimi eylemi etkin.
+              Sipariş oluşturulduğunda veya durumu değiştiğinde otomatik çalışan ve manuel test edilebilen gerçek akışlar. Şimdilik yalnızca yönetici bildirimi eylemi etkin.
             </Text>
           </div>
           {automationsError ? <Badge color="red">API hatası</Badge> : <Badge color="grey">{automations?.data?.length ?? 0} kayıtlı akış</Badge>}
@@ -2647,6 +2647,7 @@ const PopitryControlCenterPage = () => {
             <div className="flex flex-col gap-y-1">
               <Text size="small" weight="plus">Tetikleyici</Text>
               <select value={automationTrigger} onChange={(event) => setAutomationTrigger(event.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none">
+                <option value="order.created">Yeni sipariş oluşturulduğunda</option>
                 <option value="order.status_changed">Her sipariş durum değişikliği</option>
                 <option value="order.status.pending">Sipariş beklemeye alındığında</option>
                 <option value="order.status.processing">Sipariş hazırlanırken</option>

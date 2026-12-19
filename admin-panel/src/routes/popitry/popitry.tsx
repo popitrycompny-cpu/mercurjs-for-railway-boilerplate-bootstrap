@@ -446,6 +446,7 @@ const PopitryControlCenterPage = () => {
   const [sellerDescription, setSellerDescription] = useState("")
   const [sellerCommissionRate, setSellerCommissionRate] = useState("10")
   const [sellerTempPassword, setSellerTempPassword] = useState("")
+  const [sellerTempPasswordFor, setSellerTempPasswordFor] = useState("")
   const [sellerPhone, setSellerPhone] = useState("")
   const [sellerCreateBusy, setSellerCreateBusy] = useState(false)
   const [storeEditId, setStoreEditId] = useState("")
@@ -1234,6 +1235,7 @@ const PopitryControlCenterPage = () => {
     setSellerCreateBusy(true)
     setUserMessage("")
     setSellerTempPassword("")
+    setSellerTempPasswordFor("")
     try {
       const result = await adminRequest<{ success: boolean; data: { temporaryPassword: string } }>(
         "/api/admin-v2/sellers",
@@ -1249,6 +1251,7 @@ const PopitryControlCenterPage = () => {
         },
       )
       setSellerTempPassword(result.data.temporaryPassword)
+      setSellerTempPasswordFor(sellerEmail.trim().toLowerCase())
       setSellerName("")
       setSellerOwnerName("")
       setSellerEmail("")
@@ -2053,7 +2056,7 @@ const PopitryControlCenterPage = () => {
             <Button size="small" onClick={createSellerAccount} isLoading={sellerCreateBusy}>Satıcı ve mağaza oluştur</Button>
           </div>
           {sellerTempPassword ? <div className="rounded-md border p-3">
-            <Text size="small" weight="plus">Tek seferlik geçici parola</Text>
+            <Text size="small" weight="plus">Tek seferlik geçici parola · {sellerTempPasswordFor}</Text>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <code className="rounded bg-ui-bg-subtle px-2 py-1 text-sm">{sellerTempPassword}</code>
               <Button size="small" variant="secondary" onClick={() => { void navigator.clipboard?.writeText(sellerTempPassword); }}>Parolayı kopyala</Button>

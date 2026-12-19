@@ -2174,6 +2174,26 @@ const PopitryControlCenterPage = () => {
         </Button>
       </div>
 
+      <nav aria-label="Popitry yönetim bölümleri" className="sticky top-0 z-10 flex flex-wrap gap-2 rounded-lg border bg-ui-bg-base/95 p-2 backdrop-blur">
+        {[
+          ["#overview", "Genel Bakış"],
+          ["#site-settings", "Site ve Görünüm"],
+          ["#products", "Ürünler"],
+          ["#orders", "Siparişler"],
+          ["#sellers", "Satıcılar"],
+          ["#marketing", "Pazarlama"],
+          ["#finance", "Finans ve Güvenlik"],
+          ["#ai", "Popi AI"],
+          ["#apps", "Uygulamalar"],
+        ].map(([href, label]) => (
+          <a key={href} href={href} className="rounded-md border px-3 py-2 text-xs font-medium text-ui-fg-subtle transition-colors hover:bg-ui-bg-subtle hover:text-ui-fg-base">
+            {label}
+          </a>
+        ))}
+        <a href="/popitry/editor" className="rounded-md border border-ui-border-interactive px-3 py-2 text-xs font-medium text-ui-fg-interactive hover:bg-ui-bg-subtle">
+          Görsel Düzenleyici
+        </a>
+      </nav>
       <div className="grid grid-cols-1 gap-3 xl:grid-cols-1">
         <Container className="flex flex-col gap-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2197,7 +2217,7 @@ const PopitryControlCenterPage = () => {
 
       <div className="flex flex-col gap-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-col gap-y-1">
+          <div id="overview" className="flex flex-col gap-y-1">
             <Heading level="h2">Gerçek mağaza verileri</Heading>
             <Text size="small" className="text-ui-fg-subtle">
               Kaynak: popitry-production · Supabase · 60 saniyede bir yenilenir.
@@ -2302,7 +2322,7 @@ const PopitryControlCenterPage = () => {
       </div>
 
       <Container className="flex flex-col gap-y-4">
-        <div className="flex flex-col gap-y-1">
+        <div id="site-settings" className="flex flex-col gap-y-1">
           <Heading level="h2">Site ve uygulama kontrolü</Heading>
           <Text size="small" className="text-ui-fg-subtle">
             Bu ayarlar doğrudan popitry-production veritabanına kaydedilir ve müşteri uygulamasının herkese açık ayar API'sinden okunur.
@@ -2561,7 +2581,7 @@ const PopitryControlCenterPage = () => {
 
       <div className="flex flex-col gap-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-col gap-y-1">
+          <div id="products" className="flex flex-col gap-y-1">
             <Heading level="h2">Canlı ürün kataloğu</Heading>
             <Text size="small" className="text-ui-fg-subtle">
               Bu liste doğrudan Popitry üretim Supabase kataloğundan okunur. Yeni ürün ekleme, güncelleme ve arşivleme işlemleri aynı canlı veriye yazılır.
@@ -2683,7 +2703,7 @@ const PopitryControlCenterPage = () => {
 
       <div className="flex flex-col gap-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-col gap-y-1">
+          <div id="orders" className="flex flex-col gap-y-1">
             <Heading level="h2">Canlı siparişler</Heading>
             <Text size="small" className="text-ui-fg-subtle">
               Popitry üretim siparişleri. Kargoya verme işlemi taşıyıcı ve takip numarası olmadan kabul edilmez.
@@ -2728,7 +2748,7 @@ const PopitryControlCenterPage = () => {
 
       <Container className="flex flex-col gap-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-col gap-y-1">
+          <div id="sellers" className="flex flex-col gap-y-1">
             <Heading level="h2">Kullanıcı ve satıcı hesapları</Heading>
             <Text size="small" className="text-ui-fg-subtle">Gerçek kullanıcı kayıtları. Satıcı başvurularını onayla veya reddet; müşteri ve satıcı hesaplarını gerektiğinde askıya al.</Text>
           </div>
@@ -2884,7 +2904,7 @@ const PopitryControlCenterPage = () => {
         ) : null}
       </Container>
 
-      <Container className="flex flex-col gap-y-3">
+      <Container id="marketing" className="flex flex-col gap-y-3">
         <Heading level="h2">Kategori yönetimi</Heading>
         <Text size="small" className="text-ui-fg-subtle">Kategori listesi canlı üretim tablosundan gelir; yeni kategoriler müşteri kataloğuna kaydedilir.</Text>
         <div className="flex flex-wrap gap-2">
@@ -3155,7 +3175,7 @@ const PopitryControlCenterPage = () => {
       </Container>
 
       <div className="flex flex-col gap-y-3">
-        <div className="flex flex-col gap-y-1">
+        <div id="finance" className="flex flex-col gap-y-1">
           <Heading level="h2">Finans, güvenlik ve ekip</Heading>
           <Text size="small" className="text-ui-fg-subtle">
             Canlı üretim API'sinden gelen yönetici verileri. Ziyaretçi trafiği henüz ayrı bir ölçüm kaynağı olarak kurulmadı.
@@ -3219,7 +3239,7 @@ const PopitryControlCenterPage = () => {
 
       <Container className="flex flex-col gap-y-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex flex-col gap-y-1">
+          <div id="ai" className="flex flex-col gap-y-1">
             <Heading level="h2">Popi AI ve API entegrasyonları</Heading>
             <Text size="small" className="text-ui-fg-subtle">
               AI sağlayıcı anahtarı tarayıcıda tutulmaz; mevcut entegrasyon API'si üzerinden şifreli olarak kaydedilir.
@@ -3377,7 +3397,7 @@ const PopitryControlCenterPage = () => {
         {automationMessage ? <Text size="small" className="text-ui-fg-subtle">{automationMessage}</Text> : null}
       </Container>
 
-      <div className="flex flex-col gap-y-2">
+      <div id="apps" className="flex flex-col gap-y-2">
         <Heading level="h2">Canlı Popitry uygulamaları</Heading>
         <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
           <LinkCard

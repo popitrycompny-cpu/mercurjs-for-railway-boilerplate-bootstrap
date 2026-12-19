@@ -248,6 +248,20 @@ type LiveCategory = {
   isActive?: boolean
 }
 
+type LiveUser = {
+  id: string
+  _id?: string
+  name: string
+  email: string
+  role: string
+  status?: string
+  isActive?: boolean
+  isBanned?: boolean
+  sellerStatus?: string
+  phone?: string
+  createdAt?: string
+}
+
 type LiveStore = {
   _id: string
   id?: string
@@ -421,6 +435,10 @@ const PopitryControlCenterPage = () => {
   const [bannerPlacement, setBannerPlacement] = useState("home")
   const [bannerSaveBusy, setBannerSaveBusy] = useState(false)
   const [bannerMessage, setBannerMessage] = useState("")
+  const [userRoleFilter, setUserRoleFilter] = useState("all")
+  const [userSearch, setUserSearch] = useState("")
+  const [userActionBusyId, setUserActionBusyId] = useState("")
+  const [userMessage, setUserMessage] = useState("")
   const [storeEditId, setStoreEditId] = useState("")
   const [storeName, setStoreName] = useState("")
   const [storeSlug, setStoreSlug] = useState("")
@@ -787,6 +805,21 @@ const PopitryControlCenterPage = () => {
     enabled: Boolean(adminToken),
     queryFn: () => adminRequest<EntityListResponse<LiveStore>>("/api/stores?limit=100&page=1"),
     staleTime: 60_000,
+    retry: 1,
+  })
+
+  const {
+    data: liveUsers,
+    isPending: liveUsersLoading,
+    refetch: refetchLiveUsers,
+  } = useQuery({
+    queryKey: ["popitry-control-center", "live-users", adminToken, userRoleFilter, userSearch],
+    enabled: Boolean(adminToken),
+    queryFn: () => adminRequest<EntityListResponse<LiveUser>>(
+      "/api/admin/users?role=" + encodeURIComponent(userRoleFilter) +
+      "&search=" + encodeURIComponent(userSearch.trim()) + "&limit=50&page=1",
+    ),
+    staleTime: 20_000,
     retry: 1,
   })
 
@@ -1177,6 +1210,22 @@ const PopitryControlCenterPage = () => {
       setStoreMessage(error instanceof Error ? error.message : "Mağaza ayarları kaydedilemedi.")
     } finally {
       setStoreSaveBusy(false)
+    }
+  }
+
+  const updateAdminUser = async (user: LiveUser, patch: Record<string, unknown>, successMessage: string) => {
+    const id = user.id || user._id || ""
+    if (!id) return
+    setUserActionBusyId(id)
+    setUserMessage("")
+    try {
+      await adminRequest("/api/admin/users/" + encodeURIComponent(id), "PUT", patch)
+      setUserMessage(successMessage)
+      await Promise.all([refetchLiveUsers(), refetchDashboard(), refetchLiveStores()])
+    } catch (error) {
+      setUserMessage(error instanceof Error ? error.message : "Kullanıcı işlemi tamamlanamadı.")
+    } finally {
+      setUserActionBusyId("")
     }
   }
 
@@ -1926,6 +1975,47 @@ const PopitryControlCenterPage = () => {
           {commerceMessage ? <Text size="small" className="text-ui-fg-subtle">{commerceMessage}</Text> : null}
         </div>
       </div>
+
+      <Container className="flex flex-col gap-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-col gap-y-1">
+            <Heading level="h2">Kullanıcı ve satıcı hesapları</Heading>
+            <Text size="small" className="text-ui-fg-subtle">Gerçek kullanıcı kayıtları. Satıcı başvurularını onayla veya reddet; müşteri ve satıcı hesaplarını gerektiğinde askıya al.</Text>
+          </div>
+          <Button size="small" variant="secondary" onClick={() => refetchLiveUsers()}>Yenile</Button>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <input value={userSearch} onChange={(event) => setUserSearch(event.target.value)} maxLength={100} placeholder="Ad veya e-posta ara" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 min-w-[220px] flex-1 rounded-md border px-3 outline-none" />
+          <select value={userRoleFilter} onChange={(event) => setUserRoleFilter(event.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3">
+            <option value="all">Tüm hesaplar</option><option value="customer">Müşteriler</option><option value="seller">Satıcılar</option>
+          </select>
+        </div>
+        {userMessage ? <Text size="small" className="text-ui-fg-subtle">{userMessage}</Text> : null}
+        {liveUsersLoading ? <Skeleton className="h-20 w-full" /> : (
+          <div className="flex flex-col gap-y-2">
+            {liveUsers?.data?.map((user) => {
+              const id = user.id || user._id || ""
+              const seller = user.role === "seller"
+              const banned = user.isBanned === true || user.isActive === false || user.status === "suspended"
+              return (
+                <div key={id} className="flex flex-wrap items-center gap-3 rounded-md border p-3">
+                  <div className="min-w-0 flex-1">
+                    <Text size="small" weight="plus">{user.name || "İsimsiz kullanıcı"}</Text>
+                    <Text size="xsmall" className="text-ui-fg-muted">{user.email} · {seller ? "Satıcı" : user.role === "customer" ? "Müşteri" : user.role} · {formatDate(user.createdAt)}</Text>
+                    <Text size="xsmall" className="text-ui-fg-muted">{seller ? "Satıcı başvurusu: " + (user.sellerStatus || "bekleniyor") : "Hesap durumu: " + (user.status || "aktif")}</Text>
+                  </div>
+                  {seller && user.sellerStatus !== "approved" ? <Button size="small" onClick={() => updateAdminUser(user, { sellerStatus: "approved", isActive: true, status: "active" }, "Satıcı başvurusu onaylandı.")} isLoading={userActionBusyId === id}>Onayla</Button> : null}
+                  {seller && user.sellerStatus === "pending" ? <Button size="small" color="danger" variant="secondary" onClick={() => updateAdminUser(user, { sellerStatus: "rejected" }, "Satıcı başvurusu reddedildi.")} isLoading={userActionBusyId === id}>Reddet</Button> : null}
+                  <Badge color={banned ? "red" : "green"}>{banned ? "Askıda / kapalı" : "Aktif"}</Badge>
+                  {(seller || user.role === "customer") ? <Button size="small" variant="secondary" color={banned ? "green" : "danger"} onClick={() => updateAdminUser(user, banned ? { isBanned: false, isActive: true, status: "active" } : { isBanned: true, isActive: false, status: "banned" }, banned ? "Hesap yeniden etkinleştirildi." : "Hesap güvenlik amacıyla kapatıldı.")} isLoading={userActionBusyId === id}>{banned ? "Hesabı aç" : "Askıya al"}</Button> : null}
+                </div>
+              )
+            })}
+            {!liveUsers?.data?.length ? <Text size="small" className="text-ui-fg-subtle">Bu filtrede gerçek kullanıcı kaydı bulunmuyor.</Text> : null}
+            <Text size="xsmall" className="text-ui-fg-muted">{liveUsers?.total ?? 0} hesap · ilk 50 kayıt gösteriliyor</Text>
+          </div>
+        )}
+      </Container>
 
       <Container className="flex flex-col gap-y-3">
         <Heading level="h2">Satıcı mağazaları ve vitrin tasarımı</Heading>

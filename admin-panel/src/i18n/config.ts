@@ -2,20 +2,16 @@ import type { InitOptions } from "i18next"
 
 import translations from "./translations"
 
-// Popitry admin always opens in Turkish. The language selector can still
-// change the active language after the dashboard has loaded.
-const getInitialLanguage = () => "tr"
-
+// Keep the Popitry administration workspace in English on every device.
+// The in-app language selector can still switch languages for the current session.
 export const defaultI18nOptions: InitOptions = {
   debug: process.env.NODE_ENV === "development",
-  lng: getInitialLanguage(),
+  lng: "en",
   detection: {
-    caches: ["cookie", "localStorage"],
-    lookupCookie: "lng",
-    lookupLocalStorage: "lng",
-    order: ["localStorage", "cookie"],
+    caches: [],
+    order: [],
   },
-  fallbackLng: "tr",
+  fallbackLng: "en",
   interpolation: {
     escapeValue: false,
   },

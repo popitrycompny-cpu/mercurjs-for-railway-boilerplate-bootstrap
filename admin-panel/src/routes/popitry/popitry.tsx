@@ -368,6 +368,7 @@ const PopitryControlCenterPage = () => {
   const [splashBadge, setSplashBadge] = useState("")
   const [splashSubtitle, setSplashSubtitle] = useState("")
   const [splashImage, setSplashImage] = useState("")
+  const [splashMediaMessage, setSplashMediaMessage] = useState("")
   const [splashBackgroundColor, setSplashBackgroundColor] = useState("#0A0A14")
   const [splashGradientColor, setSplashGradientColor] = useState("#1E1B4B")
   const [splashAccentColor, setSplashAccentColor] = useState("#A855F7")
@@ -985,14 +986,19 @@ const PopitryControlCenterPage = () => {
     setProductDialogOpen(true)
   }
 
-  const uploadProductMedia = async (file: File) => {
+  const uploadMediaAsset = async (
+    file: File,
+    onUploaded: (url: string) => void,
+    setMessage: (message: string) => void,
+    destination: string,
+  ) => {
     const allowed = ["image/jpeg", "image/png", "image/webp", "image/avif", "image/gif"]
     if (!allowed.includes(file.type) || file.size > 8 * 1024 * 1024) {
-      setMediaMessage("JPEG, PNG, WebP, AVIF veya GIF dosyası seç. En fazla 8 MB.")
+      setMessage("JPEG, PNG, WebP, AVIF veya GIF dosyası seç. En fazla 8 MB.")
       return
     }
     setMediaUploadBusy(true)
-    setMediaMessage("")
+    setMessage("")
     try {
       const dataUrl = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader()
@@ -1006,15 +1012,18 @@ const PopitryControlCenterPage = () => {
         "POST",
         { fileName: file.name, contentType: file.type, dataBase64 },
       )
-      setProductImageUrl(result.data.url)
-      setMediaMessage("Görsel medya kütüphanesine yüklendi ve ürüne seçildi.")
+      onUploaded(result.data.url)
+      setMessage("Görsel medya kütüphanesine yüklendi ve " + destination + " seçildi.")
       await refetchMediaAssets()
     } catch (error) {
-      setMediaMessage(error instanceof Error ? error.message : "Görsel yüklenemedi.")
+      setMessage(error instanceof Error ? error.message : "Görsel yüklenemedi.")
     } finally {
       setMediaUploadBusy(false)
     }
   }
+
+  const uploadProductMedia = (file: File) =>
+    uploadMediaAsset(file, setProductImageUrl, setMediaMessage, "ürüne")
 
   const saveLiveProduct = async () => {
     const price = Number(productPrice)
@@ -1677,8 +1686,20 @@ const PopitryControlCenterPage = () => {
             <div className="flex flex-col gap-y-1">
               <Text size="small" weight="plus">Görsel URL'si</Text>
               <input value={splashImage} onChange={(event) => setSplashImage(event.target.value)} maxLength={2000}
-                placeholder="https://..."
+                placeholder="Görsel URL'si"
                 className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+              <div className="flex flex-wrap gap-2">
+                <select aria-label="Açılış görselini medya kütüphanesinden seç" value={splashImage} onChange={(event) => setSplashImage(event.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 min-w-0 flex-1 rounded-md border px-2 text-xs">
+                  <option value="">Medya kütüphanesinden seç</option>
+                  {(mediaAssets?.data || []).map((asset) => <option key={asset.id} value={asset.url}>{asset.original_name}</option>)}
+                </select>
+                <label className="border-ui-border-base bg-ui-bg-field text-ui-fg-base inline-flex h-9 cursor-pointer items-center rounded-md border px-3 text-xs">
+                  {mediaUploadBusy ? "Yükleniyor…" : "Görsel yükle"}
+                  <input type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/gif" disabled={mediaUploadBusy} className="hidden" onChange={(event) => { const f = event.target.files?.[0]; if (f) void uploadMediaAsset(f, setSplashImage, setSplashMediaMessage, "açılış ekranına"); event.currentTarget.value = ""; }} />
+                </label>
+              </div>
+              {splashImage ? <img src={splashImage} alt="Açılış ekranı önizlemesi" className="h-20 w-full rounded-md border object-cover" /> : null}
+              {splashMediaMessage ? <Text size="xsmall" className="text-ui-fg-subtle">{splashMediaMessage}</Text> : null}
             </div>
             <div className="flex flex-col gap-y-1">
               <Text size="small" weight="plus">Arka plan rengi</Text>
@@ -1950,7 +1971,19 @@ const PopitryControlCenterPage = () => {
         <Text size="small" className="text-ui-fg-subtle">Bu banner kayıtları Popitry üretim CMS tablosuna kaydedilir. Görüntü, hedef bağlantısı ve yerleşim bilgisi tutulur.</Text>
         <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
           <input value={bannerTitle} onChange={(event) => setBannerTitle(event.target.value)} maxLength={180} placeholder="Banner başlığı" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
-          <input value={bannerImage} onChange={(event) => setBannerImage(event.target.value)} maxLength={2000} placeholder="Görsel HTTPS URL" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+          <div className="flex flex-col gap-1">
+            <input value={bannerImage} onChange={(event) => setBannerImage(event.target.value)} maxLength={2000} placeholder="Görsel HTTPS URL" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+            <div className="flex gap-2">
+              <select aria-label="Banner görselini medya kütüphanesinden seç" value={bannerImage} onChange={(event) => setBannerImage(event.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 min-w-0 flex-1 rounded-md border px-2 text-xs">
+                <option value="">Medya kütüphanesinden seç</option>
+                {(mediaAssets?.data || []).map((asset) => <option key={asset.id} value={asset.url}>{asset.original_name}</option>)}
+              </select>
+              <label className="border-ui-border-base bg-ui-bg-field text-ui-fg-base inline-flex h-9 cursor-pointer items-center rounded-md border px-3 text-xs">
+                {mediaUploadBusy ? "Yükleniyor…" : "Yükle"}
+                <input type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/gif" disabled={mediaUploadBusy} className="hidden" onChange={(event) => { const f = event.target.files?.[0]; if (f) void uploadMediaAsset(f, setBannerImage, setBannerMessage, "banner'a"); event.currentTarget.value = ""; }} />
+              </label>
+            </div>
+          </div>
           <input value={bannerTarget} onChange={(event) => setBannerTarget(event.target.value)} maxLength={2000} placeholder="Hedef bağlantı" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
         </div>
         <div className="flex flex-wrap gap-2 items-center">

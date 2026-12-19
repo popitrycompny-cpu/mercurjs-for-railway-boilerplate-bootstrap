@@ -33,6 +33,14 @@ export function getRouteMap({
               lazy: () => import("../../routes/home"),
             },
             {
+              path: "/popitry/editor",
+              errorElement: <ErrorBoundary />,
+              handle: {
+                breadcrumb: () => "Görsel Düzenleyici",
+              },
+              lazy: () => import("../../routes/popitry-editor/popitry-editor"),
+            },
+            {
               path: "/popitry",
               errorElement: <ErrorBoundary />,
               handle: {

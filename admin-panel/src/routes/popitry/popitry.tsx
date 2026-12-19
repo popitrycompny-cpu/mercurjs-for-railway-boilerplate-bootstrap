@@ -1017,7 +1017,7 @@ const PopitryControlCenterPage = () => {
         methods: [...(zone.methods || [])],
       }))
       const trZoneIndex = shippingZones.findIndex((zone) => zone.countries?.some((country) => country.toUpperCase() === "TR"))
-      const updatedMethod = (current: NonNullable<SiteSettings["commerce"]>["shippingZones"][number]["methods"][number]) => ({
+      const updatedMethod = (current: { code?: string; name?: string; label?: string; [key: string]: unknown }) => ({
         ...current,
         code: current.code || "standard",
         name: current.name || "Standart Kargo",

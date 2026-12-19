@@ -2,26 +2,20 @@ import type { InitOptions } from "i18next"
 
 import translations from "./translations"
 
-// Popitry panels start in Turkish. A language picked in the profile menu is
-// stored under "lng" and takes priority on the next visit.
-const getInitialLanguage = () => {
-  if (typeof window === "undefined") {
-    return "tr"
-  }
-
-  return window.localStorage.getItem("lng") || "tr"
-}
+// Popitry admin always opens in Turkish. The language selector can still
+// change the active language after the dashboard has loaded.
+const getInitialLanguage = () => "tr"
 
 export const defaultI18nOptions: InitOptions = {
   debug: process.env.NODE_ENV === "development",
   lng: getInitialLanguage(),
   detection: {
-    caches: ["cookie", "localStorage", "header"],
+    caches: ["cookie", "localStorage"],
     lookupCookie: "lng",
     lookupLocalStorage: "lng",
-    order: ["cookie", "localStorage", "header"],
+    order: ["localStorage", "cookie"],
   },
-  fallbackLng: "en",
+  fallbackLng: "tr",
   interpolation: {
     escapeValue: false,
   },

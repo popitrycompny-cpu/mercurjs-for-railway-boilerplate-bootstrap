@@ -41,11 +41,11 @@ export const PopitryEditorPage = () => {
         return
       }
       if (!result.token) {
-        throw new Error(result.message || "Could not establish the Popitry administrator session.")
+        throw new Error(result.message || "Popitry yönetici oturumu kurulamadı.")
       }
       setToken(result.token)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not establish a secure Popitry connection.")
+      setError(cause instanceof Error ? cause.message : "Güvenli Popitry bağlantısı kurulamadı.")
     } finally {
       setBusy(false)
     }
@@ -59,7 +59,7 @@ export const PopitryEditorPage = () => {
 
   const submitTwoFactor = async () => {
     if (!twoFactorToken || !/^[0-9]{6}$/.test(twoFactorCode.trim())) {
-      setError("Enter the six-digit verification code.")
+      setError("Altı haneli doğrulama kodunu gir.")
       return
     }
     setBusy(true)
@@ -76,13 +76,13 @@ export const PopitryEditorPage = () => {
       })
       const result = await response.json()
       if (!response.ok || !result.token) {
-        throw new Error(result?.message || "Two-factor verification failed.")
+        throw new Error(result?.message || "İki aşamalı doğrulama başarısız.")
       }
       setToken(result.token)
       setTwoFactorToken("")
       setTwoFactorCode("")
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Verification could not be completed.")
+      setError(cause instanceof Error ? cause.message : "Doğrulama tamamlanamadı.")
     } finally {
       setBusy(false)
     }
@@ -92,29 +92,29 @@ export const PopitryEditorPage = () => {
     <div className="flex min-h-[calc(100vh-92px)] flex-col gap-y-3">
       <Container className="flex flex-wrap items-center justify-between gap-3 p-4">
         <div className="flex flex-col gap-y-1">
-          <Heading level="h1">Popitry Visual Editor</Heading>
+          <Heading level="h1">Popitry Görsel Düzenleyici</Heading>
           <Text size="small" className="text-ui-fg-subtle">
-            Edit the real customer experience, preview phone, tablet and web layouts, save drafts and publish changes.
+            Gerçek Popitry müşteri ekranlarını düzenle; telefon, tablet ve web önizlemesi yap; taslak kaydet ve yayınla.
           </Text>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button size="small" variant="secondary" asChild>
-            <Link to="/popitry">Back to Control Center</Link>
+            <Link to="/popitry">Yönetim merkezine dön</Link>
           </Button>
           <Button size="small" variant="secondary" onClick={() => { setToken(null); void connect() }} isLoading={busy}>
-            Refresh secure connection
+            Güvenli bağlantıyı yenile
           </Button>
         </div>
       </Container>
 
       {twoFactorToken ? (
         <Container className="flex max-w-xl flex-col gap-y-3 p-5">
-          <Heading level="h2">Two-factor verification</Heading>
+          <Heading level="h2">İki aşamalı doğrulama</Heading>
           <Text size="small" className="text-ui-fg-subtle">
-            Enter the six-digit code from your Popitry administrator account.
+            Popitry yönetici hesabındaki 6 haneli doğrulama kodunu gir.
           </Text>
           <input
-            aria-label="Two-factor verification code"
+            aria-label="İki aşamalı doğrulama code"
             autoComplete="one-time-code"
             inputMode="numeric"
             maxLength={6}
@@ -124,8 +124,8 @@ export const PopitryEditorPage = () => {
             placeholder="000000"
           />
           <div className="flex gap-2">
-            <Button size="small" onClick={() => void submitTwoFactor()} isLoading={busy}>Verify</Button>
-            <Button size="small" variant="secondary" onClick={() => { setTwoFactorToken(""); setTwoFactorCode("") }}>Cancel</Button>
+            <Button size="small" onClick={() => void submitTwoFactor()} isLoading={busy}>Doğrula</Button>
+            <Button size="small" variant="secondary" onClick={() => { setTwoFactorToken(""); setTwoFactorCode("") }}>İptal</Button>
           </div>
           {error ? <Text size="small" className="text-ui-fg-error">{error}</Text> : null}
         </Container>
@@ -134,7 +134,7 @@ export const PopitryEditorPage = () => {
           <Text className="text-ui-fg-error">{error}</Text>
           <div>
             <Button size="small" onClick={() => { setToken(null); void connect() }} isLoading={busy}>
-              Retry secure connection
+              Yeniden bağlan
             </Button>
           </div>
         </Container>
@@ -142,7 +142,7 @@ export const PopitryEditorPage = () => {
         <div className="min-h-[760px] flex-1 overflow-hidden rounded-lg border bg-white">
           <iframe
             key={token}
-            title="Popitry customer experience visual editor"
+            title="Popitry gerçek ekran görsel düzenleyicisi"
             src={CANVAS_URL + "/#token=" + encodeURIComponent(token)}
             className="h-[calc(100vh-190px)] min-h-[760px] w-full bg-white"
             allow="clipboard-read; clipboard-write"
@@ -152,9 +152,9 @@ export const PopitryEditorPage = () => {
       ) : (
         <Container className="flex min-h-[420px] items-center justify-center p-6">
           <div className="flex max-w-md flex-col items-center gap-y-3 text-center">
-            <Heading level="h2">Connecting securely</Heading>
+            <Heading level="h2">Güvenli bağlantı kuruluyor</Heading>
             <Text size="small" className="text-ui-fg-subtle">
-              Verifying your current Mercury administrator session. The editor will load the real Popitry screens when the secure connection is ready.
+              Mercury yönetici oturumun doğrulanıyor. Güvenli bağlantı kurulduğunda gerçek Popitry ekranları yüklenecek.
             </Text>
           </div>
         </Container>

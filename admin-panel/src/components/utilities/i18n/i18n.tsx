@@ -8,13 +8,10 @@ export const I18n = () => {
     return null
   }
 
-  // Keep the Popitry admin in Turkish by default. Do not let an old
-  // browser language cookie/localStorage value silently switch it to English.
   i18n.use(initReactI18next).init({
     ...defaultI18nOptions,
     lng: "tr",
     fallbackLng: "tr",
-    detection: undefined,
   })
 
   return null

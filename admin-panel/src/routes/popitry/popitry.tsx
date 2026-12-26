@@ -253,6 +253,7 @@ type LiveProduct = {
   imageUrl?: string
   store_id?: string
   category?: string
+  isDemo?: boolean
 }
 
 type LiveOrder = {
@@ -273,6 +274,7 @@ type LiveOrder = {
   created_at?: string
   carrier?: string
   trackingNumber?: string
+  isDemo?: boolean
 }
 
 type LiveCategory = {
@@ -295,6 +297,7 @@ type LiveUser = {
   sellerStatus?: string
   phone?: string
   createdAt?: string
+  isDemo?: boolean
 }
 
 type LiveStore = {
@@ -308,6 +311,7 @@ type LiveStore = {
   commissionRate?: number
   design?: Record<string, unknown>
   profile?: { logo?: string; coverImage?: string }
+  isDemo?: boolean
 }
 
 type LiveMediaAsset = {
@@ -343,6 +347,7 @@ type LiveReview = {
   status?: string
   created_at?: string
   createdAt?: string
+  isDemo?: boolean
 }
 
 type LiveCoupon = {
@@ -917,7 +922,7 @@ const PopitryControlCenterPage = () => {
   } = useQuery({
     queryKey: ["popitry-control-center", "live-products", adminToken],
     enabled: Boolean(adminToken),
-    queryFn: () => adminRequest<EntityListResponse<LiveProduct>>("/api/products?limit=12&page=1"),
+    queryFn: () => adminRequest<EntityListResponse<LiveProduct>>("/api/products?limit=50&page=1&includeDemo=true"),
     staleTime: 20_000,
     refetchInterval: 60_000,
     retry: 1,
@@ -931,7 +936,7 @@ const PopitryControlCenterPage = () => {
   } = useQuery({
     queryKey: ["popitry-control-center", "live-orders", adminToken],
     enabled: Boolean(adminToken),
-    queryFn: () => adminRequest<EntityListResponse<LiveOrder>>("/api/orders?limit=12&page=1"),
+    queryFn: () => adminRequest<EntityListResponse<LiveOrder>>("/api/orders?limit=12&page=1&includeDemo=true"),
     staleTime: 20_000,
     refetchInterval: 60_000,
     retry: 1,
@@ -956,7 +961,7 @@ const PopitryControlCenterPage = () => {
   } = useQuery({
     queryKey: ["popitry-control-center", "live-stores", adminToken],
     enabled: Boolean(adminToken),
-    queryFn: () => adminRequest<EntityListResponse<LiveStore>>("/api/stores?limit=100&page=1"),
+    queryFn: () => adminRequest<EntityListResponse<LiveStore>>("/api/stores?limit=100&page=1&includeDemo=true"),
     staleTime: 60_000,
     retry: 1,
   })
@@ -970,7 +975,7 @@ const PopitryControlCenterPage = () => {
     enabled: Boolean(adminToken),
     queryFn: () => adminRequest<EntityListResponse<LiveUser>>(
       "/api/admin/users?role=" + encodeURIComponent(userRoleFilter) +
-      "&search=" + encodeURIComponent(userSearch.trim()) + "&limit=50&page=1",
+      "&includeDemo=true&search=" + encodeURIComponent(userSearch.trim()) + "&limit=50&page=1",
     ),
     staleTime: 20_000,
     retry: 1,
@@ -2203,6 +2208,22 @@ const PopitryControlCenterPage = () => {
           Görsel Düzenleyici
         </a>
       </nav>
+      {(liveProducts?.data?.some((item) => item.isDemo) || liveOrders?.data?.some((item) => item.isDemo) || liveUsers?.data?.some((item) => item.isDemo) || liveReviews?.data?.some((item) => item.isDemo)) ? (
+        <Container className="border border-ui-border-base bg-ui-bg-subtle/50 p-4">
+          <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+            <div className="flex min-w-0 flex-col gap-1">
+              <div className="flex flex-wrap items-center gap-2"><Badge color="orange">DEMO VERİLERİ</Badge><Heading level="h3">Örnek pazaryeri kayıtları</Heading></div>
+              <Text size="small" className="text-ui-fg-subtle">Bu hesaplar, ürünler, siparişler ve yorumlar test içindir. Gerçek satış ve ciro raporlarına dahil edilmez; ürünler taslak durumundadır.</Text>
+            </div>
+            <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:min-w-[520px]">
+              <div className="rounded-md border bg-ui-bg-base p-3"><Text size="xsmall" className="text-ui-fg-muted">Hesap</Text><Heading level="h2">{(liveUsers?.data || []).filter((item) => item.isDemo).length}</Heading></div>
+              <div className="rounded-md border bg-ui-bg-base p-3"><Text size="xsmall" className="text-ui-fg-muted">Ürün</Text><Heading level="h2">{(liveProducts?.data || []).filter((item) => item.isDemo).length}</Heading></div>
+              <div className="rounded-md border bg-ui-bg-base p-3"><Text size="xsmall" className="text-ui-fg-muted">Sipariş</Text><Heading level="h2">{(liveOrders?.data || []).filter((item) => item.isDemo).length}</Heading></div>
+              <div className="rounded-md border bg-ui-bg-base p-3"><Text size="xsmall" className="text-ui-fg-muted">Yorum</Text><Heading level="h2">{(liveReviews?.data || []).filter((item) => item.isDemo).length}</Heading></div>
+            </div>
+          </div>
+        </Container>
+      ) : null}
       <div className="grid grid-cols-1 gap-3 xl:grid-cols-1">
         <Container className="flex flex-col gap-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2607,7 +2628,7 @@ const PopitryControlCenterPage = () => {
                   <img src={product.imageUrl || product.image} alt="" className="h-12 w-12 rounded-md object-cover" />
                 ) : <div className="h-12 w-12 rounded-md bg-ui-bg-subtle flex items-center justify-center"><Text size="xsmall">Görsel yok</Text></div>}
                 <div className="min-w-0 flex-1">
-                  <Text size="small" weight="plus">{product.name}</Text>
+                  <div className="flex flex-wrap items-center gap-2"><Text size="small" weight="plus">{product.name}</Text>{product.isDemo ? <Badge color="orange">DEMO</Badge> : null}</div>
                   <Text size="xsmall" className="text-ui-fg-subtle">
                     {product.sku || "SKU yok"} · Stok {Number(product.stock ?? product.stock_available ?? 0)} · {formatMoney(Number(product.salePrice ?? product.sale_price ?? product.price))}
                   </Text>
@@ -2618,7 +2639,7 @@ const PopitryControlCenterPage = () => {
               </div>
             ))}
             {!liveProducts?.data?.length ? <Text size="small" className="text-ui-fg-subtle">Ürün kaydı bulunamadı.</Text> : null}
-            <Text size="xsmall" className="text-ui-fg-muted">{liveProducts?.total ?? 0} toplam ürün · ilk 12 kayıt gösteriliyor</Text>
+            <Text size="xsmall" className="text-ui-fg-muted">{liveProducts?.total ?? 0} toplam ürün · ilk 50 kayıt gösteriliyor</Text>
           </div>
         )}
         {productMessage ? <Text size="small" className="text-ui-fg-subtle">{productMessage}</Text> : null}
@@ -2733,7 +2754,7 @@ const PopitryControlCenterPage = () => {
                 return (
                   <div key={id} className="flex flex-wrap items-center gap-3 border-b pb-3">
                     <div className="min-w-0 flex-1">
-                      <Text size="small" weight="plus">{order.orderNumber || order.order_number || id}</Text>
+                      <div className="flex flex-wrap items-center gap-2"><Text size="small" weight="plus">{order.orderNumber || order.order_number || id}</Text>{order.isDemo ? <Badge color="orange">DEMO</Badge> : null}</div>
                       <Text size="xsmall" className="text-ui-fg-subtle">{order.userName || order.userEmail || "Müşteri belirtilmemiş"} · {formatMoney(Number(order.totalAmount ?? order.total))} {order.currency || "TRY"}</Text>
                       <Text size="xsmall" className="text-ui-fg-muted">Ödeme: {order.paymentStatus || order.payment_status || "bilinmiyor"} · Sipariş: {order.status}</Text>
                     </div>
@@ -2747,7 +2768,7 @@ const PopitryControlCenterPage = () => {
                   </div>
                 )
               })}
-              {!liveOrders?.data?.length ? <Text size="small" className="text-ui-fg-subtle">Henüz gerçek sipariş bulunmuyor.</Text> : null}
+              {!liveOrders?.data?.length ? <Text size="small" className="text-ui-fg-subtle">Henüz sipariş kaydı bulunmuyor.</Text> : null}
               <Text size="xsmall" className="text-ui-fg-muted">{liveOrders?.total ?? 0} toplam sipariş · ilk 12 kayıt gösteriliyor</Text>
             </div>
           )}
@@ -2759,7 +2780,7 @@ const PopitryControlCenterPage = () => {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div id="sellers" className="flex flex-col gap-y-1">
             <Heading level="h2">Kullanıcı ve satıcı hesapları</Heading>
-            <Text size="small" className="text-ui-fg-subtle">Gerçek kullanıcı kayıtları. Satıcı başvurularını onayla veya reddet; müşteri ve satıcı hesaplarını gerektiğinde askıya al.</Text>
+            <Text size="small" className="text-ui-fg-subtle">Gerçek ve DEMO kullanıcı hesapları. Satıcı başvurularını yönet; DEMO hesapları turuncu etiketle ayırt et.</Text>
           </div>
           <Button size="small" variant="secondary" onClick={() => refetchLiveUsers()}>Yenile</Button>
         </div>
@@ -2805,7 +2826,7 @@ const PopitryControlCenterPage = () => {
               return (
                 <div key={id} className="flex flex-wrap items-center gap-3 rounded-md border p-3">
                   <div className="min-w-0 flex-1">
-                    <Text size="small" weight="plus">{user.name || "İsimsiz kullanıcı"}</Text>
+                    <div className="flex flex-wrap items-center gap-2"><Text size="small" weight="plus">{user.name || "İsimsiz kullanıcı"}</Text>{user.isDemo ? <Badge color="orange">DEMO</Badge> : null}</div>
                     <Text size="xsmall" className="text-ui-fg-muted">{user.email} · {seller ? "Satıcı" : user.role === "customer" ? "Müşteri" : user.role} · {formatDate(user.createdAt)}</Text>
                     <Text size="xsmall" className="text-ui-fg-muted">{seller ? "Satıcı başvurusu: " + (user.sellerStatus || "bekleniyor") : "Hesap durumu: " + (user.status || "aktif")}</Text>
                   </div>
@@ -2816,7 +2837,7 @@ const PopitryControlCenterPage = () => {
                 </div>
               )
             })}
-            {!liveUsers?.data?.length ? <Text size="small" className="text-ui-fg-subtle">Bu filtrede gerçek kullanıcı kaydı bulunmuyor.</Text> : null}
+            {!liveUsers?.data?.length ? <Text size="small" className="text-ui-fg-subtle">Bu filtrede kullanıcı kaydı bulunmuyor.</Text> : null}
             <Text size="xsmall" className="text-ui-fg-muted">{liveUsers?.total ?? 0} hesap · ilk 50 kayıt gösteriliyor</Text>
           </div>
         )}
@@ -2830,7 +2851,7 @@ const PopitryControlCenterPage = () => {
             {liveStores?.data?.map((store) => (
               <div key={store._id || store.id} className="flex flex-wrap items-center justify-between gap-3 border-b pb-2">
                 <div className="min-w-0 flex-1">
-                  <Text size="small" weight="plus">{store.name}</Text>
+                  <div className="flex flex-wrap items-center gap-2"><Text size="small" weight="plus">{store.name}</Text>{store.isDemo ? <Badge color="orange">DEMO</Badge> : null}</div>
                   <Text size="xsmall" className="text-ui-fg-muted">{store.slug || "adres yok"} · {store.status || "durum yok"} · Komisyon %{Number(store.commissionRate ?? store.commission_rate ?? 0)}</Text>
                 </div>
                 <Button size="small" variant="secondary" onClick={() => openStoreEditor(store)}>Mağazayı yönet</Button>
@@ -2995,7 +3016,7 @@ const PopitryControlCenterPage = () => {
                   return (
                     <div key={id} className="flex flex-col gap-2 rounded-md border p-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <Text size="small" weight="plus">{review.title || review.productName || review.product_id || "Ürün yorumu"}</Text>
+                        <div className="flex flex-wrap items-center gap-2"><Text size="small" weight="plus">{review.title || review.productName || review.product_id || "Ürün yorumu"}</Text>{review.isDemo ? <Badge color="orange">DEMO</Badge> : null}</div>
                         <Badge color={approved ? "green" : "grey"}>{review.status || "bekliyor"}</Badge>
                       </div>
                       <Text size="small">{review.comment || "Yorum metni yok."}</Text>

@@ -1,9 +1,11 @@
+# Legacy Render static-site definitions. Cloudflare Pages is the primary Mercury Admin host; keep these manual-only for rollback.
 services:
   - type: static_site
     name: popitry-mercur-admin
     buildCommand: cd admin-panel && pnpm install --no-frozen-lockfile && pnpm build
     staticPublishPath: admin-panel/dist
-    autoDeploy: true
+    autoDeploy: false
+    previewsEnabled: false
     envVars:
       - key: VITE_MEDUSA_BACKEND_URL
         value: https://popitry-mercur-api.onrender.com
@@ -16,7 +18,8 @@ services:
     name: popitry-mercur-vendor
     buildCommand: cd vendor-panel && pnpm install --no-frozen-lockfile && pnpm build
     staticPublishPath: vendor-panel/dist
-    autoDeploy: true
+    autoDeploy: false
+    previewsEnabled: false
     envVars:
       - key: NEXT_PUBLIC_MEDUSA_BACKEND_URL
         value: https://popitry-mercur-api.onrender.com

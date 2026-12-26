@@ -922,7 +922,7 @@ const PopitryControlCenterPage = () => {
   } = useQuery({
     queryKey: ["popitry-control-center", "live-products", adminToken],
     enabled: Boolean(adminToken),
-    queryFn: () => adminRequest<EntityListResponse<LiveProduct>>("/api/products?limit=50&page=1&includeDemo=true"),
+    queryFn: () => adminRequest<EntityListResponse<LiveProduct>>("/api/products?limit=50&page=1"),
     staleTime: 20_000,
     refetchInterval: 60_000,
     retry: 1,
@@ -936,7 +936,7 @@ const PopitryControlCenterPage = () => {
   } = useQuery({
     queryKey: ["popitry-control-center", "live-orders", adminToken],
     enabled: Boolean(adminToken),
-    queryFn: () => adminRequest<EntityListResponse<LiveOrder>>("/api/orders?limit=12&page=1&includeDemo=true"),
+    queryFn: () => adminRequest<EntityListResponse<LiveOrder>>("/api/orders?limit=12&page=1"),
     staleTime: 20_000,
     refetchInterval: 60_000,
     retry: 1,
@@ -961,7 +961,7 @@ const PopitryControlCenterPage = () => {
   } = useQuery({
     queryKey: ["popitry-control-center", "live-stores", adminToken],
     enabled: Boolean(adminToken),
-    queryFn: () => adminRequest<EntityListResponse<LiveStore>>("/api/stores?limit=100&page=1&includeDemo=true"),
+    queryFn: () => adminRequest<EntityListResponse<LiveStore>>("/api/stores?limit=100&page=1"),
     staleTime: 60_000,
     retry: 1,
   })
@@ -975,7 +975,7 @@ const PopitryControlCenterPage = () => {
     enabled: Boolean(adminToken),
     queryFn: () => adminRequest<EntityListResponse<LiveUser>>(
       "/api/admin/users?role=" + encodeURIComponent(userRoleFilter) +
-      "&includeDemo=true&search=" + encodeURIComponent(userSearch.trim()) + "&limit=50&page=1",
+      "&search=" + encodeURIComponent(userSearch.trim()) + "&limit=50&page=1",
     ),
     staleTime: 20_000,
     retry: 1,

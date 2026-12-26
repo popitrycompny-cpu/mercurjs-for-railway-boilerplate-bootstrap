@@ -4,6 +4,17 @@ import { resolveStorageConfig } from './src/config/storage'
 
 loadEnv(process.env.NODE_ENV || 'development', process.cwd())
 const storage = resolveStorageConfig()
+const renderRuntime = Boolean(process.env.RENDER_SERVICE_ID || process.env.RENDER_EXTERNAL_URL)
+
+if (renderRuntime && !process.env.REDIS_URL?.trim()) {
+  throw new Error("REDIS_URL is required on the hosted Mercury API. Refusing to start with fake Redis, local Event Bus, and in-memory workflow locking.")
+}
+if (renderRuntime && process.env.NODE_ENV !== "production") {
+  console.warn("Mercury API readiness warning: NODE_ENV is not production on Render.")
+}
+if (renderRuntime && storage.kind === "local") {
+  console.warn("Mercury API readiness warning: local file storage is ephemeral on Render. Configure persistent S3-compatible storage before accepting uploads.")
+}
 const stripeSecretKey = process.env.STRIPE_SECRET_API_KEY?.trim()
 const stripeWebhookSecret = process.env.STRIPE_WEBHOOK_SECRET?.trim()
 const stripePaymentsEnabled = Boolean(stripeSecretKey && stripeWebhookSecret)

@@ -255,9 +255,9 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
     ).catch(() => undefined)
     await db.query(
       `insert into public.popitry_payment_provider_audit
-        (provider, actor_id, action, credential_changed)
-       values ($1, $2, 'test_failed', false)`,
-      [provider, actor],
+        (provider, actor_id, action, mode, credential_changed)
+       values ($1, $2, 'test_failed', $3, false)`,
+      [provider, actor, mode],
     ).catch(() => undefined)
     console.error("Popitry payment provider test failed:", message)
     return res.status(400).json({ status: "failed", message })

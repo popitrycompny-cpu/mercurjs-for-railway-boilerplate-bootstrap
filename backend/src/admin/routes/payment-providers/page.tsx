@@ -23,6 +23,8 @@ type PaymentProvider = {
   lastTestedAt: string | null
   version: number
   adapterAvailable: boolean
+  liveAvailable: boolean
+  liveBlockReason: string | null
   credentialFields: CredentialField[]
 }
 
@@ -95,6 +97,15 @@ function ProviderCard({ provider }: { provider: PaymentProvider }) {
     const supplied = Object.fromEntries(
       Object.entries(credentials).filter(([, value]) => value.trim().length > 0),
     )
+    if (Object.keys(supplied).length > 0 || !provider.hasSecret) {
+      const missing = provider.credentialFields
+        .filter((field) => field.required && !supplied[field.key])
+        .map((field) => field.label)
+      if (missing.length > 0) {
+        setNotice("İlk kayıt veya anahtar yenilemede tüm zorunlu alanlar doldurulmalı: " + missing.join(", "))
+        return
+      }
+    }
     saveMutation.mutate({
       provider: provider.provider,
       mode,
@@ -171,7 +182,7 @@ function ProviderCard({ provider }: { provider: PaymentProvider }) {
             <input
               type="checkbox"
               checked={enabled}
-              disabled={!provider.adapterAvailable || !provider.hasSecret || saveMutation.isPending}
+              disabled={!provider.adapterAvailable || !provider.hasSecret || (mode === "live" && !provider.liveAvailable) || saveMutation.isPending}
               onChange={(event) => setEnabled(event.target.checked)}
             />
             Bu sağlayıcıyı etkinleştir
@@ -203,6 +214,11 @@ function ProviderCard({ provider }: { provider: PaymentProvider }) {
           <Text size="small">
             Bu sağlayıcının mevcut Mercur eklentisi anahtarları sunucu başlangıcında okuyor. Dinamik adaptör tamamlanmadan buradan etkinleştirilmesine izin verilmiyor.
           </Text>
+        </div>
+      ) : null}
+      {mode === "live" && !provider.liveAvailable && provider.liveBlockReason ? (
+        <div className="rounded-md border border-ui-border-base bg-ui-bg-subtle p-3">
+          <Text size="small">{provider.liveBlockReason}</Text>
         </div>
       ) : null}
 
@@ -263,7 +279,7 @@ const PaymentProvidersPage = () => {
       <div className="flex flex-col gap-y-1">
         <Heading level="h1">Ödeme sağlayıcıları</Heading>
         <Text className="text-ui-fg-subtle">
-          iyzico ve PayTR ayarlarını Mercury Admin içinden yönet. Önce test modunda kaydet ve bağlantıyı doğrula; ardından canlı moda geçip tekrar test et.
+          iyzico ve PayTR ayarlarını Mercury Admin içinden yönet. Önce test modunda kaydet ve bağlantıyı doğrula. Canlı ödeme, satıcı transferi ve hakediş mutabakatı da doğrulanana kadar kilitli kalır.
         </Text>
       </div>
       <Container>

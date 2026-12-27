@@ -41,7 +41,7 @@ function basketItems(_data: Record<string, unknown>, amount: string, sessionId: 
 class IyzicoPaymentProviderService extends PopitryPaymentProviderBase {
   static identifier = "iyzico"
 
-  constructor(container: Record<string, unknown>) {
+  constructor(container: Record<string, unknown>, _options: Record<string, unknown> = {}) {
     super(container, "iyzico")
   }
 

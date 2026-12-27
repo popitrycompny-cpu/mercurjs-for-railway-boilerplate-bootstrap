@@ -4,8 +4,6 @@ import {
   AbstractPaymentProvider,
   BigNumber,
   MedusaError,
-  PaymentActions,
-  PaymentSessionStatus,
 } from "@medusajs/framework/utils"
 import type {
   AuthorizePaymentInput,

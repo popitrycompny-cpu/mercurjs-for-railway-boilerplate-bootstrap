@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useMemo, useState } from "react"
 import { sdk } from "../../lib/sdk"
 
-type ProviderKey = "iyzico" | "paytr" | "stripe-connect"
+type ProviderKey = "iyzico" | "paytr" | "stripe"
 type ProviderInfo = {
   provider: ProviderKey
   name: string
@@ -44,13 +44,14 @@ const PROVIDER_FIELDS: Record<ProviderKey, Array<{ key: string; label: string; s
     { key: "merchantKey", label: "Mağaza parolası (merchant_key)", secret: true },
     { key: "merchantSalt", label: "Mağaza gizli anahtarı (merchant_salt)", secret: true },
   ],
-  "stripe-connect": [
+  "stripe": [
     { key: "secretKey", label: "Stripe Secret Key", secret: true },
+    { key: "publishableKey", label: "Stripe Publishable Key", secret: false },
     { key: "webhookSecret", label: "Webhook Signing Secret", secret: true },
   ],
 }
 
-const PROVIDER_ORDER: ProviderKey[] = ["iyzico", "paytr", "stripe-connect"]
+const PROVIDER_ORDER: ProviderKey[] = ["iyzico", "paytr", "stripe"]
 
 const errorMessage = (error: unknown) =>
   error instanceof Error ? error.message : "İşlem tamamlanamadı."
@@ -248,7 +249,7 @@ const PopitryControlCenterPage = () => {
           {PROVIDER_ORDER.map((provider) => {
             const item = providers.find((entry) => entry.provider === provider)
             const active = selectedProvider === provider
-            const title = provider === "iyzico" ? "iyzico" : provider === "paytr" ? "PayTR" : "Stripe Connect"
+            const title = provider === "iyzico" ? "iyzico" : provider === "paytr" ? "PayTR" : "Stripe"
             return (
               <Button
                 key={provider}
@@ -265,7 +266,7 @@ const PopitryControlCenterPage = () => {
         <div className="rounded-lg border border-ui-border-base p-4 flex flex-col gap-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <Heading level="h3">{selectedTitle === "stripe-connect" ? "Stripe Connect" : selectedTitle === "paytr" ? "PayTR" : "iyzico"}</Heading>
+              <Heading level="h3">{selectedTitle === "stripe-connect" ? "Stripe" : selectedTitle === "paytr" ? "PayTR" : "iyzico"}</Heading>
               <Text size="small" className="text-ui-fg-subtle">
                 {selected?.hasSecret ? "Kayıtlı kimlik bilgileri var. Güvenlik nedeniyle tekrar gösterilmez." : "Henüz API bilgisi kaydedilmedi."}
               </Text>

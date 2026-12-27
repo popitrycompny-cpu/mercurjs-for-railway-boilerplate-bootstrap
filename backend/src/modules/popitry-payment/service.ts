@@ -1,9 +1,9 @@
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto"
+import { isIP } from "node:net"
 import {
   AbstractPaymentProvider,
   BigNumber,
   MedusaError,
-  Modules,
   PaymentActions,
   PaymentSessionStatus,
 } from "@medusajs/framework/utils"
@@ -50,7 +50,19 @@ function amountText(value: unknown): string {
 
 function safeIp(value: unknown): string {
   const ip = String(value || "").trim().replace(/^::ffff:/, "")
-  if (!ip || ip === "127.0.0.1" || ip === "::1" || ip.startsWith("10.") || ip.startsWith("192.168.")) {
+  const version = isIP(ip)
+  let isPrivate = !version
+  if (version === 4) {
+    const parts = ip.split(".").map(Number)
+    isPrivate =
+      parts[0] === 0 || parts[0] === 10 || parts[0] === 127 ||
+      (parts[0] === 169 && parts[1] === 254) ||
+      (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) ||
+      (parts[0] === 192 && parts[1] === 168) || parts[0] >= 224
+  } else if (version === 6) {
+    isPrivate = ip === "::1" || /^fc|^fd|^fe80/i.test(ip)
+  }
+  if (isPrivate) {
     throw new MedusaError(MedusaError.Types.INVALID_DATA, "Ödeme için müşteri genel IP adresi alınamadı.")
   }
   return ip
@@ -65,19 +77,32 @@ function validTurkishIdentity(value: string): boolean {
     digits.slice(0, 10).reduce((sum, digit) => sum + digit, 0) % 10 === digits[10]
 }
 
+function normalizedBaseUrl(value: string, name: string): string {
+  try {
+    const url = new URL(value)
+    const local = url.hostname === "localhost" || url.hostname === "127.0.0.1"
+    if (url.protocol !== "https:" && !(local && url.protocol === "http:")) throw new Error("invalid protocol")
+    return url.origin
+  } catch {
+    throw new MedusaError(MedusaError.Types.INVALID_DATA, `${name} (HTTPS) yapılandırılmalı.`)
+  }
+}
+
 function storefrontUrl(): string {
   const value = process.env.STOREFRONT_URL || (process.env.STORE_CORS || "").split(",")[0].trim()
-  if (!/^https:\/\/[a-z0-9.-]+$/i.test(value)) {
-    throw new MedusaError(MedusaError.Types.INVALID_DATA, "STOREFRONT_URL (HTTPS) yapılandırılmalı.")
-  }
-  return value.replace(/\/+$/, "")
+  return normalizedBaseUrl(value, "STOREFRONT_URL")
 }
 
 function backendUrl(): string {
-  const value = (process.env.BACKEND_URL || process.env.RENDER_EXTERNAL_URL || "").replace(/\/+$/, "")
-  if (!/^https:\/\/[a-z0-9.-]+$/i.test(value)) {
-    throw new MedusaError(MedusaError.Types.INVALID_DATA, "BACKEND_URL (HTTPS) yapılandırılmalı.")
-  }
+  const value = process.env.BACKEND_URL || process.env.RENDER_EXTERNAL_URL || ""
+  return normalizedBaseUrl(value, "BACKEND_URL")
+}
+
+function normalizeTurkishPhone(value: string): string {
+  const digits = value.replace(/\D/g, "")
+  if (digits.startsWith("90")) return "+" + digits
+  if (digits.startsWith("0")) return "+9" + digits
+  if (digits.startsWith("5")) return "+90" + digits
   return value
 }
 
@@ -177,10 +202,11 @@ class IyzicoPaymentProviderService extends AbstractPaymentProvider<ProviderOptio
     const firstName = String(customer?.first_name || billing.first_name || "").trim()
     const lastName = String(customer?.last_name || billing.last_name || "").trim()
     const email = String(customer?.email || "").trim()
-    const phone = String(customer?.phone || billing.phone || "").trim()
+    const phone = normalizeTurkishPhone(String(customer?.phone || billing.phone || "").trim())
     const address = String(billing.address_1 || "").trim()
     const city = String(billing.city || "").trim()
-    const country = String(billing.country_code || "tr").toUpperCase()
+    const countryCode = String(billing.country_code || "tr").toUpperCase()
+    const country = countryCode === "TR" ? "Turkey" : countryCode
     const zipCode = String(billing.postal_code || "00000")
     const ip = String(data.customer_ip || "127.0.0.1")
     if (!firstName || !lastName || !email || !phone || !address || !city) {
@@ -280,7 +306,8 @@ class IyzicoPaymentProviderService extends AbstractPaymentProvider<ProviderOptio
       conversationId: String(data.conversationId),
       token: String(data.token),
     })
-    const paid = String(detail.paymentStatus || "").toUpperCase() === "SUCCESS" && Number(detail.fraudStatus) === 1
+    const paid = String(detail.status || "").toLowerCase() === "success" &&
+      String(detail.paymentStatus || "").toUpperCase() === "SUCCESS" && Number(detail.fraudStatus) === 1
     const amountMatches = Math.abs(Number(detail.paidPrice) - Number(data.amount)) < 0.01
     if (!paid || !amountMatches || String(detail.currency || "").toUpperCase() !== "TRY") {
       return { status: PaymentSessionStatus.REQUIRES_MORE, data: { ...data, provider_status: String(detail.paymentStatus || "pending") } }

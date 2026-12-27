@@ -14,6 +14,7 @@ on:
       - feat/admin-order-created-automation-trigger-20261219
     paths:
       - "admin-panel/**"
+      - "backend/Dockerfile"
       - "backend/src/admin/**"
       - "backend/src/api/admin/popitry/**"
       - "backend/src/config/**"
@@ -27,6 +28,7 @@ on:
       - master
     paths:
       - "admin-panel/**"
+      - "backend/Dockerfile"
       - "backend/src/admin/**"
       - "backend/src/api/admin/popitry/**"
       - ".github/workflows/popitry-admin-validation.yml"
@@ -76,6 +78,7 @@ jobs:
       - uses: pnpm/action-setup@v4
         with:
           version: 10.32.1
+          run_install: false
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -84,7 +87,9 @@ jobs:
       - name: Install backend dependencies
         working-directory: backend
         run: pnpm install --frozen-lockfile
+      - name: Verify production runtime cannot silently fall back to local services
+        working-directory: backend
+        run: grep -Eq '^ENV NODE_ENV=production$' Dockerfile
       - name: Type-check Medusa backend and Popitry routes
         working-directory: backend
         run: pnpm exec tsc --noEmit --pretty false --project tsconfig.popitry-check.json
-

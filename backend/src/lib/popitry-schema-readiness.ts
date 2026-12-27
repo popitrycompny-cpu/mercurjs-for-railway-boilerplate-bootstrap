@@ -14,10 +14,20 @@ export type PopitrySchemaSnapshot = {
   migrationState: string
 }
 
-export function isCanonicalSupabaseDatabase(databaseUrl: string | undefined): boolean {
+export function isCanonicalSupabaseDatabase(databaseUrl: string | undefined, expectedProjectRef?: string): boolean {
   try {
-    const host = new URL(databaseUrl || "").hostname.toLowerCase()
-    return host.endsWith(".supabase.co") || host.endsWith(".pooler.supabase.com")
+    const url = new URL(databaseUrl || "")
+    const host = url.hostname.toLowerCase()
+    const expected = expectedProjectRef?.trim()
+    if (!host.endsWith(".supabase.co") && !host.endsWith(".pooler.supabase.com")) return false
+    if (!expected) return true
+
+    if (host === `db.${expected}.supabase.co` || host === `${expected}.supabase.co`) return true
+    if (host.endsWith(".pooler.supabase.com")) {
+      const username = decodeURIComponent(url.username)
+      return username === `postgres.${expected}` || username.endsWith(`.${expected}`)
+    }
+    return false
   } catch {
     return false
   }

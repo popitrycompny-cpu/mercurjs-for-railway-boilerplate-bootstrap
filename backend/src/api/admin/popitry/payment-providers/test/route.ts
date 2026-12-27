@@ -1,7 +1,8 @@
-import { createHmac, randomBytes, randomUUID } from "node:crypto"
+import { randomBytes, randomUUID } from "node:crypto"
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { getPopitryDb } from "../../../../../lib/popitry-db"
 import { decryptIntegrationCredentials } from "../../../../../lib/popitry-integration-secrets"
+import { createPaytrToken, signIyzicoRequest } from "../../../../../lib/popitry-payment-signatures"
 
 type Provider = "iyzico" | "paytr" | "stripe-connect"
 
@@ -67,17 +68,11 @@ async function testIyzico(db: ReturnType<typeof getPopitryDb>, mode: string, cre
   }
 
   const bodyText = JSON.stringify(body)
-  const randomKey = randomBytes(16).toString("hex")
-  const signature = createHmac("sha256", credentials.secretKey)
-    .update(randomKey + path + bodyText)
-    .digest("hex")
-  const authorization = "IYZWSv2 " + Buffer.from(
-    "apiKey:" + credentials.apiKey + "&randomKey:" + randomKey + "&signature:" + signature,
-  ).toString("base64")
+  const signed = signIyzicoRequest(credentials.apiKey, credentials.secretKey, randomBytes(16).toString("hex"), path, bodyText)
 
   const response = await fetch(baseUrl + path, {
     method: "POST",
-    headers: { authorization, "x-iyzi-rnd": randomKey, "content-type": "application/json" },
+    headers: { authorization: signed.authorization, "x-iyzi-rnd": signed.randomKey, "content-type": "application/json" },
     body: bodyText,
     signal: AbortSignal.timeout(15_000),
   })
@@ -112,8 +107,10 @@ async function testPaytr(db: ReturnType<typeof getPopitryDb>, mode: string, cred
   const maxInstallment = "0"
   const currency = "TL"
   const testMode = mode === "test" ? "1" : "0"
-  const hashText = merchantId + requestIp + merchantOid + email + paymentAmount + userBasket + noInstallment + maxInstallment + currency + testMode
-  const token = createHmac("sha256", merchantKey).update(hashText + merchantSalt).digest("base64")
+  const token = createPaytrToken({
+    merchantId, userIp: requestIp, merchantOid, email, paymentAmount, userBasket,
+    noInstallment, maxInstallment, currency, testMode, merchantKey, merchantSalt,
+  })
 
   const backendUrl = (process.env.BACKEND_URL || "").replace(/\\/$/, "")
   if (!backendUrl.startsWith("https://")) throw new Error("BACKEND_URL must be a public HTTPS URL.")

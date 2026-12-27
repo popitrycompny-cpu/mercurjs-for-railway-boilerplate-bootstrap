@@ -12,7 +12,7 @@ import type {
 } from "@medusajs/framework/types"
 import { randomUUID } from "node:crypto"
 import { getPopitryDb } from "../../lib/popitry-db"
-import { decryptIntegrationCredentials } from "../../lib/popitry-integration-secrets"
+import { loadIntegrationCredentials } from "../../lib/popitry-integration-secrets"
 
 export type PopitryProviderKey = "iyzico" | "paytr" | "stripe"
 export type PopitryProviderConfig = {
@@ -50,7 +50,7 @@ export abstract class PopitryPaymentProviderBase extends AbstractPaymentProvider
   protected async loadConfig(mode?: string, requireEnabled = false): Promise<PopitryProviderConfig> {
     const db = getPopitryDb()
     const sql = mode
-      ? "select provider, mode, enabled, base_url, credentials_ciphertext, credentials_iv from public.popitry_payment_provider_configs where provider = $1 and mode = $2 limit 1"
+      ? "select provider, mode, enabled, base_url, credentials_ciphertext, credentials_iv, credentials_key_version from public.popitry_payment_provider_configs where provider = $1 and mode = $2 limit 1"
       : "select provider, mode, enabled, base_url, credentials_ciphertext, credentials_iv from public.popitry_payment_provider_configs where provider = $1 and enabled = true limit 1"
     const result = await db.query(sql, mode ? [this.providerKey, mode] : [this.providerKey])
     const row = result.rows[0]
@@ -65,7 +65,7 @@ export abstract class PopitryPaymentProviderBase extends AbstractPaymentProvider
       mode: String(row.mode) as "test" | "live",
       enabled: row.enabled === true,
       baseUrl: row.base_url ? String(row.base_url) : null,
-      credentials: decryptIntegrationCredentials(String(row.credentials_ciphertext), String(row.credentials_iv)),
+      credentials: await loadIntegrationCredentials(db, String(row.credentials_ciphertext), String(row.credentials_iv), Number(row.credentials_key_version || 1)),
     }
   }
 

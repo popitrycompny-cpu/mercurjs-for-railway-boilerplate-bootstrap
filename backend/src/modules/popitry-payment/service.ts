@@ -266,7 +266,11 @@ class IyzicoPaymentProviderService extends AbstractPaymentProvider<ProviderOptio
     if (!data.token || !data.conversationId) {
       return { status: PaymentSessionStatus.REQUIRES_MORE, data }
     }
-    const alreadyVerified = await hasVerifiedPaymentProviderEvent("iyzico", String(data.token), String(data.conversationId))
+    const alreadyVerified = await hasVerifiedPaymentProviderEvent(
+      "iyzico",
+      `${String(data.token)}:SUCCESS:1:${amountText(data.amount)}`,
+      String(data.conversationId),
+    )
     if (alreadyVerified) {
       return { status: PaymentSessionStatus.AUTHORIZED, data: { ...data, status: "authorized" } }
     }
@@ -382,7 +386,7 @@ class IyzicoPaymentProviderService extends AbstractPaymentProvider<ProviderOptio
         Math.abs(Number(detail.paidPrice) - Number(session.amount)) < 0.01
       await recordPaymentProviderEvent(
         "iyzico",
-        token,
+        `${token}:${String(detail.paymentStatus || "").toUpperCase()}:${String(detail.fraudStatus || "")}:${amountText(detail.paidPrice || 0)}`,
         sessionId,
         "payment",
         valid ? "verified" : "rejected",
@@ -477,6 +481,7 @@ class PaytrPaymentProviderService extends AbstractPaymentProvider<ProviderOption
         provider: "paytr",
         session_id: sessionId,
         paytr_merchant_oid: merchantOid,
+        paytr_total_amount: paymentAmount,
         paytr_iframe_token: iframeToken,
         paytr_iframe_url: "https://www.paytr.com/odeme/guvenli/" + iframeToken,
         amount: amountText(input.amount),
@@ -491,7 +496,8 @@ class PaytrPaymentProviderService extends AbstractPaymentProvider<ProviderOption
     const data = (input.data || {}) as ProviderData
     const merchantOid = String(data.paytr_merchant_oid || "")
     const sessionId = String(data.session_id || "")
-    if (merchantOid && sessionId && await hasVerifiedPaymentProviderEvent("paytr", merchantOid, sessionId)) {
+    const eventKey = `${merchantOid}:success:${String(data.paytr_total_amount || "")}`
+    if (merchantOid && sessionId && await hasVerifiedPaymentProviderEvent("paytr", eventKey, sessionId)) {
       return {
         status: PaymentSessionStatus.AUTHORIZED,
         data: { ...data, paytr_webhook_verified: true, paytr_status: "success", status: "authorized" },
@@ -588,7 +594,7 @@ class PaytrPaymentProviderService extends AbstractPaymentProvider<ProviderOption
       const valid = String(session.currency_code).toUpperCase() === "TRY" && expectedTotal === Number(totalAmount) && status === "success"
       await recordPaymentProviderEvent(
         "paytr",
-        merchantOid,
+        `${merchantOid}:${status}:${totalAmount}`,
         String(session.id),
         "payment",
         valid ? "verified" : "rejected",

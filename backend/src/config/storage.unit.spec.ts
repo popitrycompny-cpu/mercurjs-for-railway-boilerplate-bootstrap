@@ -58,4 +58,9 @@ describe("resolveStorageConfig", () => {
       },
     })
   })
+
+  it("refuses ephemeral local storage in production", () => {
+    expect(() => resolveStorageConfig({ NODE_ENV: "production" }))
+      .toThrow("Production storage is not configured. Provide the complete S3_* contract");
+  })
 })

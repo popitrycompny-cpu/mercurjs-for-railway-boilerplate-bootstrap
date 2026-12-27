@@ -21,6 +21,14 @@ import {
 } from "@medusajs/medusa/core-flows";
 
 export default async function seedDemoData({ container }: ExecArgs) {
+  const hostedRuntime = Boolean(process.env.RENDER_SERVICE_ID || process.env.RENDER_EXTERNAL_URL);
+  const productionRuntime = process.env.NODE_ENV === "production" || hostedRuntime;
+  if (productionRuntime && process.env.ALLOW_MERCUR_SAMPLE_SEED !== "true") {
+    throw new Error(
+      "Refusing to seed Mercury sample/demo catalog in a hosted or production runtime. " +
+      "Set ALLOW_MERCUR_SAMPLE_SEED=true only in an isolated disposable staging environment."
+    );
+  }
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
   const link = container.resolve(ContainerRegistrationKeys.LINK);
   const query = container.resolve(ContainerRegistrationKeys.QUERY);

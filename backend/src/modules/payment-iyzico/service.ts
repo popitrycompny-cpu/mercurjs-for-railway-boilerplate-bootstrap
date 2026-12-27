@@ -163,7 +163,7 @@ class IyzicoPaymentProviderService extends PopitryPaymentProviderBase {
 
   async refundPayment(input: RefundPaymentInput): Promise<RefundPaymentOutput> {
     const transaction = await this.findTransaction(input.data, input.context?.session_id)
-    if (!transaction || !["paid", "partially_refunded"].includes(transaction.status)) {
+    if (!transaction || !["paid", "partially_refunded", "refunded"].includes(transaction.status)) {
       throw new Error("iyzico iadesi için doğrulanmış ödeme kaydı bulunamadı.")
     }
     const amountMinor = this.amountMinor(input.amount)

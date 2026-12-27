@@ -31,7 +31,7 @@ function providerWebhookUrl(provider: string): string | null {
       : provider === "paytr"
         ? "/hooks/payment/paytr_popitry"
         : null
-    return path ? url.origin.replace(/\\/+$/, "") + path : null
+    return path ? url.origin.replace(/\/+$/, "") + path : null
   } catch {
     return null
   }

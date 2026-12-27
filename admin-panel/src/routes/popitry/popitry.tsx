@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 
 import { backendUrl, sdk } from "../../lib/client"
 import { readMercuryHealth } from "../../lib/mercury-health"
+import { visibleRecords, mayManageRecord } from "../../lib/production-records"
 import { layoutPayload, moveWidget, readWidgetLayout } from "../../lib/popitry-web-widget-layout"
 import { formatSaveVerification, readPublicSiteSettings, saveSiteSettings, saveThemeSettings } from "../../lib/popitry-settings-save"
 import {
@@ -484,6 +485,7 @@ const LinkCard = ({
 
 const PopitryControlCenterPage = () => {
   const [adminToken, setAdminToken] = useState<string | null>(() => getPopitryAdminToken())
+  const [includeArchive, setIncludeArchive] = useState(false)
   const ssoAutoAttempted = useRef(false)
   const [ssoBusy, setSsoBusy] = useState(false)
   const [ssoError, setSsoError] = useState("")
@@ -1553,6 +1555,7 @@ const PopitryControlCenterPage = () => {
   }
 
   const openProductForm = (product?: LiveProduct) => {
+    if (product && !mayManageRecord(product)) return
     resetProductForm()
     if (product) {
       setProductEditId(product._id || product.id || "")
@@ -1624,7 +1627,7 @@ const PopitryControlCenterPage = () => {
     setProductSaveBusy(true)
     setProductMessage("")
     try {
-      const selectedStore = liveStores?.data?.find((store) => (store._id || store.id) === productStoreId)
+      const selectedStore = (liveStores?.data || []).filter(mayManageRecord).find((store) => (store._id || store.id) === productStoreId)
       if (!productEditId && !selectedStore) {
         setProductMessage("Yeni ürünü yayınlayabilmek için mağaza seçmelisin.")
         return
@@ -1658,6 +1661,7 @@ const PopitryControlCenterPage = () => {
   }
 
   const archiveLiveProduct = async (product: LiveProduct) => {
+    if (!mayManageRecord(product)) return
     const id = product._id || product.id || ""
     if (!id || !window.confirm(`"${product.name}" ürününü arşivlemek istiyor musun? Ürün silinmez, mağazada pasifleştirilir.`)) return
     setProductMessage("")
@@ -1671,6 +1675,7 @@ const PopitryControlCenterPage = () => {
   }
 
   const updateLiveOrder = async (order: LiveOrder) => {
+    if (!mayManageRecord(order)) return
     const id = order._id || order.id || ""
     const status = orderStatusDrafts[id] || order.status
     if (!id || status === order.status) return
@@ -1699,6 +1704,7 @@ const PopitryControlCenterPage = () => {
   }
 
   const confirmCashOnDeliveryPayment = async (order: LiveOrder) => {
+    if (!mayManageRecord(order)) return
     const id = order._id || order.id || ""
     const paymentStatus = order.paymentStatus || order.payment_status || ""
     if (!id || order.paymentMethod !== "cash_on_delivery" || order.status !== "delivered" || paymentStatus !== "pending") return
@@ -1717,6 +1723,7 @@ const PopitryControlCenterPage = () => {
     }
   }
   const openStoreEditor = (store: LiveStore) => {
+    if (!mayManageRecord(store)) return
     const design = store.design && typeof store.design === "object" ? store.design : {}
     const profile = store.profile && typeof store.profile === "object" ? store.profile : {}
     setStoreKycDetails(profile)
@@ -1823,6 +1830,7 @@ const PopitryControlCenterPage = () => {
   }
 
   const updateAdminUser = async (user: LiveUser, patch: Record<string, unknown>, successMessage: string) => {
+    if (!mayManageRecord(user)) return
     const id = user.id || user._id || ""
     if (!id) return
     setUserActionBusyId(id)
@@ -2071,6 +2079,7 @@ const PopitryControlCenterPage = () => {
   }
 
   const moderateLiveReview = async (review: LiveReview, status: "approved" | "hidden") => {
+    if (!mayManageRecord(review)) return
     const id = review.id || review._id
     setReviewActionBusyId(id)
     setReviewMessage("")
@@ -2259,6 +2268,12 @@ const PopitryControlCenterPage = () => {
   }
 
   const stats = dashboard?.stats
+  const displayedProducts = visibleRecords(liveProducts?.data, "product", includeArchive)
+  const displayedStores = visibleRecords(liveStores?.data, "store", includeArchive)
+  const displayedUsers = visibleRecords(liveUsers?.data, "user", includeArchive)
+  const displayedOrders = visibleRecords(liveOrders?.data, "order", includeArchive)
+  const displayedReviews = visibleRecords(liveReviews?.data, "review", includeArchive)
+  const selectableStores = (liveStores?.data || []).filter(store => mayManageRecord(store) && (visibleRecords([store], "store", false).length > 0 || (productEditId && (store._id || store.id) === productStoreId)))
 
   return (
     <div className="flex flex-col gap-y-6">
@@ -2294,22 +2309,13 @@ const PopitryControlCenterPage = () => {
           Görsel Düzenleyici
         </a>
       </nav>
-      {(liveProducts?.data?.some((item) => item.isDemo) || liveOrders?.data?.some((item) => item.isDemo) || liveUsers?.data?.some((item) => item.isDemo) || liveReviews?.data?.some((item) => item.isDemo)) ? (
-        <Container className="border border-ui-border-base bg-ui-bg-subtle/50 p-4">
-          <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-            <div className="flex min-w-0 flex-col gap-1">
-              <div className="flex flex-wrap items-center gap-2"><Badge color="orange">DEMO VERİLERİ</Badge><Heading level="h3">Örnek pazaryeri kayıtları</Heading></div>
-              <Text size="small" className="text-ui-fg-subtle">Bu hesaplar, ürünler, siparişler ve yorumlar test içindir. Gerçek satış ve ciro raporlarına dahil edilmez; ürünler taslak durumundadır.</Text>
-            </div>
-            <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:min-w-[520px]">
-              <div className="rounded-md border bg-ui-bg-base p-3"><Text size="xsmall" className="text-ui-fg-muted">Hesap</Text><Heading level="h2">{(liveUsers?.data || []).filter((item) => item.isDemo).length}</Heading></div>
-              <div className="rounded-md border bg-ui-bg-base p-3"><Text size="xsmall" className="text-ui-fg-muted">Ürün</Text><Heading level="h2">{(liveProducts?.data || []).filter((item) => item.isDemo).length}</Heading></div>
-              <div className="rounded-md border bg-ui-bg-base p-3"><Text size="xsmall" className="text-ui-fg-muted">Sipariş</Text><Heading level="h2">{(liveOrders?.data || []).filter((item) => item.isDemo).length}</Heading></div>
-              <div className="rounded-md border bg-ui-bg-base p-3"><Text size="xsmall" className="text-ui-fg-muted">Yorum</Text><Heading level="h2">{(liveReviews?.data || []).filter((item) => item.isDemo).length}</Heading></div>
-            </div>
-          </div>
-        </Container>
-      ) : null}
+      <Container className="flex flex-col gap-2">
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={includeArchive} onChange={(event) => setIncludeArchive(event.target.checked)} />
+          Arşiv ve test kayıtlarını göster
+        </label>
+        <Text size="xsmall" className="text-ui-fg-muted">Varsayılan listede arşivlenmiş, taslak ve API tarafından test olarak işaretlenen kayıtlar gizlenir. Test kayıtları salt okunur; gerçek arşiv kayıtları yönetilebilir. Toplamlar API'nin tüm kayıtlarını kapsar.</Text>
+      </Container>
       <div className="grid grid-cols-1 gap-3 xl:grid-cols-1">
         <Container className="flex flex-col gap-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2759,24 +2765,24 @@ const PopitryControlCenterPage = () => {
         {liveProductsError ? <Text size="small" className="text-ui-fg-error">Popitry ürün API'si yanıt vermedi.</Text> : null}
         {liveProductsLoading ? <Skeleton className="h-20 w-full" /> : (
           <div className="flex flex-col gap-y-2">
-            {liveProducts?.data?.map((product) => (
+            {displayedProducts.map((product) => (
               <div key={product._id || product.id} className="flex flex-wrap items-center gap-3 rounded-lg border p-3">
                 {product.image || product.imageUrl ? (
                   <img src={product.imageUrl || product.image} alt="" className="h-12 w-12 rounded-md object-cover" />
                 ) : <div className="h-12 w-12 rounded-md bg-ui-bg-subtle flex items-center justify-center"><Text size="xsmall">Görsel yok</Text></div>}
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2"><Text size="small" weight="plus">{product.name}</Text>{product.isDemo ? <Badge color="orange">DEMO</Badge> : null}</div>
+                  <div className="flex flex-wrap items-center gap-2"><Text size="small" weight="plus">{product.name}</Text>{product.isDemo ? <Badge color="orange">Test · salt okunur</Badge> : null}</div>
                   <Text size="xsmall" className="text-ui-fg-subtle">
                     {product.sku || "SKU yok"} · Stok {Number(product.stock ?? product.stock_available ?? 0)} · {formatMoney(Number(product.salePrice ?? product.sale_price ?? product.price))}
                   </Text>
                   <Text size="xsmall" className="text-ui-fg-muted">{product.status || "Durum belirtilmemiş"}</Text>
                 </div>
-                <Button size="small" variant="secondary" onClick={() => openProductForm(product)}>Düzenle</Button>
-                <Button size="small" variant="danger" onClick={() => archiveLiveProduct(product)}>Arşivle</Button>
+                <Button size="small" variant="secondary" disabled={!mayManageRecord(product)} onClick={() => openProductForm(product)}>Düzenle</Button>
+                <Button size="small" variant="danger" disabled={!mayManageRecord(product)} onClick={() => archiveLiveProduct(product)}>Arşivle</Button>
               </div>
             ))}
-            {!liveProducts?.data?.length ? <Text size="small" className="text-ui-fg-subtle">Ürün kaydı bulunamadı.</Text> : null}
-            <Text size="xsmall" className="text-ui-fg-muted">{liveProducts?.total ?? 0} toplam ürün · ilk 50 kayıt gösteriliyor</Text>
+            {!displayedProducts.length ? <Text size="small" className="text-ui-fg-subtle">Ürün kaydı bulunamadı.</Text> : null}
+            <Text size="xsmall" className="text-ui-fg-muted">{displayedProducts.length} görünen · API toplamı: {liveProducts?.total ?? "—"} · ilk 50 kayıt içinden</Text>
           </div>
         )}
         {productMessage ? <Text size="small" className="text-ui-fg-subtle">{productMessage}</Text> : null}
@@ -2824,7 +2830,7 @@ const PopitryControlCenterPage = () => {
                 <Text size="small" weight="plus">Mağaza / satıcı</Text>
                 <select value={productStoreId} onChange={(event) => setProductStoreId(event.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none">
                   <option value="">Mağaza seç</option>
-                  {liveStores?.data?.map((store) => <option key={store._id || store.id} value={store._id || store.id}>{store.name} · {store.status || "durum yok"}</option>)}
+                  {selectableStores.map((store) => <option key={store._id || store.id} value={store._id || store.id}>{store.name} · {store.status || "durum yok"}</option>)}
                 </select>
                 {liveStoresLoading ? <Text size="xsmall" className="text-ui-fg-muted">Mağazalar yükleniyor…</Text> : null}
               </div>
@@ -2886,27 +2892,27 @@ const PopitryControlCenterPage = () => {
           </div>
           {liveOrdersLoading ? <Skeleton className="h-20 w-full" /> : (
             <div className="flex flex-col gap-y-2">
-              {liveOrders?.data?.map((order) => {
+              {displayedOrders.map((order) => {
                 const id = order._id || order.id || ""
                 return (
                   <div key={id} className="flex flex-wrap items-center gap-3 border-b pb-3">
                     <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2"><Text size="small" weight="plus">{order.orderNumber || order.order_number || id}</Text>{order.isDemo ? <Badge color="orange">DEMO</Badge> : null}</div>
+                      <div className="flex flex-wrap items-center gap-2"><Text size="small" weight="plus">{order.orderNumber || order.order_number || id}</Text>{order.isDemo ? <Badge color="orange">Test · salt okunur</Badge> : null}</div>
                       <Text size="xsmall" className="text-ui-fg-subtle">{order.userName || order.userEmail || "Müşteri belirtilmemiş"} · {formatMoney(Number(order.totalAmount ?? order.total))} {order.currency || "TRY"}</Text>
                       <Text size="xsmall" className="text-ui-fg-muted">Ödeme: {order.paymentStatus || order.payment_status || "bilinmiyor"} · Sipariş: {order.status}</Text>
                     </div>
-                    <select value={orderStatusDrafts[id] || order.status} onChange={(event) => setOrderStatusDrafts((current) => ({ ...current, [id]: event.target.value }))} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-2 outline-none">
+                    <select disabled={!mayManageRecord(order)} value={orderStatusDrafts[id] || order.status} onChange={(event) => setOrderStatusDrafts((current) => ({ ...current, [id]: event.target.value }))} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-2 outline-none">
                       <option value="pending">Bekliyor</option><option value="processing">Hazırlanıyor</option><option value="shipped">Kargoda</option><option value="delivered">Teslim edildi</option><option value="cancelled">İptal</option>
                     </select>
-                    <Button size="small" variant="secondary" disabled={(orderStatusDrafts[id] || order.status) === order.status || orderSaveBusyId === id} isLoading={orderSaveBusyId === id} onClick={() => updateLiveOrder(order)}>Durumu kaydet</Button>
+                    <Button size="small" variant="secondary" disabled={!mayManageRecord(order) || (orderStatusDrafts[id] || order.status) === order.status || orderSaveBusyId === id} isLoading={orderSaveBusyId === id} onClick={() => updateLiveOrder(order)}>Durumu kaydet</Button>
                     {order.paymentMethod === "cash_on_delivery" && order.status === "delivered" && (order.paymentStatus || order.payment_status) === "pending" ? (
-                      <Button size="small" variant="secondary" disabled={orderSaveBusyId === id} isLoading={orderSaveBusyId === id} onClick={() => confirmCashOnDeliveryPayment(order)}>Ödeme tahsil edildi</Button>
+                      <Button size="small" variant="secondary" disabled={!mayManageRecord(order) || orderSaveBusyId === id} isLoading={orderSaveBusyId === id} onClick={() => confirmCashOnDeliveryPayment(order)}>Ödeme tahsil edildi</Button>
                     ) : null}
                   </div>
                 )
               })}
-              {!liveOrders?.data?.length ? <Text size="small" className="text-ui-fg-subtle">Henüz sipariş kaydı bulunmuyor.</Text> : null}
-              <Text size="xsmall" className="text-ui-fg-muted">{liveOrders?.total ?? 0} toplam sipariş · ilk 12 kayıt gösteriliyor</Text>
+              {!displayedOrders.length ? <Text size="small" className="text-ui-fg-subtle">Henüz sipariş kaydı bulunmuyor.</Text> : null}
+              <Text size="xsmall" className="text-ui-fg-muted">{displayedOrders.length} görünen · API toplamı: {liveOrders?.total ?? "—"} · ilk 12 kayıt içinden</Text>
             </div>
           )}
           {commerceMessage ? <Text size="small" className="text-ui-fg-subtle">{commerceMessage}</Text> : null}
@@ -2917,7 +2923,7 @@ const PopitryControlCenterPage = () => {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div id="sellers" className="flex flex-col gap-y-1">
             <Heading level="h2">Kullanıcı ve satıcı hesapları</Heading>
-            <Text size="small" className="text-ui-fg-subtle">Gerçek ve DEMO kullanıcı hesapları. Satıcı başvurularını yönet; DEMO hesapları turuncu etiketle ayırt et.</Text>
+            <Text size="small" className="text-ui-fg-subtle">Gerçek kullanıcı hesaplarını ve satıcı başvurularını yönet.</Text>
           </div>
           <Button size="small" variant="secondary" onClick={() => refetchLiveUsers()}>Yenile</Button>
         </div>
@@ -2956,26 +2962,26 @@ const PopitryControlCenterPage = () => {
         {userMessage ? <Text size="small" className="text-ui-fg-subtle">{userMessage}</Text> : null}
         {liveUsersLoading ? <Skeleton className="h-20 w-full" /> : (
           <div className="flex flex-col gap-y-2">
-            {liveUsers?.data?.map((user) => {
+            {displayedUsers.map((user) => {
               const id = user.id || user._id || ""
               const seller = user.role === "seller"
               const banned = user.isBanned === true || user.isActive === false || user.status === "suspended"
               return (
                 <div key={id} className="flex flex-wrap items-center gap-3 rounded-md border p-3">
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2"><Text size="small" weight="plus">{user.name || "İsimsiz kullanıcı"}</Text>{user.isDemo ? <Badge color="orange">DEMO</Badge> : null}</div>
+                    <div className="flex flex-wrap items-center gap-2"><Text size="small" weight="plus">{user.name || "İsimsiz kullanıcı"}</Text>{user.isDemo ? <Badge color="orange">Test · salt okunur</Badge> : null}</div>
                     <Text size="xsmall" className="text-ui-fg-muted">{user.email} · {seller ? "Satıcı" : user.role === "customer" ? "Müşteri" : user.role} · {formatDate(user.createdAt)}</Text>
                     <Text size="xsmall" className="text-ui-fg-muted">{seller ? "Satıcı başvurusu: " + (user.sellerStatus || "bekleniyor") : "Hesap durumu: " + (user.status || "aktif")}</Text>
                   </div>
-                  {seller && user.sellerStatus !== "approved" ? <Button size="small" onClick={() => updateAdminUser(user, { sellerStatus: "approved", isActive: true, status: "active" }, "Satıcı başvurusu onaylandı.")} isLoading={userActionBusyId === id}>Onayla</Button> : null}
-                  {seller && user.sellerStatus === "pending" ? <Button size="small" variant="danger" onClick={() => updateAdminUser(user, { sellerStatus: "rejected" }, "Satıcı başvurusu reddedildi.")} isLoading={userActionBusyId === id}>Reddet</Button> : null}
+                  {seller && user.sellerStatus !== "approved" ? <Button size="small" onClick={() => updateAdminUser(user, { sellerStatus: "approved", isActive: true, status: "active" }, "Satıcı başvurusu onaylandı.")} disabled={!mayManageRecord(user)} isLoading={userActionBusyId === id}>Onayla</Button> : null}
+                  {seller && user.sellerStatus === "pending" ? <Button size="small" variant="danger" onClick={() => updateAdminUser(user, { sellerStatus: "rejected" }, "Satıcı başvurusu reddedildi.")} disabled={!mayManageRecord(user)} isLoading={userActionBusyId === id}>Reddet</Button> : null}
                   <Badge color={banned ? "red" : "green"}>{banned ? "Askıda / kapalı" : "Aktif"}</Badge>
-                  {(seller || user.role === "customer") ? <Button size="small" variant={banned ? "secondary" : "danger"} onClick={() => updateAdminUser(user, banned ? { isBanned: false, isActive: true, status: "active" } : { isBanned: true, isActive: false, status: "banned" }, banned ? "Hesap yeniden etkinleştirildi." : "Hesap güvenlik amacıyla kapatıldı.")} isLoading={userActionBusyId === id}>{banned ? "Hesabı aç" : "Askıya al"}</Button> : null}
+                  {(seller || user.role === "customer") ? <Button size="small" variant={banned ? "secondary" : "danger"} onClick={() => updateAdminUser(user, banned ? { isBanned: false, isActive: true, status: "active" } : { isBanned: true, isActive: false, status: "banned" }, banned ? "Hesap yeniden etkinleştirildi." : "Hesap güvenlik amacıyla kapatıldı.")} disabled={!mayManageRecord(user)} isLoading={userActionBusyId === id}>{banned ? "Hesabı aç" : "Askıya al"}</Button> : null}
                 </div>
               )
             })}
-            {!liveUsers?.data?.length ? <Text size="small" className="text-ui-fg-subtle">Bu filtrede kullanıcı kaydı bulunmuyor.</Text> : null}
-            <Text size="xsmall" className="text-ui-fg-muted">{liveUsers?.total ?? 0} hesap · ilk 50 kayıt gösteriliyor</Text>
+            {!displayedUsers.length ? <Text size="small" className="text-ui-fg-subtle">Bu filtrede kullanıcı kaydı bulunmuyor.</Text> : null}
+            <Text size="xsmall" className="text-ui-fg-muted">{displayedUsers.length} görünen · API toplamı: {liveUsers?.total ?? "—"} · ilk 50 kayıt içinden</Text>
           </div>
         )}
       </Container>
@@ -2985,16 +2991,17 @@ const PopitryControlCenterPage = () => {
         <Text size="small" className="text-ui-fg-subtle">Mağaza durumu, komisyon oranı, logo/kapak ve vitrin renkleri gerçek mağaza kaydına yazılır. Satıcı durumu da API tarafından eşitlenir.</Text>
         {liveStoresLoading ? <Skeleton className="h-8 w-full" /> : (
           <div className="flex flex-col gap-y-2">
-            {liveStores?.data?.map((store) => (
+            {displayedStores.map((store) => (
               <div key={store._id || store.id} className="flex flex-wrap items-center justify-between gap-3 border-b pb-2">
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2"><Text size="small" weight="plus">{store.name}</Text>{store.isDemo ? <Badge color="orange">DEMO</Badge> : null}</div>
+                  <div className="flex flex-wrap items-center gap-2"><Text size="small" weight="plus">{store.name}</Text>{store.isDemo ? <Badge color="orange">Test · salt okunur</Badge> : null}</div>
                   <Text size="xsmall" className="text-ui-fg-muted">{store.slug || "adres yok"} · {store.status || "durum yok"} · Komisyon %{Number(store.commissionRate ?? store.commission_rate ?? 0)}</Text>
                 </div>
-                <Button size="small" variant="secondary" onClick={() => openStoreEditor(store)}>Mağazayı yönet</Button>
+                <Button size="small" variant="secondary" disabled={!mayManageRecord(store)} onClick={() => openStoreEditor(store)}>Mağazayı yönet</Button>
               </div>
             ))}
-            {!liveStores?.data?.length ? <Text size="small" className="text-ui-fg-subtle">Henüz mağaza kaydı bulunmuyor.</Text> : null}
+            {!displayedStores.length ? <Text size="small" className="text-ui-fg-subtle">Bu görünümde mağaza kaydı bulunmuyor.</Text> : null}
+            <Text size="xsmall" className="text-ui-fg-muted">{displayedStores.length} görünen · API toplamı: {liveStores?.total ?? "—"} · ilk 100 kayıt içinden</Text>
           </div>
         )}
         {storeEditId ? (
@@ -3142,30 +3149,30 @@ const PopitryControlCenterPage = () => {
           <Container className="flex flex-col gap-y-3">
             <div className="flex items-center justify-between gap-2">
               <Heading level="h3">Ürün yorumları</Heading>
-              <Badge color="grey">{formatNumber(liveReviews?.total)} kayıt</Badge>
+              <Badge color="grey">{displayedReviews.length} görünen · API toplamı: {liveReviews?.total ?? "—"}</Badge>
             </div>
             {reviewMessage ? <Text size="small" className="text-ui-fg-subtle">{reviewMessage}</Text> : null}
             {liveReviewsLoading ? <Skeleton className="h-10 w-full" /> : (
               <div className="flex flex-col gap-y-2">
-                {(liveReviews?.data || []).map((review) => {
+                {displayedReviews.map((review) => {
                   const id = review.id || review._id
                   const approved = ["approved", "published", "active"].includes(String(review.status || "").toLowerCase())
                   return (
                     <div key={id} className="flex flex-col gap-2 rounded-md border p-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-2"><Text size="small" weight="plus">{review.title || review.productName || review.product_id || "Ürün yorumu"}</Text>{review.isDemo ? <Badge color="orange">DEMO</Badge> : null}</div>
+                        <div className="flex flex-wrap items-center gap-2"><Text size="small" weight="plus">{review.title || review.productName || review.product_id || "Ürün yorumu"}</Text>{review.isDemo ? <Badge color="orange">Test · salt okunur</Badge> : null}</div>
                         <Badge color={approved ? "green" : "grey"}>{review.status || "bekliyor"}</Badge>
                       </div>
                       <Text size="small">{review.comment || "Yorum metni yok."}</Text>
                       <Text size="xsmall" className="text-ui-fg-muted">{review.user_name || "Müşteri"} · {review.rating ? review.rating + "/5" : "Puan yok"} · {formatDate(review.createdAt || review.created_at)}</Text>
                       <div className="flex flex-wrap gap-2">
-                        <Button size="small" variant="secondary" disabled={approved || reviewActionBusyId === id} isLoading={reviewActionBusyId === id} onClick={() => moderateLiveReview(review, "approved")}>Yayınla</Button>
-                        <Button size="small" variant="danger" disabled={!approved || reviewActionBusyId === id} onClick={() => moderateLiveReview(review, "hidden")}>Gizle</Button>
+                        <Button size="small" variant="secondary" disabled={!mayManageRecord(review) || approved || reviewActionBusyId === id} isLoading={reviewActionBusyId === id} onClick={() => moderateLiveReview(review, "approved")}>Yayınla</Button>
+                        <Button size="small" variant="danger" disabled={!mayManageRecord(review) || !approved || reviewActionBusyId === id} onClick={() => moderateLiveReview(review, "hidden")}>Gizle</Button>
                       </div>
                     </div>
                   )
                 })}
-                {!liveReviews?.data?.length ? <Text size="small" className="text-ui-fg-subtle">Henüz yorum kaydı yok.</Text> : null}
+                {!displayedReviews.length ? <Text size="small" className="text-ui-fg-subtle">Henüz yorum kaydı yok.</Text> : null}
               </div>
             )}
           </Container>

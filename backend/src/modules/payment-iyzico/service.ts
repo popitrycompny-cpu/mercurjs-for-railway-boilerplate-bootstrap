@@ -150,7 +150,7 @@ class IyzicoPaymentProviderService extends PopitryPaymentProviderBase {
   }
 
   async refundPayment(input: RefundPaymentInput): Promise<RefundPaymentOutput> {
-    const transaction = await this.findTransaction(input.data, input.context?.session_id)
+    const transaction = await this.findTransaction(input.data, input.data?.sessionId as string | undefined)
     if (!transaction || !["paid", "partially_refunded", "refunded"].includes(transaction.status)) {
       throw new Error("iyzico iadesi için doğrulanmış ödeme kaydı bulunamadı.")
     }
@@ -316,7 +316,7 @@ class IyzicoPaymentProviderService extends PopitryPaymentProviderBase {
       }
       if (detail.paymentStatus !== "SUCCESS" || Number(detail.fraudStatus) !== 1) {
         await this.finishWebhookEvent(eventId, "ignored", "iyzico payment is still pending review")
-        return { action: "pending_authorization", data: { session_id: transaction.medusa_session_id, amount: new BigNumber(Number(transaction.amount_minor) / 100) } }
+        return { action: "pending", data: { session_id: transaction.medusa_session_id, amount: new BigNumber(Number(transaction.amount_minor) / 100) } }
       }
       if (!verifyIyzicoCheckoutResponse(detail, config.credentials.secretKey, transaction.provider_reference, Number(transaction.amount_minor))) {
         await this.finishWebhookEvent(eventId, "failed", "iyzico payment was not fully authorized")

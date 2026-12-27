@@ -16,7 +16,7 @@ function safeMessage(value: unknown) {
 }
 
 async function testIyzico(db: ReturnType<typeof getPopitryDb>, mode: string, credentials: Record<string, string>, actor: string) {
-  const path = "/payment/iyzipos/checkoutform/initialize/auth/ecom"
+  const path = "/payment/iyzipos/checkoutform/initialize/ecom"
   const baseUrl = mode === "test" ? "https://sandbox-api.iyzipay.com" : "https://api.iyzipay.com"
   const now = new Date().toISOString()
   const testRef = randomUUID()

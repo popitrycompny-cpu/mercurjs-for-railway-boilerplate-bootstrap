@@ -1,11 +1,11 @@
 import { createHmac } from "node:crypto"
-import { getEnabledPaymentProviderConfig, hasVerifiedPaymentProviderEvent, recordPaymentProviderEvent } from "../../../lib/popitry-payment-provider-config"
+import { getEnabledPaymentProviderConfig, getPaymentProviderEventStatus, recordPaymentProviderEvent } from "../../../lib/popitry-payment-provider-config"
 import { getPopitryDb } from "../../../lib/popitry-db"
 import { popitryPaymentProviderServices } from "../service"
 
 jest.mock("../../../lib/popitry-payment-provider-config", () => ({
   getEnabledPaymentProviderConfig: jest.fn(),
-  hasVerifiedPaymentProviderEvent: jest.fn(),
+  getPaymentProviderEventStatus: jest.fn(),
   recordPaymentProviderEvent: jest.fn(),
 }))
 jest.mock("../../../lib/popitry-db", () => ({
@@ -13,7 +13,7 @@ jest.mock("../../../lib/popitry-db", () => ({
 }))
 
 const mockedGetConfig = getEnabledPaymentProviderConfig as jest.Mock
-const mockedHasEvent = hasVerifiedPaymentProviderEvent as jest.Mock
+const mockedGetEventStatus = getPaymentProviderEventStatus as jest.Mock
 const mockedRecordEvent = recordPaymentProviderEvent as jest.Mock
 const mockedGetDb = getPopitryDb as jest.Mock
 const [IyzicoProvider, PaytrProvider] = popitryPaymentProviderServices as any[]
@@ -108,7 +108,7 @@ describe("Popitry dynamic payment providers", () => {
       credentials: { apiKey: "sandbox-api-key", secretKey: "sandbox-secret-key" },
       publicConfig: {},
     })
-    mockedHasEvent.mockResolvedValue(false)
+    mockedGetEventStatus.mockResolvedValue(null)
     ;(global.fetch as jest.Mock).mockResolvedValue(jsonResponse({
       status: "success",
       paymentStatus: "SUCCESS",
@@ -208,7 +208,7 @@ describe("Popitry dynamic payment providers", () => {
   })
 
   test("PayTR authorization requires a verified callback event", async () => {
-    mockedHasEvent.mockResolvedValue(true)
+    mockedGetEventStatus.mockResolvedValue("verified")
     const provider = new PaytrProvider({ logger }, {})
     const result = await provider.authorizePayment({
       data: {
@@ -220,6 +220,6 @@ describe("Popitry dynamic payment providers", () => {
 
     expect(result.status).toBe("authorized")
     expect(result.data.paytr_webhook_verified).toBe(true)
-    expect(mockedHasEvent).toHaveBeenCalledWith("paytr", "paysestestpaytr:success:1000", "payses_test_paytr")
+    expect(mockedGetEventStatus).toHaveBeenCalledWith("paytr", "paysestestpaytr:success:1000", "payses_test_paytr")
   })
 })

@@ -80,6 +80,7 @@ type SiteSettings = {
     showCart?: boolean
     webWidgetOrder?: string[]
     showHero?: boolean
+    useCmsHeroImageLink?: boolean
     showFeaturedProducts?: boolean
     showCategories?: boolean
     showRecentProducts?: boolean
@@ -587,6 +588,7 @@ const PopitryControlCenterPage = () => {
     return () => { plusOperation.current++; plusFlight.current = null }
   }, [adminToken])
   const [webShowHero, setWebShowHero] = useState(true)
+  const [useCmsHeroImageLink, setUseCmsHeroImageLink] = useState(false)
   const [webShowFeaturedProducts, setWebShowFeaturedProducts] = useState(true)
   const [webShowCategories, setWebShowCategories] = useState(true)
   const [webShowRecentProducts, setWebShowRecentProducts] = useState(true)
@@ -628,14 +630,14 @@ const PopitryControlCenterPage = () => {
       type: "popitry-preview-settings",
       homeHeader: { brandName: headerBrandName, searchPlaceholder: headerSearchPlaceholder,
         showFavorites: headerShowFavorites, showNotifications: headerShowNotifications,
-        showCart: headerShowCart, webWidgetOrder, showHero: webShowHero, showFeaturedProducts: webShowFeaturedProducts, showCategories: webShowCategories, showRecentProducts: webShowRecentProducts, heroProductId: webHeroProductId, heroSideProductId: webHeroSideProductId, featuredProductIds, homeCategoryIds, webAnnouncementText: announcementText,
+        showCart: headerShowCart, webWidgetOrder, showHero: webShowHero, useCmsHeroImageLink, showFeaturedProducts: webShowFeaturedProducts, showCategories: webShowCategories, showRecentProducts: webShowRecentProducts, heroProductId: webHeroProductId, heroSideProductId: webHeroSideProductId, featuredProductIds, homeCategoryIds, webAnnouncementText: announcementText,
         webLogoUrl: logoUrl, webFaviconUrl: faviconUrl },
       theme: { primaryColor: themePrimaryColor, secondaryColor: themeSecondaryColor,
         accentColor: themeAccentColor, fontFamily: themeFontFamily, buttonRadius: Number(themeButtonRadius),
         cardRadius: Number(themeCardRadius), darkModeEnabled: themeDarkMode },
     }, new URL(CUSTOMER_STORE_URL).origin)
   }, [headerBrandName, headerSearchPlaceholder, headerShowFavorites, headerShowNotifications, headerShowCart,
-    webWidgetOrder, webShowHero, webShowFeaturedProducts, webShowCategories, webShowRecentProducts, webHeroProductId, webHeroSideProductId, featuredProductIds, homeCategoryIds, announcementText, logoUrl, faviconUrl, themePrimaryColor, themeSecondaryColor,
+    webWidgetOrder, webShowHero, useCmsHeroImageLink, webShowFeaturedProducts, webShowCategories, webShowRecentProducts, webHeroProductId, webHeroSideProductId, featuredProductIds, homeCategoryIds, announcementText, logoUrl, faviconUrl, themePrimaryColor, themeSecondaryColor,
     themeAccentColor, themeFontFamily, themeButtonRadius, themeCardRadius, themeDarkMode])
   useEffect(() => {
     if (window.location.hash === "#web-widget-editor") {
@@ -1322,6 +1324,7 @@ const PopitryControlCenterPage = () => {
     if (!webOrderTouched) {
       const layout = readWidgetLayout(header, ORIGINAL_WEB_ORDER, [])
       setWebShowHero(layout.showHero)
+      setUseCmsHeroImageLink(layout.useCmsHeroImageLink === true)
       setWebShowFeaturedProducts(layout.showFeaturedProducts)
       setWebShowCategories(layout.showCategories)
       setWebShowRecentProducts(layout.showRecentProducts)
@@ -1590,7 +1593,7 @@ const PopitryControlCenterPage = () => {
     try {
       // Optional widget ordering has its own revision transaction. Core
       // merchandising controls retain their verified site_settings route.
-      const layoutSettings = layoutPayload({ order: webWidgetOrder, showHero: webShowHero, showFeaturedProducts: webShowFeaturedProducts, showCategories: webShowCategories, showRecentProducts: webShowRecentProducts, heroProductId: webHeroProductId, heroSideProductId: webHeroSideProductId, featuredProductIds, homeCategoryIds })
+      const layoutSettings = layoutPayload({ order: webWidgetOrder, showHero: webShowHero, useCmsHeroImageLink, showFeaturedProducts: webShowFeaturedProducts, showCategories: webShowCategories, showRecentProducts: webShowRecentProducts, heroProductId: webHeroProductId, heroSideProductId: webHeroSideProductId, featuredProductIds, homeCategoryIds })
       Reflect.deleteProperty(layoutSettings.homeHeader, "webWidgetOrder")
       const result = await saveSiteSettings(
         (path, method, body) => adminRequest(path, method, body),
@@ -1611,6 +1614,7 @@ const PopitryControlCenterPage = () => {
   const discardWebLayout = () => {
     const layout = readWidgetLayout(siteSettings?.settings?.homeHeader, ORIGINAL_WEB_ORDER, [])
     setWebShowHero(layout.showHero)
+    setUseCmsHeroImageLink(layout.useCmsHeroImageLink === true)
     setWebShowFeaturedProducts(layout.showFeaturedProducts)
     setWebShowCategories(layout.showCategories)
     setWebShowRecentProducts(layout.showRecentProducts)
@@ -2732,6 +2736,13 @@ const PopitryControlCenterPage = () => {
             <label className="flex items-center gap-2"><input type="checkbox" checked={webShowCategories} disabled={webLayoutBusy} onChange={(event) => { setWebShowCategories(event.target.checked); setWebOrderTouched(true) }} />Kategori şeridi</label>
             <label className="flex items-center gap-2"><input type="checkbox" checked={webShowRecentProducts} disabled={webLayoutBusy} onChange={(event) => { setWebShowRecentProducts(event.target.checked); setWebOrderTouched(true) }} />Son görüntülenen ürünler</label>
           </div>
+          <label className="rounded-md border p-3 flex items-start gap-2 text-sm">
+            <input type="checkbox" checked={useCmsHeroImageLink} disabled={webLayoutBusy || !webShowHero} onChange={event => { setUseCmsHeroImageLink(event.target.checked); setWebOrderTouched(true) }} />
+            <span className="flex flex-col gap-1">
+              <span className="font-medium">Vitrinde CMS kampanya görseli ve buton bağlantısını kullan (isteğe bağlı)</span>
+              <span className="text-xs text-ui-fg-subtle">Kapalıyken kaynak tasarımın görseli ve buton davranışı korunur. Açıldığında aktif ana sayfa kampanyasının metnine ek olarak doğrulanmış HTTPS görseli ve desteklenen mağaza içi buton hedefi kullanılır; eksik veya desteklenmeyen içerikte mevcut ürün görseli ve buton davranışı korunur. Önizleme ardından yayınla.</span>
+            </span>
+          </label>
           <div className="rounded-md border p-3 flex flex-col gap-2">
             <Heading level="h3">Vitrindeki ürünleri seç</Heading>
             <Text size="xsmall" className="text-ui-fg-subtle">Yalnızca müşteri mağazasına açık, stokta olan gerçek ürünler. Otomatik seçim geçerli bir katalog ürünü kullanır; elle seçilen ürün yayından kalkarsa otomatik seçime dönülür.</Text>
@@ -2804,7 +2815,7 @@ const PopitryControlCenterPage = () => {
               Bölüm ve ürün ayarlarını yayınla
             </Button>
             <Button size="small" variant="secondary" onClick={discardWebLayout} disabled={!webOrderTouched || webLayoutBusy}>Bölüm değişikliklerini iptal et</Button>
-            <Button size="small" variant="secondary" disabled={webLayoutBusy} onClick={() => { setWebShowHero(true); setWebShowFeaturedProducts(true); setWebShowCategories(true); setWebShowRecentProducts(true); setWebHeroProductId(""); setWebHeroSideProductId(""); setFeaturedProductIds([]); setHomeCategoryIds([]); setWebOrderTouched(true) }}>Kaynak bölüm ayarlarına dön</Button>
+            <Button size="small" variant="secondary" disabled={webLayoutBusy} onClick={() => { setWebShowHero(true); setUseCmsHeroImageLink(false); setWebShowFeaturedProducts(true); setWebShowCategories(true); setWebShowRecentProducts(true); setWebHeroProductId(""); setWebHeroSideProductId(""); setFeaturedProductIds([]); setHomeCategoryIds([]); setWebOrderTouched(true) }}>Kaynak bölüm ayarlarına dön</Button>
             {webLayoutMessage ? <Text size="small" className="text-ui-fg-subtle">{webLayoutMessage}</Text> : null}
           </div>
         </div>
@@ -3367,7 +3378,7 @@ const PopitryControlCenterPage = () => {
 
       <Container className="flex flex-col gap-y-3">
         <Heading level="h2">Ana sayfa banner yönetimi</Heading>
-        <Text size="small" className="text-ui-fg-subtle">CMS; başlık, görsel, hedef bağlantısı ve yerleşimi saklar. Mevcut web ana vitrini kampanya metni ve gerçek ürünleri kullanır; CMS görseli, hedef bağlantısı ve yerleşiminin web’de birebir uygulanması henüz doğrulanmış değildir.</Text>
+        <Text size="small" className="text-ui-fg-subtle">CMS; başlık, görsel, hedef bağlantısı ve yerleşimi saklar. Web ana vitrini kampanya metni ve gerçek ürünleri kullanır. CMS görseli ve buton hedefini kullanmak için ana sayfa düzenleyicisindeki isteğe bağlı ayarı aç; desteklenmeyen hedeflerde kaynak davranış korunur. Diğer yerleşimlerin web’de birebir uygulanması doğrulanmamıştır.</Text>
         <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
           <input value={bannerTitle} onChange={(event) => setBannerTitle(event.target.value)} maxLength={180} placeholder="Banner başlığı" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
           <div className="flex flex-col gap-1">

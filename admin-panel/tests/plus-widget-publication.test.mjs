@@ -75,3 +75,12 @@ test('Mercury optional editor invalidates stale sessions and refuses further wri
  assert.match(source,/setPlusNeedsReload\(true\)/)
  assert.match(source,/plusControlDisabled = [\s\S]*?plusNeedsReload/)
 })
+
+test('concurrent CMS asset opt-in is retained in core settings and preview without restoring legacy widget writer',async()=>{
+ const {readFile}=await import('node:fs/promises')
+ const source=await readFile(new URL('../src/routes/popitry/popitry.tsx',import.meta.url),'utf8')
+ assert.match(source,/layoutSettings = layoutPayload\(\{ order: webWidgetOrder, showHero: webShowHero, useCmsHeroImageLink/)
+ assert.match(source,/Reflect.deleteProperty\(layoutSettings.homeHeader, "webWidgetOrder"\)/)
+ assert.match(source,/homeHeader: \{[\s\S]*?webWidgetOrder, showHero: webShowHero, useCmsHeroImageLink/)
+ assert.match(source,/setWebShowHero\(true\); setUseCmsHeroImageLink\(false\)/)
+})

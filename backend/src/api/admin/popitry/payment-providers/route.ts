@@ -38,6 +38,7 @@ function safeProvider(row: Record<string, unknown>) {
     lastTestedAt: row.last_tested_at ? String(row.last_tested_at) : null,
     version: Number(row.version || 1),
     adapterAvailable: PAYMENT_PROVIDER_SPECS[String(row.provider) as ProviderKey]?.adapterAvailable === true,
+    credentialFields: PAYMENT_PROVIDER_SPECS[String(row.provider) as ProviderKey]?.credentialFields || [],
   }
 }
 
@@ -70,6 +71,7 @@ export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse) 
             lastTestedAt: null,
             version: 0,
             adapterAvailable: PAYMENT_PROVIDER_SPECS[provider as ProviderKey]?.adapterAvailable === true,
+            credentialFields: PAYMENT_PROVIDER_SPECS[provider as ProviderKey]?.credentialFields || [],
           }
     })
     return res.status(200).json({ providers })

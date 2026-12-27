@@ -21,7 +21,7 @@ async function testIyzico(db: ReturnType<typeof getPopitryDb>, mode: string, cre
   const now = new Date().toISOString()
   const testRef = randomUUID()
   const backendUrl = (process.env.BACKEND_URL || "").replace(/\/$/, "")
-  const callbackUrl = backendUrl + "/hooks/payment/iyzico"
+  const callbackUrl = backendUrl + "/hooks/payment/iyzico_iyzico"
   if (!backendUrl.startsWith("https://")) throw new Error("BACKEND_URL must be a public HTTPS callback URL.")
 
   const address = {
@@ -157,7 +157,7 @@ async function testPaytr(db: ReturnType<typeof getPopitryDb>, mode: string, cred
     status: "connection_verified" as const,
     message: "PayTR API kimlik bilgileri doğrulandı ve 1,00 TL iFrame oturumu oluşturuldu. Tam test için PayTR Mağaza Paneli Bildirim URL alanına aşağıdaki callback adresini kaydet.",
     checkoutUrl: "https://www.paytr.com/odeme/guvenli/" + payload.token,
-    callbackUrl: (process.env.BACKEND_URL || "").replace(/\/$/, "") + "/hooks/payment/paytr",
+    callbackUrl: (process.env.BACKEND_URL || "").replace(/\/$/, "") + "/hooks/payment/paytr_paytr",
   }
 }
 
@@ -184,7 +184,7 @@ async function testStripe(mode: string, credentials: Record<string, string>) {
     status: "connection_verified" as const,
     message: "Stripe API anahtarı doğrulandı. Canlı modu açmak için aşağıdaki adrese Stripe panelinden test webhook gönder; imza doğrulanınca etkinleştirebilirsin.",
     checkoutUrl: null,
-    callbackUrl: (process.env.BACKEND_URL || "").replace(/\/$/, "") + "/hooks/payment/stripe",
+    callbackUrl: (process.env.BACKEND_URL || "").replace(/\/$/, "") + "/hooks/payment/stripe_stripe",
   }
 }
 

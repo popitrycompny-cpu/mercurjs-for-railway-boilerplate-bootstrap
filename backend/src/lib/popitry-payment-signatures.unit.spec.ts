@@ -5,6 +5,7 @@ import {
   signIyzicoRequest,
   verifyIyzicoCheckoutResponse,
   verifyPaytrCallback,
+  verifyStripeWebhookSignature,
 } from "./popitry-payment-signatures"
 
 describe("Popitry payment-provider signatures", () => {
@@ -73,4 +74,15 @@ describe("Popitry payment-provider signatures", () => {
     expect(verifyPaytrCallback({ ...input, receivedHash })).toBe(true)
     expect(verifyPaytrCallback({ ...input, totalAmount: "200", receivedHash })).toBe(false)
   })
+  it("validates Stripe webhook signatures with timestamp tolerance and constant-time digest comparison", () => {
+    const raw = Buffer.from('{"type":"ping"}')
+    const timestamp = "1000"
+    const signature = createHmac("sha256", "whsec_test").update(timestamp + "." + raw.toString("utf8")).digest("hex")
+    const header = "t=" + timestamp + ",v1=" + signature
+    expect(verifyStripeWebhookSignature(raw, header, "whsec_test", 1000)).toBe(true)
+    expect(verifyStripeWebhookSignature(raw, header, "whsec_wrong", 1000)).toBe(false)
+    expect(verifyStripeWebhookSignature(Buffer.from('{"type":"tampered"}'), header, "whsec_test", 1000)).toBe(false)
+    expect(verifyStripeWebhookSignature(raw, header, "whsec_test", 1401)).toBe(false)
+  })
+
 })

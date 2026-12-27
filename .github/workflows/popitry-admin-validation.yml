@@ -95,10 +95,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          grep -Eq '^ENV NODE_ENV=production      - name: Type-check Medusa backend and Popitry routes
-        working-directory: backend
-        run: pnpm exec tsc --noEmit --pretty false --project tsconfig.popitry-check.json
- Dockerfile
+          grep -Eq '^ENV NODE_ENV=production$' Dockerfile
           grep -Fq "!process.env.REDIS_URL?.trim() && 'REDIS_URL'" medusa-config.ts
           grep -Fq "!process.env.DATABASE_URL?.trim() && 'DATABASE_URL'" medusa-config.ts
           grep -Fq "!jwtSecret && 'JWT_SECRET'" medusa-config.ts

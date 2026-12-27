@@ -11,7 +11,7 @@ const ADMINIUM_PUBLISHABLE_KEY =
   "sb_publishable_BOcuwjz6IVhXDnEozivW7g__3ef4xFw"
 const COMMERCE_API_URL =
   "https://popitry-api-edge.popitrycompny.workers.dev"
-const CUSTOMER_STORE_URL = "https://popitry-customer-web.pages.dev"
+const CUSTOMER_STORE_URL = "https://popitry-plus.popitrycompny.workers.dev/"
 const SELLER_PORTAL_URL = "https://popitry-seller-web.pages.dev"
 const CANVAS_URL = "https://fluttercanvas-studio.pages.dev"
 const SSO_STORAGE_KEY = "popitry_adminium_sso_token"

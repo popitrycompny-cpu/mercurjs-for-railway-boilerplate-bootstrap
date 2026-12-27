@@ -83,8 +83,8 @@ export async function getEnabledPaymentProviderConfig(provider: PopitryPaymentPr
     String(row.credentials_iv),
   )
   const mode = String(row.mode) as PaymentMode
-  if (mode === "live" && row.public_config?.marketplaceSplitReady !== true) {
-    throw new Error("Canlı ödeme, satıcı alt hesap/transfer ve hakediş mutabakatı doğrulanana kadar kilitli.")
+  if (mode === "live" && !PAYMENT_PROVIDER_SPECS[provider].liveAvailable) {
+    throw new Error(PAYMENT_PROVIDER_SPECS[provider].liveBlockReason || "Canlı ödeme henüz güvenlik kontrolünden geçmedi.")
   }
   return {
     provider,

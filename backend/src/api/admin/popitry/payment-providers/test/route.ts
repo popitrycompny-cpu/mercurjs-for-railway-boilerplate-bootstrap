@@ -20,9 +20,9 @@ async function testIyzico(db: ReturnType<typeof getPopitryDb>, mode: string, cre
   const baseUrl = mode === "test" ? "https://sandbox-api.iyzipay.com" : "https://api.iyzipay.com"
   const now = new Date().toISOString()
   const testRef = randomUUID()
-  const callbackBase = (process.env.POPITRY_PAYMENT_TEST_CALLBACK_URL || "").replace(/\/$/, "")
-  const callbackUrl = callbackBase || (process.env.BACKEND_URL || "").replace(/\/$/, "") + "/hooks/popitry/payment-test/iyzico"
-  if (!callbackUrl.startsWith("https://")) throw new Error("POPITRY_PAYMENT_TEST_CALLBACK_URL must be a public HTTPS callback URL.")
+  const backendUrl = (process.env.BACKEND_URL || "").replace(/\/$/, "")
+  const callbackUrl = backendUrl + "/hooks/payment/iyzico"
+  if (!backendUrl.startsWith("https://")) throw new Error("BACKEND_URL must be a public HTTPS callback URL.")
 
   const address = {
     contactName: "Popitry Test",
@@ -157,7 +157,7 @@ async function testPaytr(db: ReturnType<typeof getPopitryDb>, mode: string, cred
     status: "connection_verified" as const,
     message: "PayTR API kimlik bilgileri doğrulandı ve 1,00 TL iFrame oturumu oluşturuldu. Tam test için PayTR Mağaza Paneli Bildirim URL alanına aşağıdaki callback adresini kaydet.",
     checkoutUrl: "https://www.paytr.com/odeme/guvenli/" + payload.token,
-    callbackUrl: (process.env.BACKEND_URL || "").replace(/\/$/, "") + "/hooks/popitry/payment-test/paytr",
+    callbackUrl: (process.env.BACKEND_URL || "").replace(/\/$/, "") + "/hooks/payment/paytr",
   }
 }
 

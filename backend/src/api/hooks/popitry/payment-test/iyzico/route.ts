@@ -34,7 +34,8 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
     const configResult = await db.query(
       `select mode, credentials_ciphertext, credentials_iv
          from public.popitry_payment_provider_configs
-        where provider = 'iyzico' limit 1`,
+        where provider = 'iyzico' and mode = $1 limit 1`,
+      [test.mode],
     )
     const config = configResult.rows[0]
     if (!config || config.mode !== test.mode) return res.status(409).send("Payment provider mode changed.")

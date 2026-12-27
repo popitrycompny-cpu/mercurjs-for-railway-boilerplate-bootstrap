@@ -133,7 +133,7 @@ async function testIyzico(mode: PaymentMode, credentials: Record<string, string>
     signal: AbortSignal.timeout(15000),
   })
   const payload = await response.json().catch(() => ({})) as Record<string, unknown>
-  const message = String(payload.errorMessage || payload.message || "")
+  const message = `${String(payload.errorMessage || payload.message || "")} ${String(payload.errorCode || "")}`.trim()
   if (
     response.status === 401 ||
     response.status === 403 ||
@@ -141,8 +141,8 @@ async function testIyzico(mode: PaymentMode, credentials: Record<string, string>
   ) {
     throw new Error("iyzico kimlik bilgileri doğrulanamadı. Anahtarları ve test/canlı ortamını kontrol et.")
   }
-  if (![200, 400].includes(response.status)) {
-    throw new Error(`iyzico bağlantı testi HTTP ${response.status} döndürdü.`)
+  if (!/token.*(not found|invalid|bulunamadı)/i.test(message)) {
+    throw new Error(`iyzico bağlantı testi doğrulanamadı (HTTP ${response.status}).`)
   }
   return {
     status: mode === "test" ? "sandbox_ready" as const : "connection_verified" as const,

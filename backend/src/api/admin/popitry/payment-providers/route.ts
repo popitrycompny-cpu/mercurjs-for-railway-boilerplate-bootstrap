@@ -1,6 +1,7 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { getPopitryDb } from "../../../../lib/popitry-db"
 import { encryptIntegrationCredentials, hasIntegrationEncryptionKey } from "../../../../lib/popitry-integration-secrets"
+import { PAYMENT_PROVIDER_SPECS } from "../../../../lib/popitry-payment-provider-config"
 
 const PROVIDERS = {
   iyzico: {
@@ -13,7 +14,7 @@ const PROVIDERS = {
   },
   "stripe-connect": {
     name: "Stripe Connect",
-    requiredCredentials: ["secretKey", "webhookSecret"],
+    requiredCredentials: ["secretKey", "webhookSecret", "connectedAccountsWebhookSecret"],
   },
 } as const
 
@@ -36,6 +37,7 @@ function safeProvider(row: Record<string, unknown>) {
     lastTestMessage: row.last_test_message ? String(row.last_test_message) : null,
     lastTestedAt: row.last_tested_at ? String(row.last_tested_at) : null,
     version: Number(row.version || 1),
+    adapterAvailable: PAYMENT_PROVIDER_SPECS[String(row.provider) as ProviderKey]?.adapterAvailable === true,
   }
 }
 
@@ -67,6 +69,7 @@ export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse) 
             lastTestMessage: null,
             lastTestedAt: null,
             version: 0,
+            adapterAvailable: PAYMENT_PROVIDER_SPECS[provider as ProviderKey]?.adapterAvailable === true,
           }
     })
     return res.status(200).json({ providers })
@@ -127,8 +130,15 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
       }
     }
 
-    if (enabled && (existing?.last_test_status !== "connection_verified" || suppliedCredentials || mode !== String(existing?.mode || ""))) {
-      return res.status(409).json({ message: "Sağlayıcıyı etkinleştirmeden önce mevcut mod ve kayıtlı kimlik bilgileriyle bağlantı testi başarılı olmalı. Önce kaydet, sonra test et, en son etkinleştir." })
+    const providerSpec = PAYMENT_PROVIDER_SPECS[provider]
+    if (enabled && !providerSpec.adapterAvailable) {
+      return res.status(409).json({ message: "Bu sağlayıcının dinamik Mercury ödeme adaptörü henüz hazır değil. Ayarlar kaydedilebilir ancak checkout için etkinleştirilemez." })
+    }
+    const acceptedTestStatuses = mode === "test"
+      ? ["sandbox_ready", "connection_verified", "test_payment_verified"]
+      : ["connection_verified", "test_payment_verified"]
+    if (enabled && (!acceptedTestStatuses.includes(String(existing?.last_test_status || "")) || suppliedCredentials || mode !== String(existing?.mode || ""))) {
+      return res.status(409).json({ message: "Sağlayıcıyı etkinleştirmeden önce aynı mod ve kayıtlı kimlik bilgileriyle bağlantı testi başarılı olmalı. Önce kaydet, sonra test et, en son etkinleştir." })
     }
 
     const encrypted = suppliedCredentials ? encryptIntegrationCredentials(credentials) : null
@@ -199,7 +209,7 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
       [
         provider,
         actor,
-        existing ? (enabled ? "updated" : "disabled") : "created",
+        existing ? (enabled ? "enabled" : "disabled") : "created",
         mode,
         enabled,
         Boolean(encrypted),

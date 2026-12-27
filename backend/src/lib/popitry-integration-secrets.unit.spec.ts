@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "@jest/globals"
+/// <reference types="jest" />
 import {
   decryptIntegrationCredentials,
   encryptIntegrationCredentials,

@@ -1,4 +1,4 @@
-const STORAGE_KEY = "popitry_adminium_sso_session";
+const STORAGE_KEY = "popitry_core_sso_session";
 const LEGACY_KEY = "popitry_adminium_sso_token";
 const DEFAULT_TTL_SECONDS = 8 * 60 * 60;
 
@@ -42,13 +42,6 @@ export function getPopitryAdminToken(): string | null {
     if (stored && stored.expiresAt > Date.now()) return stored.token;
     if (stored) window.localStorage.removeItem(STORAGE_KEY);
 
-    // Migrate an existing sessionStorage token once so users are not forced
-    // to reconnect immediately after this update is deployed.
-    const legacy = window.sessionStorage.getItem(LEGACY_KEY);
-    if (legacy) {
-      savePopitryAdminToken(legacy);
-      return legacy;
-    }
   } catch {
     try { return window.sessionStorage.getItem(LEGACY_KEY); } catch { return null; }
   }
@@ -58,5 +51,6 @@ export function getPopitryAdminToken(): string | null {
 export function clearPopitryAdminToken() {
   if (typeof window === "undefined") return;
   try { window.localStorage.removeItem(STORAGE_KEY); } catch { /* storage unavailable */ }
+  try { window.localStorage.removeItem("popitry_adminium_sso_session"); } catch { /* storage unavailable */ }
   try { window.sessionStorage.removeItem(LEGACY_KEY); } catch { /* storage unavailable */ }
 }

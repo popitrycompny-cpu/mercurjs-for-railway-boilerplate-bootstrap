@@ -1,16 +1,38 @@
-
 import { defineConfig, loadEnv } from '@medusajs/framework/utils'
 import { resolveStorageConfig } from './src/config/storage'
 
 loadEnv(process.env.NODE_ENV || 'development', process.cwd())
+
+const isProduction = process.env.NODE_ENV === 'production'
+const jwtSecret = process.env.JWT_SECRET?.trim()
+const cookieSecret = process.env.COOKIE_SECRET?.trim()
+
+// Never let a production deployment start with Medusa's public example secrets
+// or without the durable services required by the commerce runtime.
+if (isProduction) {
+  const missing = [
+    !process.env.DATABASE_URL?.trim() && 'DATABASE_URL',
+    !jwtSecret && 'JWT_SECRET',
+    !cookieSecret && 'COOKIE_SECRET',
+    !process.env.REDIS_URL?.trim() && 'REDIS_URL',
+  ].filter(Boolean)
+
+  if (missing.length) {
+    throw new Error(`Production configuration is incomplete. Missing: ${missing.join(', ')}`)
+  }
+  if (jwtSecret!.length < 32 || cookieSecret!.length < 32) {
+    throw new Error('Production JWT_SECRET and COOKIE_SECRET must each contain at least 32 characters.')
+  }
+}
+
 const storage = resolveStorageConfig()
 const stripeSecretKey = process.env.STRIPE_SECRET_API_KEY?.trim()
 const stripeWebhookSecret = process.env.STRIPE_WEBHOOK_SECRET?.trim()
 const stripePaymentsEnabled = Boolean(stripeSecretKey && stripeWebhookSecret)
 
 // Mercur 1.5.3 constructs its Stripe payout client even when Stripe is not
-// configured. A non-secret placeholder keeps the demo bootable; payout calls
-// still fail closed at Stripe until the user supplies a real key.
+// configured. This placeholder is not a credential and Stripe is not enabled
+// unless both real Stripe secrets are supplied.
 if (!stripeSecretKey) {
   process.env.STRIPE_SECRET_API_KEY = "sk_test_mercur_demo_stripe_not_configured"
 }
@@ -18,7 +40,7 @@ if (!stripeSecretKey) {
 module.exports = defineConfig({
   projectConfig: {
     databaseUrl: process.env.DATABASE_URL,
-    ...(process.env.NODE_ENV === 'production' ? {
+    ...(isProduction ? {
       databaseDriverOptions: {
         connection: {
           ssl: process.env.DATABASE_SSL === 'false'
@@ -34,8 +56,9 @@ module.exports = defineConfig({
       // @ts-expect-error: vendorCors is not a valid config
       vendorCors: process.env.VENDOR_CORS!,
       authCors: process.env.AUTH_CORS!,
-      jwtSecret: process.env.JWT_SECRET || 'supersecret',
-      cookieSecret: process.env.COOKIE_SECRET || 'supersecret'
+      // Development defaults are intentionally unavailable in production.
+      jwtSecret: jwtSecret || 'supersecret',
+      cookieSecret: cookieSecret || 'supersecret'
     }
   },
   admin: {

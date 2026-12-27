@@ -3,6 +3,8 @@ import { useLoaderData } from "react-router-dom"
 import { Badge, Container, Heading, Text } from "@medusajs/ui"
 
 import { useStore } from "../../../hooks/api/store"
+import { backendUrl } from "../../../lib/client"
+import { mercuryHealthUrl } from "../../../lib/mercury-health"
 import { StoreGeneralSection } from "./components/store-general-section"
 import { storeLoader } from "./loader"
 
@@ -13,11 +15,10 @@ import { StoreCurrencySection } from "./components/store-currency-section"
 
 type ServiceState = "checking" | "online" | "offline"
 
-const LEGACY_API = "https://popitry-production-mongo.onrender.com"
-const configuredMercurApi = import.meta.env.VITE_MEDUSA_BACKEND_URL?.trim() || "https://popitry-mercur-api.onrender.com"
-const MERCUR_API = configuredMercurApi.endsWith("/") ? configuredMercurApi.slice(0, -1) : configuredMercurApi
+const MERCUR_API_HEALTH = mercuryHealthUrl(window.location.origin, backendUrl)
+const COMMERCE_API_HEALTH = "https://popitry-api-edge.popitrycompny.workers.dev/api/dashboard/health"
 
-const ConnectionStatus = ({ label, url }: { label: string; url: string }) => {
+const ConnectionStatus = ({ label, url, commerce = false }: { label: string; url: string; commerce?: boolean }) => {
   const [state, setState] = useState<ServiceState>("checking")
   const [checkedAt, setCheckedAt] = useState<string>("")
 
@@ -25,7 +26,7 @@ const ConnectionStatus = ({ label, url }: { label: string; url: string }) => {
     const controller = new AbortController()
     const timer = window.setTimeout(() => controller.abort(), 8000)
 
-    fetch(`${url}/health/live`, {
+    fetch(url, {
       method: "GET",
       cache: "no-store",
       signal: controller.signal,
@@ -35,7 +36,7 @@ const ConnectionStatus = ({ label, url }: { label: string; url: string }) => {
         return response.json()
       })
       .then((data) => {
-        setState(data?.status === "ok" ? "online" : "offline")
+        setState((commerce ? data?.ok === true && data?.databaseConnected === true : data?.status === "ok") ? "online" : "offline")
         setCheckedAt(new Date().toLocaleTimeString("tr-TR"))
       })
       .catch(() => {
@@ -48,7 +49,7 @@ const ConnectionStatus = ({ label, url }: { label: string; url: string }) => {
       window.clearTimeout(timer)
       controller.abort()
     }
-  }, [url])
+  }, [url, commerce])
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-ui-border-base border-t px-6 py-4">
@@ -74,13 +75,13 @@ const PopitryConnections = () => (
         Yönetim API'si ve mevcut müşteri uygulamalarının kullandığı API için canlı erişim kontrolü.
       </Text>
     </div>
-    <ConnectionStatus label="Mercury yönetim API'si" url={MERCUR_API} />
-    <ConnectionStatus label="Popitry mevcut uygulama API'si" url={LEGACY_API} />
+    <ConnectionStatus label="Mercury yönetim API'si" url={MERCUR_API_HEALTH} />
+    <ConnectionStatus label="Popitry Commerce API · Supabase" url={COMMERCE_API_HEALTH} commerce />
     <div className="flex flex-wrap gap-2 px-6 py-4">
-      <a className="text-ui-fg-interactive text-sm underline" href={MERCUR_API + "/health"} target="_blank" rel="noreferrer">
+      <a className="text-ui-fg-interactive text-sm underline" href={MERCUR_API_HEALTH} target="_blank" rel="noreferrer">
         Mercury API durumunu aç
       </a>
-      <a className="text-ui-fg-interactive text-sm underline" href={LEGACY_API + "/health"} target="_blank" rel="noreferrer">
+      <a className="text-ui-fg-interactive text-sm underline" href={COMMERCE_API_HEALTH} target="_blank" rel="noreferrer">
         Popitry API durumunu aç
       </a>
     </div>

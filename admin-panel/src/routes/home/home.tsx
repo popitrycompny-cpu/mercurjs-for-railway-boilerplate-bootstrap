@@ -17,7 +17,7 @@ import {
 } from "@hooks/api"
 import { useSellers } from "@hooks/api/sellers"
 import type { ComponentType } from "react"
-import { Link, useNavigate } from "react-router-dom"
+import { Link, Navigate, useNavigate } from "react-router-dom"
 
 const dateFormatter = new Intl.DateTimeFormat("tr-TR", {
   day: "2-digit",
@@ -92,9 +92,7 @@ const shortcuts = [
   },
 ]
 
-const customerStoreUrl =
-  import.meta.env.VITE_MEDUSA_STOREFRONT_URL?.trim() ||
-  "https://popitry-customer-web.pages.dev"
+const customerStoreUrl = "https://popitry-plus.popitrycompny.workers.dev/"
 const sellerPortalUrl =
   import.meta.env.VITE_MEDUSA_VENDOR_URL?.trim() ||
   "https://popitry-seller-web.pages.dev"
@@ -135,7 +133,10 @@ const StatCard = ({
   </Link>
 )
 
-export const Home = () => {
+export const Home = () => <Navigate to="/popitry" replace />
+
+// Retained for reference; the active home is the Supabase-backed Popitry center.
+export const LegacyMedusaHome = () => {
   const navigate = useNavigate()
 
   const {

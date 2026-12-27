@@ -54,11 +54,11 @@ jobs:
           set +e
           pnpm exec tsc --noEmit --pretty false > /tmp/admin-tsc.log 2>&1
           set -e
-          if grep -q "src/routes/popitry/popitry.tsx" /tmp/admin-tsc.log; then
-            grep "src/routes/popitry/popitry.tsx" /tmp/admin-tsc.log
+          if grep -Eq 'src/(routes/(popitry/|popitry-editor/|messages/|store/store-detail/store-detail.tsx)|lib/(mercury-health|talkjs-configuration|popitry-settings-save)|hooks/api/messages)' /tmp/admin-tsc.log; then
+            grep -E 'src/(routes/(popitry/|popitry-editor/|messages/|store/store-detail/store-detail.tsx)|lib/(mercury-health|talkjs-configuration|popitry-settings-save)|hooks/api/messages)' /tmp/admin-tsc.log
             exit 1
           fi
-          echo "Popitry extension file has no TypeScript diagnostics."
+          echo "Popitry control center, connectivity and editor files have no TypeScript diagnostics."
           echo "Unrelated existing dashboard diagnostics ignored: $(grep -c 'error TS' /tmp/admin-tsc.log || true)"
       - name: Build Mercury admin with Popitry extension
         working-directory: admin-panel

@@ -98,4 +98,7 @@ jobs:
       - name: Type-check Medusa backend and Popitry routes
         working-directory: backend
         run: pnpm exec tsc --noEmit --pretty false --project tsconfig.popitry-check.json
+      - name: Run Popitry payment provider unit tests
+        working-directory: backend
+        run: pnpm test:unit
 

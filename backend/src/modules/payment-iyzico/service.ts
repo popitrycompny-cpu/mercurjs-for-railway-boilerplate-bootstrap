@@ -142,6 +142,7 @@ class IyzicoPaymentProviderService extends PopitryPaymentProviderBase {
       amountMinor,
       mode: config.mode,
       providerTokenHash: tokenHash,
+      customerIp: ip,
     })
     return {
       id: providerReference,

@@ -15,7 +15,7 @@ const ADMINIUM_PUBLISHABLE_KEY =
   "sb_publishable_BOcuwjz6IVhXDnEozivW7g__3ef4xFw"
 const CUSTOMER_STORE_URL = "https://popitry-customer-web.pages.dev"
 const SELLER_PORTAL_URL = "https://popitry-seller-web.pages.dev"
-const CANVAS_URL = "https://fluttercanvas-studio.pages.dev"
+const CANVAS_URL = "https://popitry-canvas-studio.pages.dev"
 
 type SsoResponse = {
   token?: string

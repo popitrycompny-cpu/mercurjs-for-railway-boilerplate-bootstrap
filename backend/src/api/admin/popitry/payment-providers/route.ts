@@ -135,7 +135,7 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
     if (enabled && (!allowedTestStatuses.includes(String(existing?.last_test_status || "")) || suppliedCredentials)) {
       await client.query("rollback")
       return res.status(409).json({
-        message: mode === "live" && provider !== "stripe-connect"
+        message: mode === "live" && provider !== "stripe"
           ? "Canlı sağlayıcıyı etkinleştirmeden önce bu canlı kimlik bilgileriyle 1,00 TL test ödemesi tamamlanmalı."
           : mode === "live"
             ? "Stripe Connect canlı modunu etkinleştirmeden önce canlı Stripe webhook imzası doğrulanmalı."

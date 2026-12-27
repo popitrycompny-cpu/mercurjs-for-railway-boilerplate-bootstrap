@@ -1,15 +1,12 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { getPopitryDb } from "../../../../../lib/popitry-db"
+import { requirePaymentAdmin } from "../../../../../lib/popitry-payment-access"
 import { decryptIntegrationCredentials } from "../../../../../lib/popitry-integration-secrets"
 import {
   testPaymentProvider,
   type PaymentMode,
   type PopitryPaymentProvider,
 } from "../../../../../lib/popitry-payment-provider-config"
-
-function actorId(req: AuthenticatedMedusaRequest) {
-  return String(req.auth_context?.actor_id || "").trim()
-}
 
 function safeMessage(value: unknown) {
   const message = String(value || "Sağlayıcı testi başarısız.")
@@ -19,8 +16,9 @@ function safeMessage(value: unknown) {
 }
 
 export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse) {
-  const actor = actorId(req)
-  if (!actor) return res.status(401).json({ message: "Mercury yönetici oturumu gerekli." })
+  const access = await requirePaymentAdmin(req)
+  if ("status" in access) return res.status(access.status).json({ message: access.message })
+  const actor = access.actorId
 
   const body = (req.body || {}) as Record<string, unknown>
   const provider = String(body.provider || "") as PopitryPaymentProvider

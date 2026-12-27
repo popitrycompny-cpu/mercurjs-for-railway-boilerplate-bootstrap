@@ -81,8 +81,8 @@ export abstract class PopitryPaymentProviderBase extends AbstractPaymentProvider
     return (minor / 100).toFixed(2)
   }
 
-  protected getSessionId(input: { context?: { session_id?: string }; data?: Record<string, unknown> }): string {
-    const id = String(input.context?.session_id || input.data?.sessionId || "").trim()
+  protected getSessionId(input: { data?: Record<string, unknown> }): string {
+    const id = String(input.data?.sessionId || "").trim()
     if (!id) throw new Error("Medusa payment session ID eksik.")
     return id
   }
@@ -155,7 +155,7 @@ export abstract class PopitryPaymentProviderBase extends AbstractPaymentProvider
     }
   }
 
-  protected async statusFromData(data?: Record<string, unknown>, sessionId?: string) {
+  protected async statusFromData(data?: Record<string, unknown>, sessionId?: string): Promise<GetPaymentStatusOutput> {
     const transaction = await this.findTransaction(data, sessionId)
     if (!transaction) return { status: "pending" as const, data: data || {} }
     const status = transaction.status === "paid" || transaction.status === "partially_refunded" || transaction.status === "refunded"
@@ -164,7 +164,7 @@ export abstract class PopitryPaymentProviderBase extends AbstractPaymentProvider
         ? "error"
         : transaction.status === "canceled"
           ? "canceled"
-          : "pending_authorization"
+          : "pending"
     return {
       status,
       data: {
@@ -177,12 +177,12 @@ export abstract class PopitryPaymentProviderBase extends AbstractPaymentProvider
   }
 
   async authorizePayment(input: AuthorizePaymentInput): Promise<AuthorizePaymentOutput> {
-    const result = await this.statusFromData(input.data, input.context?.session_id)
+    const result = await this.statusFromData(input.data, input.data?.sessionId as string | undefined)
     return { status: result.status, data: result.data }
   }
 
   async capturePayment(input: CapturePaymentInput): Promise<CapturePaymentOutput> {
-    const transaction = await this.findTransaction(input.data, input.context?.session_id)
+    const transaction = await this.findTransaction(input.data, input.data?.sessionId as string | undefined)
     if (!transaction || !["paid", "partially_refunded", "refunded"].includes(transaction.status)) {
       throw new Error("Ödeme sağlayıcıda doğrulanmadan tahsil edilmiş olarak işaretlenemez.")
     }
@@ -190,7 +190,7 @@ export abstract class PopitryPaymentProviderBase extends AbstractPaymentProvider
   }
 
   async cancelPayment(input: CancelPaymentInput): Promise<CancelPaymentOutput> {
-    const transaction = await this.findTransaction(input.data, input.context?.session_id)
+    const transaction = await this.findTransaction(input.data, input.data?.sessionId as string | undefined)
     if (!transaction) return { data: input.data || {} }
     if (["paid", "partially_refunded", "refunded"].includes(transaction.status)) {
       throw new Error("Tahsil edilmiş ödeme iptal edilemez; iade işlemi kullanılmalı.")
@@ -201,7 +201,7 @@ export abstract class PopitryPaymentProviderBase extends AbstractPaymentProvider
   }
 
   async deletePayment(input: DeletePaymentInput): Promise<DeletePaymentOutput> {
-    const transaction = await this.findTransaction(input.data, input.context?.session_id)
+    const transaction = await this.findTransaction(input.data, input.data?.sessionId as string | undefined)
     if (transaction && transaction.status === "pending") {
       const db = getPopitryDb()
       await db.query("update public.popitry_payment_transactions set status = 'canceled', updated_at = now() where id = $1 and status = 'pending'", [transaction.id])
@@ -210,16 +210,16 @@ export abstract class PopitryPaymentProviderBase extends AbstractPaymentProvider
   }
 
   async getPaymentStatus(input: GetPaymentStatusInput): Promise<GetPaymentStatusOutput> {
-    return this.statusFromData(input.data, input.context?.session_id)
+    return this.statusFromData(input.data, input.data?.sessionId as string | undefined)
   }
 
   async retrievePayment(input: RetrievePaymentInput): Promise<RetrievePaymentOutput> {
-    const transaction = await this.findTransaction(input.data, input.context?.session_id)
+    const transaction = await this.findTransaction(input.data, input.data?.sessionId as string | undefined)
     return { data: transaction ? { ...(input.data || {}), ...transaction } : input.data || {} }
   }
 
   async updatePayment(input: UpdatePaymentInput): Promise<UpdatePaymentOutput> {
-    const transaction = await this.findTransaction(input.data, input.context?.session_id)
+    const transaction = await this.findTransaction(input.data, input.data?.sessionId as string | undefined)
     if (transaction && transaction.status === "pending") {
       const db = getPopitryDb()
       await db.query("update public.popitry_payment_transactions set status = 'canceled', updated_at = now() where id = $1 and status = 'pending'", [transaction.id])

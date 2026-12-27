@@ -26,6 +26,13 @@ type Overview = {
   customers: number
   sellers: number
 }
+type Health = {
+  ok: boolean
+  databaseConnected: boolean
+  canonicalSupabaseDatabase: boolean
+  paymentSettingsMigrationApplied: boolean
+  postgresVersion?: string
+}
 
 const PROVIDER_FIELDS: Record<ProviderKey, Array<{ key: string; label: string; secret: boolean }>> = {
   iyzico: [
@@ -80,6 +87,14 @@ const PopitryControlCenterPage = () => {
     queryFn: () => sdk.client.fetch<{ data: Overview }>("/admin/popitry/overview"),
     staleTime: 30_000,
     refetchInterval: 60_000,
+    retry: 1,
+  })
+
+  const healthQuery = useQuery({
+    queryKey: ["popitry-mercury-health"],
+    queryFn: () => sdk.client.fetch<Health>("/admin/popitry/health"),
+    staleTime: 15_000,
+    refetchInterval: 30_000,
     retry: 1,
   })
 
@@ -185,6 +200,20 @@ const PopitryControlCenterPage = () => {
           Tek Mercury Admin panelinden Popitry ticaret altyapısını ve ödeme sağlayıcılarını yönet.
         </Text>
       </div>
+
+      <Container className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-col gap-y-1">
+          <Heading level="h3">Ana veritabanı</Heading>
+          <Text size="small" className="text-ui-fg-subtle">
+            {healthQuery.isPending ? "Bağlantı kontrol ediliyor..." : healthQuery.isError ? "Sağlık kontrolü başarısız." : healthQuery.data?.canonicalSupabaseDatabase ? "Mercury API Supabase PostgreSQL'e bağlı." : "Mercury API veritabanı Supabase olarak doğrulanamadı."}
+          </Text>
+          {healthQuery.data?.postgresVersion ? <Text size="xsmall" className="text-ui-fg-muted">PostgreSQL {healthQuery.data.postgresVersion}</Text> : null}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Badge color={healthQuery.data?.canonicalSupabaseDatabase ? "green" : "red"}>{healthQuery.data?.canonicalSupabaseDatabase ? "Supabase bağlı" : "Supabase doğrulanmadı"}</Badge>
+          <Badge color={healthQuery.data?.paymentSettingsMigrationApplied ? "green" : "orange"}>{healthQuery.data?.paymentSettingsMigrationApplied ? "Ödeme şeması hazır" : "Ödeme migration bekliyor"}</Badge>
+        </div>
+      </Container>
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
         {[

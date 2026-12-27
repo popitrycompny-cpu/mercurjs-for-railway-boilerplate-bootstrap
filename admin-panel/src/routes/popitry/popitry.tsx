@@ -517,6 +517,12 @@ const PopitryControlCenterPage = () => {
   const [codMaxOrderTotal, setCodMaxOrderTotal] = useState("0")
   const [paymentSaveBusy, setPaymentSaveBusy] = useState(false)
   const [paymentSaveMessage, setPaymentSaveMessage] = useState("")
+  const [iyzicoApiKey, setIyzicoApiKey] = useState("")
+  const [iyzicoSecretKey, setIyzicoSecretKey] = useState("")
+  const [iyzicoBaseUrl, setIyzicoBaseUrl] = useState("https://sandbox-api.iyzipay.com")
+  const [iyzicoEnabled, setIyzicoEnabled] = useState(false)
+  const [iyzicoConfigBusy, setIyzicoConfigBusy] = useState(false)
+  const [iyzicoConfigMessage, setIyzicoConfigMessage] = useState("")
   const [taxRateInput, setTaxRateInput] = useState("10")
   const [shippingPriceInput, setShippingPriceInput] = useState("100")
   const [freeShippingInput, setFreeShippingInput] = useState("400")
@@ -1112,6 +1118,7 @@ const PopitryControlCenterPage = () => {
   })
 
   const popiIntegration = integrations?.integrations?.find((item) => item.integration_key === "popi")
+  const iyzicoIntegration = integrations?.integrations?.find((item) => item.integration_key === "iyzico")
 
   useEffect(() => {
     if (!uiTheme) return
@@ -1131,6 +1138,12 @@ const PopitryControlCenterPage = () => {
     setPopiModel(popiIntegration.model || "")
     setPopiHealthPath("/models")
   }, [popiIntegration?.integration_key, popiIntegration?.provider, popiIntegration?.base_url, popiIntegration?.model])
+
+  useEffect(() => {
+    if (!iyzicoIntegration) return
+    setIyzicoBaseUrl(iyzicoIntegration.base_url || "https://sandbox-api.iyzipay.com")
+    setIyzicoEnabled(iyzicoIntegration.enabled === true)
+  }, [iyzicoIntegration?.integration_key, iyzicoIntegration?.base_url, iyzicoIntegration?.enabled])
 
   useEffect(() => {
     const settings = siteSettings?.settings
@@ -2128,6 +2141,57 @@ const PopitryControlCenterPage = () => {
     }
   }
 
+  const saveIyzicoIntegration = async () => {
+    const hasExistingSecret = iyzicoIntegration?.has_secret === true
+    const hasNewApiKey = Boolean(iyzicoApiKey.trim())
+    const hasNewSecretKey = Boolean(iyzicoSecretKey.trim())
+    if (hasNewApiKey !== hasNewSecretKey) {
+      setIyzicoConfigMessage("iyzico API anahtarı ve gizli anahtarı birlikte girilmelidir.")
+      return
+    }
+    if (iyzicoEnabled && !hasExistingSecret && !hasNewApiKey) {
+      setIyzicoConfigMessage("iyzico'yu etkinleştirmek için iki anahtarı da gir.")
+      return
+    }
+    if (!["https://api.iyzipay.com", "https://sandbox-api.iyzipay.com"].includes(iyzicoBaseUrl)) {
+      setIyzicoConfigMessage("Yalnızca iyzico'nun resmî canlı veya sandbox adresi kullanılabilir.")
+      return
+    }
+    setIyzicoConfigBusy(true)
+    setIyzicoConfigMessage("")
+    try {
+      const encryptedCredentials = hasNewApiKey
+        ? JSON.stringify({ apiKey: iyzicoApiKey.trim(), secretKey: iyzicoSecretKey.trim() })
+        : ""
+      await adminRequest("/api/admin-v2/integrations", "POST", {
+        integrationKey: "iyzico",
+        name: "iyzico Ödeme",
+        category: "payment",
+        provider: "iyzico",
+        baseUrl: iyzicoBaseUrl,
+        model: "",
+        authType: "bearer",
+        apiKey: encryptedCredentials,
+        enabled: iyzicoEnabled,
+        config: { healthPath: "/" },
+      })
+      setIyzicoApiKey("")
+      setIyzicoSecretKey("")
+      setIyzicoConfigMessage(
+        iyzicoEnabled
+          ? "iyzico ayarları şifreli kasaya kaydedildi. Gerçek tahsilat öncesinde sandbox ödeme ve webhook testleri zorunludur."
+          : hasExistingSecret || hasNewApiKey
+            ? "iyzico ayarları kaydedildi; sağlayıcı kapalı."
+            : "iyzico sağlayıcısı kapalı olarak kaydedildi.",
+      )
+      await refetchIntegrations()
+    } catch (error) {
+      setIyzicoConfigMessage(error instanceof Error ? error.message : "iyzico ayarları kaydedilemedi.")
+    } finally {
+      setIyzicoConfigBusy(false)
+    }
+  }
+
   const sendPopiMessage = async () => {
     const message = popiChatInput.trim()
     if (!message) return
@@ -2548,9 +2612,44 @@ const PopitryControlCenterPage = () => {
             <input type="number" min="0" max="100000000" step="1" value={codMaxOrderTotal} onChange={(event) => setCodMaxOrderTotal(event.target.value)} placeholder="0 = limitsiz" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
             <Text size="xsmall" className="text-ui-fg-muted">0 girilirse üst limit uygulanmaz. Üst limit PostgreSQL sipariş oluşturma işlemi içinde sunucu tarafında kontrol edilir.</Text>
           </div>
+          <div className="rounded-lg border p-3 flex flex-col gap-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Heading level="h3">iyzico kart ödemesi</Heading>
+              <Badge color={iyzicoEnabled ? "green" : "grey"}>{iyzicoEnabled ? "Etkinleştirme isteği açık" : "Kapalı"}</Badge>
+            </div>
+            <label className="flex items-start gap-3">
+              <input type="checkbox" checked={iyzicoEnabled} onChange={(event) => setIyzicoEnabled(event.target.checked)} className="mt-1" />
+              <span className="flex flex-col gap-y-1">
+                <span className="text-sm font-medium">iyzico hosted checkout yöntemini etkinleştir</span>
+                <span className="text-xs text-ui-fg-subtle">Anahtarlar sunucu tarafında AES-GCM ile saklanır; müşteri uygulamasına gönderilmez. Canlıya açmadan önce sandbox doğrulaması yap.</span>
+              </span>
+            </label>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <label className="flex flex-col gap-y-1 text-sm">Ortam
+                <select value={iyzicoBaseUrl} onChange={(event) => setIyzicoBaseUrl(event.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none">
+                  <option value="https://sandbox-api.iyzipay.com">Sandbox / Test</option>
+                  <option value="https://api.iyzipay.com">Canlı</option>
+                </select>
+              </label>
+              <div className="flex items-end">
+                <Badge color={iyzicoIntegration?.has_secret ? "green" : "grey"}>{iyzicoIntegration?.has_secret ? "Şifreli anahtar kayıtlı" : "Anahtar girilmedi"}</Badge>
+              </div>
+              <label className="flex flex-col gap-y-1 text-sm">iyzico API anahtarı
+                <input type="password" autoComplete="new-password" value={iyzicoApiKey} onChange={(event) => setIyzicoApiKey(event.target.value)} maxLength={1800} placeholder={iyzicoIntegration?.has_secret ? "Değiştirmek için yeni API anahtarı gir" : "Sandbox API anahtarı"} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+              </label>
+              <label className="flex flex-col gap-y-1 text-sm">iyzico gizli anahtarı
+                <input type="password" autoComplete="new-password" value={iyzicoSecretKey} onChange={(event) => setIyzicoSecretKey(event.target.value)} maxLength={1800} placeholder={iyzicoIntegration?.has_secret ? "Değiştirmek için yeni gizli anahtar gir" : "Sandbox gizli anahtarı"} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+              </label>
+            </div>
+            <Text size="xsmall" className="text-ui-fg-muted">{iyzicoIntegration?.has_secret ? "Kayıtlı anahtarlar tekrar gösterilmez. Değiştirmek istemiyorsan alanları boş bırak." : "Gerçek sağlayıcı hesabı anahtarları girilmeden ödeme yöntemi kullanılabilir olmaz."}</Text>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button size="small" onClick={saveIyzicoIntegration} isLoading={iyzicoConfigBusy} disabled={!adminToken}>iyzico ayarlarını güvenli kaydet</Button>
+              {iyzicoConfigMessage ? <Text size="small" className="text-ui-fg-subtle">{iyzicoConfigMessage}</Text> : null}
+            </div>
+          </div>
           <div className="rounded-md bg-ui-bg-subtle p-3 flex flex-col gap-y-1">
-            <Text size="small" weight="plus">Henüz etkinleştirilmeyen yöntemler</Text>
-            <Text size="xsmall" className="text-ui-fg-subtle">Kart (Stripe / iyzico / PayTR) ve Havale/EFT; sağlayıcı bağlantısı, sunucu tarafı tahsilat doğrulaması ve webhook testleri tamamlanana kadar kapalı kalır. Bu ekrandan sahte biçimde açılamaz.</Text>
+            <Text size="small" weight="plus">Diğer yöntemler</Text>
+            <Text size="xsmall" className="text-ui-fg-subtle">Stripe, PayTR ve Havale/EFT; kendi sağlayıcı adaptörleri, sunucu tarafı tahsilat doğrulaması ve webhook testleri tamamlanana kadar kapalı kalır. Bu ekrandan sahte biçimde açılamaz.</Text>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <Button size="small" onClick={savePaymentControls} isLoading={paymentSaveBusy} disabled={siteSettingsLoading || !adminToken}>Ödeme ayarlarını kaydet</Button>

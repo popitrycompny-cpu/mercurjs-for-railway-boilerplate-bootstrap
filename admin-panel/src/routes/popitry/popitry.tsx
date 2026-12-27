@@ -15,7 +15,7 @@ const ADMINIUM_PUBLISHABLE_KEY =
   "sb_publishable_BOcuwjz6IVhXDnEozivW7g__3ef4xFw"
 const CUSTOMER_STORE_URL = "https://popitry-plus.popitrycompny.workers.dev/"
 const SELLER_PORTAL_URL = "https://popitry-seller-web.pages.dev"
-const CANVAS_URL = "https://popitry-canvas-studio.pages.dev"
+const CANVAS_URL = "https://fluttercanvas-studio.pages.dev"
 
 const ORIGINAL_WEB_WIDGETS = [
   ["mosaic-1", "Ürün mozaiği 1"], ["store", "Mağaza vitrini"], ["duo-1", "İkili ürün kartı 1"],
@@ -509,6 +509,9 @@ const PopitryControlCenterPage = () => {
   const [webWidgetOrder, setWebWidgetOrder] = useState<string[]>([...ORIGINAL_WEB_ORDER])
   const [webOrderTouched, setWebOrderTouched] = useState(false)
   const [webOrderConfigured, setWebOrderConfigured] = useState(false)
+  const [webPreviewOpen, setWebPreviewOpen] = useState(false)
+  const [webPreviewWidth, setWebPreviewWidth] = useState(390)
+  const webPreviewRef = useRef<HTMLIFrameElement>(null)
   const [siteDescription, setSiteDescription] = useState("")
   const [announcementText, setAnnouncementText] = useState("")
   const [splashEnabled, setSplashEnabled] = useState(false)
@@ -530,6 +533,31 @@ const PopitryControlCenterPage = () => {
   const [themeButtonRadius, setThemeButtonRadius] = useState("16")
   const [themeCardRadius, setThemeCardRadius] = useState("16")
   const [themeDarkMode, setThemeDarkMode] = useState(false)
+  const sendWebPreview = useCallback(() => {
+    webPreviewRef.current?.contentWindow?.postMessage({
+      type: "popitry-preview-settings",
+      homeHeader: { brandName: headerBrandName, searchPlaceholder: headerSearchPlaceholder,
+        showFavorites: headerShowFavorites, showNotifications: headerShowNotifications,
+        showCart: headerShowCart, webWidgetOrder, webAnnouncementText: announcementText,
+        webLogoUrl: logoUrl, webFaviconUrl: faviconUrl },
+      theme: { primaryColor: themePrimaryColor, secondaryColor: themeSecondaryColor,
+        accentColor: themeAccentColor, fontFamily: themeFontFamily, buttonRadius: Number(themeButtonRadius),
+        cardRadius: Number(themeCardRadius), darkModeEnabled: themeDarkMode },
+    }, new URL(CUSTOMER_STORE_URL).origin)
+  }, [headerBrandName, headerSearchPlaceholder, headerShowFavorites, headerShowNotifications, headerShowCart,
+    webWidgetOrder, announcementText, logoUrl, faviconUrl, themePrimaryColor, themeSecondaryColor,
+    themeAccentColor, themeFontFamily, themeButtonRadius, themeCardRadius, themeDarkMode])
+  useEffect(() => {
+    if (!webPreviewOpen) return
+    sendWebPreview()
+    const onReady = (event: MessageEvent) => {
+      if (event.origin === new URL(CUSTOMER_STORE_URL).origin &&
+        event.source === webPreviewRef.current?.contentWindow && event.data?.type === "popitry-preview-ready") sendWebPreview()
+    }
+    window.addEventListener("message", onReady)
+    return () => window.removeEventListener("message", onReady)
+  }, [webPreviewOpen, sendWebPreview])
+
   const [themeSaveBusy, setThemeSaveBusy] = useState(false)
   const [themeSaveMessage, setThemeSaveMessage] = useState("")
   const [codEnabled, setCodEnabled] = useState(true)
@@ -2432,7 +2460,7 @@ const PopitryControlCenterPage = () => {
           </div>
           <Text size="xsmall" className="text-ui-fg-subtle">Kaydetme işlemi müşteri uygulamasının herkese açık ayar kaynağına yazılır. Diğer gezinme sekmeleri korunur.</Text>
         </div>
-        <div className="rounded-lg border p-3 flex flex-col gap-y-3">
+        <div id="web-widget-editor" className="rounded-lg border p-3 flex flex-col gap-y-3">
           <Heading level="h3">Orijinal Popitry web ve mobil ana sayfa widget’ları</Heading>
           <Text size="small" className="text-ui-fg-subtle">Orijinal tasarımı koruyarak widget sıralamasını ve görünürlüğünü ayarla. Kaydetmeden değişiklikler yayınlanmaz. Bu özel sıralama web ana sayfası için Canvas düzeninden önceliklidir.</Text>
           <div className="flex flex-col gap-2">
@@ -2453,6 +2481,17 @@ const PopitryControlCenterPage = () => {
             ))}
             <Button size="small" variant="secondary" onClick={() => { setWebWidgetOrder([...ORIGINAL_WEB_ORDER]); setWebOrderTouched(true) }}>Orijinal sıralamayı geri getir</Button>
           </div>
+          <div className="flex flex-wrap gap-2">
+            <Button size="small" variant="secondary" onClick={() => setWebPreviewOpen((open) => !open)}>{webPreviewOpen ? "Önizlemeyi kapat" : "Taslağı gerçek arayüzde önizle"}</Button>
+            {[390, 768, 1440].map((width) => <Button key={width} size="small" variant="secondary" onClick={() => setWebPreviewWidth(width)}>{width === 390 ? "Telefon" : width === 768 ? "Tablet" : "Masaüstü"}</Button>)}
+          </div>
+          {webPreviewOpen ? <div className="overflow-x-auto rounded-lg border bg-ui-bg-subtle p-2">
+            <Text size="xsmall" className="text-ui-fg-subtle">Önizleme yalnızca taslağı gösterir, sipariş veya kayıt oluşturmaz; canlı ayarları kaydetmez.</Text>
+            <iframe ref={webPreviewRef} title="Popitry güvenli taslak önizlemesi" src={CUSTOMER_STORE_URL + "?preview=mercury"}
+              onLoad={sendWebPreview} sandbox="allow-scripts allow-same-origin" referrerPolicy="no-referrer"
+              style={{ width: webPreviewWidth, height: 850, pointerEvents: "none" }} className="border bg-white" />
+          </div> : null}
+
         </div>
         <div className="flex flex-col gap-y-1">
           <Text size="small" weight="plus">Site açıklaması</Text>
@@ -3505,7 +3544,7 @@ const PopitryControlCenterPage = () => {
           <div className="flex flex-col gap-y-1">
             <Heading level="h2">Gerçek ekran düzenleyici</Heading>
             <Text size="small" className="text-ui-fg-subtle">
-              FlutterCanvas gerçek Popitry ekran taslaklarını ve yayınlanmış düzenleri düzenler. Tek oturum Mercury üzerinden güvenli SSO ile açılır.
+              FlutterCanvas ayrı bir bağlantı kullanır. Bağlantı açılmazsa orijinal web widget’larını yukarıdaki Mercury taslak önizlemesinden düzenle.
             </Text>
           </div>
           {adminToken ? (

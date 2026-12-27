@@ -70,6 +70,8 @@ type SiteSettings = {
     webWidgetOrder?: string[]
     showHero?: boolean
     showFeaturedProducts?: boolean
+    showCategories?: boolean
+    showRecentProducts?: boolean
     webAnnouncementText?: string
     webLogoUrl?: string
     webFaviconUrl?: string
@@ -501,10 +503,12 @@ const PopitryControlCenterPage = () => {
   const [headerShowFavorites, setHeaderShowFavorites] = useState(true)
   const [headerShowNotifications, setHeaderShowNotifications] = useState(true)
   const [headerShowCart, setHeaderShowCart] = useState(true)
-  const [webWidgetOrder, setWebWidgetOrder] = useState<string[]>([...ORIGINAL_WEB_ORDER])
+  const [webWidgetOrder, setWebWidgetOrder] = useState<string[]>([])
   const [webOrderTouched, setWebOrderTouched] = useState(false)
   const [webShowHero, setWebShowHero] = useState(true)
   const [webShowFeaturedProducts, setWebShowFeaturedProducts] = useState(true)
+  const [webShowCategories, setWebShowCategories] = useState(true)
+  const [webShowRecentProducts, setWebShowRecentProducts] = useState(true)
   const [webLayoutBusy, setWebLayoutBusy] = useState(false)
   const [webLayoutMessage, setWebLayoutMessage] = useState("")
   const dragWidget = useRef<string | null>(null)
@@ -538,14 +542,14 @@ const PopitryControlCenterPage = () => {
       type: "popitry-preview-settings",
       homeHeader: { brandName: headerBrandName, searchPlaceholder: headerSearchPlaceholder,
         showFavorites: headerShowFavorites, showNotifications: headerShowNotifications,
-        showCart: headerShowCart, webWidgetOrder, showHero: webShowHero, showFeaturedProducts: webShowFeaturedProducts, webAnnouncementText: announcementText,
+        showCart: headerShowCart, webWidgetOrder, showHero: webShowHero, showFeaturedProducts: webShowFeaturedProducts, showCategories: webShowCategories, showRecentProducts: webShowRecentProducts, webAnnouncementText: announcementText,
         webLogoUrl: logoUrl, webFaviconUrl: faviconUrl },
       theme: { primaryColor: themePrimaryColor, secondaryColor: themeSecondaryColor,
         accentColor: themeAccentColor, fontFamily: themeFontFamily, buttonRadius: Number(themeButtonRadius),
         cardRadius: Number(themeCardRadius), darkModeEnabled: themeDarkMode },
     }, new URL(CUSTOMER_STORE_URL).origin)
   }, [headerBrandName, headerSearchPlaceholder, headerShowFavorites, headerShowNotifications, headerShowCart,
-    webWidgetOrder, webShowHero, webShowFeaturedProducts, announcementText, logoUrl, faviconUrl, themePrimaryColor, themeSecondaryColor,
+    webWidgetOrder, webShowHero, webShowFeaturedProducts, webShowCategories, webShowRecentProducts, announcementText, logoUrl, faviconUrl, themePrimaryColor, themeSecondaryColor,
     themeAccentColor, themeFontFamily, themeButtonRadius, themeCardRadius, themeDarkMode])
   useEffect(() => {
     if (window.location.hash === "#web-widget-editor") {
@@ -1194,10 +1198,12 @@ const PopitryControlCenterPage = () => {
     setHeaderShowNotifications(header.showNotifications !== false)
     setHeaderShowCart(header.showCart !== false)
     if (!webOrderTouched) {
-      const layout = readWidgetLayout(header, ORIGINAL_WEB_ORDER)
+      const layout = readWidgetLayout(header, ORIGINAL_WEB_ORDER, [])
       setWebWidgetOrder(layout.order)
       setWebShowHero(layout.showHero)
       setWebShowFeaturedProducts(layout.showFeaturedProducts)
+      setWebShowCategories(layout.showCategories)
+      setWebShowRecentProducts(layout.showRecentProducts)
     }
     setSiteDescription(settings.siteDescription || "")
     setAnnouncementText(settings.announcementText || "")
@@ -1395,7 +1401,7 @@ const PopitryControlCenterPage = () => {
       const result = await saveSiteSettings(
         (path, method, body) => adminRequest(path, method, body),
         () => readPublicSiteSettings(PUBLIC_SETTINGS_URL),
-        layoutPayload({ order: webWidgetOrder, showHero: webShowHero, showFeaturedProducts: webShowFeaturedProducts }),
+        layoutPayload({ order: webWidgetOrder, showHero: webShowHero, showFeaturedProducts: webShowFeaturedProducts, showCategories: webShowCategories, showRecentProducts: webShowRecentProducts }),
       )
       setWebLayoutMessage(formatSaveVerification(result))
       if (result.adminReadback && result.publicReadback) {
@@ -1409,10 +1415,12 @@ const PopitryControlCenterPage = () => {
     }
   }
   const discardWebLayout = () => {
-    const layout = readWidgetLayout(siteSettings?.settings?.homeHeader, ORIGINAL_WEB_ORDER)
+    const layout = readWidgetLayout(siteSettings?.settings?.homeHeader, ORIGINAL_WEB_ORDER, [])
     setWebWidgetOrder(layout.order)
     setWebShowHero(layout.showHero)
     setWebShowFeaturedProducts(layout.showFeaturedProducts)
+    setWebShowCategories(layout.showCategories)
+    setWebShowRecentProducts(layout.showRecentProducts)
     setWebOrderTouched(false)
     setWebLayoutMessage("")
   }
@@ -2485,12 +2493,16 @@ const PopitryControlCenterPage = () => {
         </div>
         <div id="web-widget-editor" className="rounded-lg border p-3 flex flex-col gap-y-3">
           <Heading level="h3">Popitry web ve mobil ana sayfa düzenleyicisi</Heading>
-          <Text size="small" className="text-ui-fg-subtle">Masaüstü ve mobilde ana ekran bölümlerini aç/kapat, widget’ları sürükleyerek veya oklarla sırala. Taslak önizleme kalıcı kayıt değildir; düzeni yayınladığında yönetim ve müşteri API’lerinden yeniden okunur.</Text>
+          <Text size="small" className="text-ui-fg-subtle">Kaynak HTML’nin ana ekran bölümlerini aç/kapat. Ek widget’ları isteğe bağlı ekleyip sürükleyerek veya oklarla sırala. Taslak önizleme kalıcı kayıt değildir; düzeni yayınladığında yönetim ve müşteri API’lerinden yeniden okunur.</Text>
           <div className="flex flex-wrap gap-5 rounded-md border p-3 text-sm">
             <label className="flex items-center gap-2"><input type="checkbox" checked={webShowHero} disabled={webLayoutBusy} onChange={(event) => { setWebShowHero(event.target.checked); setWebOrderTouched(true) }} />Ana vitrin ve kampanyalar</label>
             <label className="flex items-center gap-2"><input type="checkbox" checked={webShowFeaturedProducts} disabled={webLayoutBusy} onChange={(event) => { setWebShowFeaturedProducts(event.target.checked); setWebOrderTouched(true) }} />Öne çıkan gerçek ürünler</label>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={webShowCategories} disabled={webLayoutBusy} onChange={(event) => { setWebShowCategories(event.target.checked); setWebOrderTouched(true) }} />Kategori şeridi</label>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={webShowRecentProducts} disabled={webLayoutBusy} onChange={(event) => { setWebShowRecentProducts(event.target.checked); setWebOrderTouched(true) }} />Son görüntülenen ürünler</label>
           </div>
           <Text size="xsmall" className="text-ui-fg-subtle">{webOrderTouched ? "Yayımlanmamış düzen değişiklikleri var." : "Kayıtlı düzen gösteriliyor."} Kampanya içeriği Banner yönetiminden, ürünler gerçek katalogdan gelir.</Text>
+          <Text size="small" weight="plus">İsteğe bağlı ek widget’lar</Text>
+          {webWidgetOrder.length === 0 ? <Text size="xsmall" className="text-ui-fg-subtle">Kaynak tasarımda ek widget yok. Aşağıdan seçip ekleyebilirsin.</Text> : null}
           <div className="grid gap-2 lg:grid-cols-2">
             {webWidgetOrder.map((id, index) => (
               <div key={id} draggable={!webLayoutBusy} onDragStart={(event) => { dragWidget.current = id; event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", id) }}
@@ -2510,7 +2522,7 @@ const PopitryControlCenterPage = () => {
             {ORIGINAL_WEB_WIDGETS.filter(([id]) => !webWidgetOrder.includes(id)).map(([id, label]) => (
               <Button key={id} size="small" variant="secondary" disabled={webLayoutBusy} onClick={() => { setWebWidgetOrder((current) => [...current, id]); setWebOrderTouched(true) }}>+ {label}</Button>
             ))}
-            <Button size="small" variant="secondary" disabled={webLayoutBusy} onClick={() => { setWebWidgetOrder([...ORIGINAL_WEB_ORDER]); setWebShowHero(true); setWebShowFeaturedProducts(true); setWebOrderTouched(true) }}>Varsayılan düzeni geri getir</Button>
+            <Button size="small" variant="secondary" disabled={webLayoutBusy} onClick={() => { setWebWidgetOrder([]); setWebShowHero(true); setWebShowFeaturedProducts(true); setWebShowCategories(true); setWebShowRecentProducts(true); setWebOrderTouched(true) }}>Kaynak düzenini geri getir</Button>
           </div>
           <div className="flex flex-wrap gap-2">
             <Button size="small" variant="secondary" onClick={() => { setWebPreviewConnected(false); setWebPreviewOpen((open) => !open) }}>{webPreviewOpen ? "Önizlemeyi kapat" : "Taslağı gerçek arayüzde önizle"}</Button>

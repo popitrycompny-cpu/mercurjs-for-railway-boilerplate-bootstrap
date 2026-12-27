@@ -33,6 +33,7 @@ on:
       - "backend/src/admin/**"
       - "backend/src/api/admin/popitry/**"
       - "backend/medusa-config.ts"
+      - "backend/src/config/**"
       - ".github/workflows/popitry-admin-validation.yml"
 
 jobs:
@@ -104,7 +105,9 @@ jobs:
           grep -Fq "!cookieSecret && 'COOKIE_SECRET'" medusa-config.ts
           grep -Fq "resolve: '@medusajs/medusa/event-bus-redis'" medusa-config.ts
           grep -Fq "resolve: '@medusajs/medusa/workflow-engine-redis'" medusa-config.ts
-          echo "Production mode, required durable services, strong secrets, Redis Event Bus and Redis Workflow Engine are configured."
+          grep -Fq 'if (env.NODE_ENV === "production")' src/config/storage.ts
+          grep -Fq 'Production storage is not configured.' src/config/storage.ts
+          echo "Production mode, durable database/Redis, strong secrets, Redis Event Bus/Workflow Engine and durable object storage fail-closed checks are configured."
       - name: Type-check Medusa backend and Popitry routes
         working-directory: backend
         run: pnpm exec tsc --noEmit --pretty false --project tsconfig.popitry-check.json

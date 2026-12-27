@@ -25,7 +25,7 @@ on:
       - "backend/src/modules/popitry-payment/**"
       - "backend/medusa-config.ts"
       - "backend/tsconfig.popitry-check.json"
-      - "supabase/migrations/**"
+      - "supabase/**"
       - ".github/workflows/popitry-admin-validation.yml"
   pull_request:
     branches:
@@ -42,7 +42,7 @@ on:
       - "backend/src/modules/popitry-payment/**"
       - "backend/medusa-config.ts"
       - "backend/tsconfig.popitry-check.json"
-      - "supabase/migrations/**"
+      - "supabase/**"
       - ".github/workflows/popitry-admin-validation.yml"
 
 jobs:

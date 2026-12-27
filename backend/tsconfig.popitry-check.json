@@ -5,6 +5,7 @@
     "src/api/hooks/iyzico/**/*.ts",
     "src/api/middlewares.ts",
     "src/lib/popitry-*.ts",
+    "src/lib/__tests__/**/*.ts",
     "src/modules/popitry-payment/**/*.ts",
     "src/admin/routes/payment-providers/**/*.tsx",
     "medusa-config.ts"

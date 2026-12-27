@@ -31,6 +31,7 @@ type PaymentProvider = {
 
 type ProviderResponse = {
   providers: PaymentProvider[]
+  encryptionReady: boolean
 }
 
 type SavePayload = {
@@ -306,6 +307,13 @@ const PaymentProvidersPage = () => {
           API anahtarları AES-256-GCM ile şifrelenerek veritabanına kaydedilir. Anahtarlar tarayıcıya geri gönderilmez. Anahtar veya çalışma modu değiştiğinde sağlayıcı kapatılır ve yeniden test istenir.
         </Text>
       </Container>
+      {!data?.encryptionReady ? (
+        <Container>
+          <Text size="small" className="text-ui-fg-error">
+            Gizli anahtar kasası hazır değil. Sunucu ortamına POPITRY_INTEGRATION_ENCRYPTION_KEY eklenmeden ödeme sağlayıcı anahtarları kaydedilemez.
+          </Text>
+        </Container>
+      ) : null}
       {(data?.providers || []).map((provider) => (
         <ProviderCard key={provider.provider} provider={provider} />
       ))}

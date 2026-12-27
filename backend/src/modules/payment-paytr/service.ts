@@ -134,7 +134,7 @@ class PaytrPaymentProviderService extends PopitryPaymentProviderBase {
       })
       const payload = await response.json().catch(() => ({})) as Record<string, unknown>
       if (!response.ok || payload.status !== "success" || typeof payload.token !== "string") {
-        await this.markTransactionFailed(transaction, textValue(payload.reason || payload.msg || "PayTR token request failed"))
+        await this.markTransactionFailed(transaction)
         throw new Error(textValue(payload.reason || payload.msg || "PayTR ödeme oturumu oluşturulamadı."))
       }
       return {
@@ -257,7 +257,7 @@ class PaytrPaymentProviderService extends PopitryPaymentProviderBase {
   }
 
   async refundPayment(input: RefundPaymentInput): Promise<RefundPaymentOutput> {
-    const transaction = await this.findTransaction(input.data, input.context?.session_id)
+    const transaction = await this.findTransaction(input.data, input.data?.sessionId as string | undefined)
     if (!transaction || !["paid", "partially_refunded", "refunded"].includes(transaction.status)) {
       throw new Error("PayTR iadesi için başarılı ödeme kaydı bulunamadı.")
     }

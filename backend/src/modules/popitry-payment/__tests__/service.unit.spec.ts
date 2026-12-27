@@ -167,6 +167,49 @@ describe("Popitry dynamic payment providers", () => {
     expect(form.get("paytr_token")).not.toContain("merchant-key-test")
   })
 
+  test("iyzico webhook maps the signed token to the stored session and records it idempotently", async () => {
+    mockedGetConfig.mockResolvedValue({
+      mode: "test",
+      credentials: { apiKey: "sandbox-api-key", secretKey: "sandbox-secret-key" },
+      publicConfig: {},
+    })
+    mockedGetDb.mockReturnValue({
+      query: jest.fn().mockResolvedValue({
+        rows: [{
+          id: "payses_iyzico_webhook",
+          amount: "10.00",
+          currency_code: "TRY",
+          data: { token: "iyzico-webhook-token" },
+        }],
+      }),
+    })
+    ;(global.fetch as jest.Mock).mockResolvedValue(jsonResponse({
+      status: "success",
+      paymentStatus: "SUCCESS",
+      fraudStatus: 1,
+      paidPrice: "10.00",
+      currency: "TRY",
+    }))
+
+    const provider = new IyzicoProvider({ logger }, {})
+    const result = await provider.getWebhookActionAndData({
+      data: { token: "iyzico-webhook-token" },
+      rawData: "",
+      headers: {},
+    } as any)
+
+    expect(result.action).toBe("captured")
+    expect(result.data.session_id).toBe("payses_iyzico_webhook")
+    expect(mockedRecordEvent).toHaveBeenCalledWith(
+      "iyzico",
+      "iyzico-webhook-token:SUCCESS:1:10.00",
+      "payses_iyzico_webhook",
+      "payment",
+      "verified",
+      expect.any(String),
+    )
+  })
+
   test("PayTR webhook is accepted only with a valid provider hash and matching session amount", async () => {
     const merchantId = "123456"
     const merchantKey = "merchant-key-test"

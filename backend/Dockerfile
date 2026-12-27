@@ -18,4 +18,4 @@ COPY --from=build /app/src ./src
 # durable services (Postgres/Redis) or strong secrets are not configured.
 ENV NODE_ENV=production
 EXPOSE 10000
-CMD ["pnpm", "start"]
+CMD ["sh", "-c", "NODE_ENV=production pnpm start"]

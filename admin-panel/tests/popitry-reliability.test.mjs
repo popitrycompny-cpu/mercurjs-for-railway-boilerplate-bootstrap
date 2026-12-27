@@ -133,3 +133,19 @@ test("public settings client rejects invalid/unsuccessful responses and never se
   assert.equal(data.homeHeader.brandName,"fixture")
   await assert.rejects(readPublicSiteSettings(url,async()=>Response.json({success:false,data:{}})))
 })
+
+test("layout-only publish verifies hero/catalog visibility and preserves unrelated site settings", async t => {
+  const db = await isolatedSettings(t)
+  const payload = {homeHeader:{webWidgetOrder:["rail","cart"],showHero:false,showFeaturedProducts:false}}
+  const verified = await saveSiteSettings(db.request, db.publicRead, payload)
+  assert.equal(verified.adminReadback,true)
+  assert.equal(verified.publicReadback,true)
+  const saved=await db.publicRead()
+  assert.equal(saved.siteName,"Popitry")
+  assert.equal(saved.homeHeader.brandName,"Old")
+  assert.equal(saved.homeHeader.showHero,false)
+  assert.equal(saved.homeHeader.showFeaturedProducts,false)
+  const stale = await saveSiteSettings(db.request, async()=>({homeHeader:{webWidgetOrder:["rail","cart"],showHero:true,showFeaturedProducts:false}}),payload)
+  assert.equal(stale.publicReadback,false)
+  assert.ok(stale.mismatches.includes("homeHeader.showHero"))
+})

@@ -19,7 +19,7 @@ function textValue(value: unknown) {
 class StripePaymentProviderService extends PopitryPaymentProviderBase {
   static identifier = "stripe"
 
-  constructor(container: Record<string, unknown>) {
+  constructor(container: Record<string, unknown>, _options: Record<string, unknown> = {}) {
     super(container, "stripe")
   }
 

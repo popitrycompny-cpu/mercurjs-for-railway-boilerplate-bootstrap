@@ -32,6 +32,16 @@ on:
       - ".github/workflows/popitry-admin-validation.yml"
 
 jobs:
+  editor-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Test real API client contracts and widget editor controls
+        run: node --test admin-panel/tests/*.test.mjs
+
   admin-panel:
     runs-on: ubuntu-latest
     steps:
@@ -54,8 +64,8 @@ jobs:
           set +e
           pnpm exec tsc --noEmit --pretty false > /tmp/admin-tsc.log 2>&1
           set -e
-          if grep -Eq 'src/(routes/(popitry/|popitry-editor/|messages/|store/store-detail/store-detail.tsx)|lib/(mercury-health|talkjs-configuration|popitry-settings-save)|hooks/api/messages)' /tmp/admin-tsc.log; then
-            grep -E 'src/(routes/(popitry/|popitry-editor/|messages/|store/store-detail/store-detail.tsx)|lib/(mercury-health|talkjs-configuration|popitry-settings-save)|hooks/api/messages)' /tmp/admin-tsc.log
+          if grep -Eq 'src/(routes/(popitry/|popitry-editor/|messages/|store/store-detail/store-detail.tsx)|lib/(mercury-health|talkjs-configuration|popitry-settings-save|popitry-web-widget-layout)|hooks/api/messages)' /tmp/admin-tsc.log; then
+            grep -E 'src/(routes/(popitry/|popitry-editor/|messages/|store/store-detail/store-detail.tsx)|lib/(mercury-health|talkjs-configuration|popitry-settings-save|popitry-web-widget-layout)|hooks/api/messages)' /tmp/admin-tsc.log
             exit 1
           fi
           echo "Popitry control center, connectivity and editor files have no TypeScript diagnostics."

@@ -25,7 +25,7 @@
     "test:unit": "TEST_TYPE=unit NODE_OPTIONS=--experimental-vm-modules jest --silent --runInBand --forceExit",
     "bootstrap-admin": "if [ \"${BOOTSTRAP_ADMIN_ON_START:-false}\" = \"true\" ] && [ -n \"$BOOTSTRAP_ADMIN_EMAIL\" ] && [ -n \"$BOOTSTRAP_ADMIN_PASSWORD\" ]; then pnpm exec medusa user -e \"$BOOTSTRAP_ADMIN_EMAIL\" -p \"$BOOTSTRAP_ADMIN_PASSWORD\"; else echo \"Bootstrap disabled; set BOOTSTRAP_ADMIN_ON_START=true and provide the bootstrap credentials for a one-time setup.\"; fi",
     "test:runtime-security": "NODE_OPTIONS=--experimental-vm-modules jest --runInBand src/config/__tests__/runtime-security.unit.spec.ts",
-    "test:popitry-core": "TEST_TYPE=unit jest --runInBand src/lib/popitry-integration-secrets.unit.spec.ts src/lib/popitry-payment-signatures.unit.spec.ts src/lib/__tests__/popitry-schema-readiness.unit.spec.ts src/lib/__tests__/popitry-db.unit.spec.ts src/config/__tests__/runtime-security.unit.spec.ts"
+    "test:popitry-core": "TEST_TYPE=unit NODE_OPTIONS=--experimental-vm-modules jest --silent --runInBand --forceExit src/lib/popitry-integration-secrets.unit.spec.ts src/lib/popitry-payment-signatures.unit.spec.ts src/lib/__tests__/popitry-schema-readiness.unit.spec.ts src/lib/__tests__/popitry-db.unit.spec.ts src/config/__tests__/runtime-security.unit.spec.ts"
   },
   "dependencies": {
     "@medusajs/admin-sdk": "2.11.3",

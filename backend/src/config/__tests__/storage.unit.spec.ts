@@ -36,6 +36,17 @@ describe("resolveStorageConfig", () => {
     })).toThrow("Incomplete S3 configuration")
   })
 
+  it("rejects insecure HTTP URLs for S3-compatible object storage", () => {
+    expect(() => resolveStorageConfig({
+      ...s3Environment,
+      S3_ENDPOINT: "http://storage.example.invalid/s3",
+    })).toThrow("S3_ENDPOINT must use HTTPS")
+    expect(() => resolveStorageConfig({
+      ...s3Environment,
+      S3_FILE_URL: "http://cdn.example.invalid/product-media",
+    })).toThrow("S3_FILE_URL must use HTTPS")
+  })
+
   it("rejects mixed S3 and legacy MinIO settings", () => {
     expect(() => resolveStorageConfig({
       ...s3Environment,

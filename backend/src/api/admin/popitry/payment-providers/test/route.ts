@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from "node:crypto"
+import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { getPopitryDb } from "../../../../../lib/popitry-db"
 import { decryptIntegrationCredentials } from "../../../../../lib/popitry-integration-secrets"
@@ -83,9 +83,9 @@ async function testIyzico(db: ReturnType<typeof getPopitryDb>, mode: string, cre
 
   await db.query(
     `insert into public.popitry_payment_provider_tests
-      (provider, provider_reference, mode, amount_minor, currency, status, provider_token, created_by)
+      (provider, provider_reference, mode, amount_minor, currency, status, provider_token_hash, created_by)
      values ('iyzico', $1, $2, 100, 'TRY', 'pending', $3, $4)`,
-    [testRef, mode, String(payload.token), actor],
+    [testRef, mode, createHash("sha256").update(String(payload.token)).digest("hex"), actor],
   )
   return {
     status: "connection_verified" as const,
@@ -149,9 +149,9 @@ async function testPaytr(db: ReturnType<typeof getPopitryDb>, mode: string, cred
 
   await db.query(
     `insert into public.popitry_payment_provider_tests
-      (provider, provider_reference, mode, amount_minor, currency, status, provider_token, created_by)
+      (provider, provider_reference, mode, amount_minor, currency, status, provider_token_hash, created_by)
      values ('paytr', $1, $2, 100, 'TRY', 'pending', $3, $4)`,
-    [merchantOid, mode, String(payload.token), actor],
+    [merchantOid, mode, createHash("sha256").update(String(payload.token)).digest("hex"), actor],
   )
   return {
     status: "connection_verified" as const,

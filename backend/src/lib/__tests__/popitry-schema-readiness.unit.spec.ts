@@ -94,7 +94,12 @@ describe("Popitry schema readiness", () => {
 
   it("recognizes Supabase direct and pooler database URLs only", () => {
     expect(isCanonicalSupabaseDatabase("postgresql://user:pass@db.xakkmdhjsfajsgqbeqdt.supabase.co:5432/postgres")).toBe(true)
-    expect(isCanonicalSupabaseDatabase("postgresql://user:pass@aws-0-us-east-1.pooler.supabase.com:6543/postgres")).toBe(true)
+    expect(isCanonicalSupabaseDatabase("postgresql://postgres.xakkmdhjsfajsgqbeqdt:pass@aws-0-us-east-1.pooler.supabase.com:6543/postgres")).toBe(true)
+    expect(isCanonicalSupabaseDatabase("postgresql://postgres.wrong-project:pass@aws-0-us-east-1.pooler.supabase.com:6543/postgres")).toBe(true)
+    expect(isCanonicalSupabaseDatabase("postgresql://user:pass@db.xakkmdhjsfajsgqbeqdt.supabase.co:5432/postgres", "xakkmdhjsfajsgqbeqdt")).toBe(true)
+    expect(isCanonicalSupabaseDatabase("postgresql://user:pass@db.wrong-project.supabase.co:5432/postgres", "xakkmdhjsfajsgqbeqdt")).toBe(false)
+    expect(isCanonicalSupabaseDatabase("postgresql://postgres.xakkmdhjsfajsgqbeqdt:pass@aws-0-us-east-1.pooler.supabase.com:6543/postgres", "xakkmdhjsfajsgqbeqdt")).toBe(true)
+    expect(isCanonicalSupabaseDatabase("postgresql://postgres.wrong-project:pass@aws-0-us-east-1.pooler.supabase.com:6543/postgres", "xakkmdhjsfajsgqbeqdt")).toBe(false)
     expect(isCanonicalSupabaseDatabase("postgresql://user:pass@localhost:5432/postgres")).toBe(false)
     expect(isCanonicalSupabaseDatabase(undefined)).toBe(false)
   })

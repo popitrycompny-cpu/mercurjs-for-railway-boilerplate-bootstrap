@@ -2,6 +2,7 @@
 import { defineConfig, loadEnv } from '@medusajs/framework/utils'
 import { resolveStorageConfig } from './src/config/storage'
 import { resolveRuntimeSecurityConfig } from './src/config/runtime-security'
+import { getPopitryDbSslConfig } from './src/lib/popitry-db'
 
 loadEnv(process.env.NODE_ENV || 'development', process.cwd())
 const storage = resolveStorageConfig()
@@ -23,9 +24,7 @@ module.exports = defineConfig({
     ...(process.env.NODE_ENV === 'production' ? {
       databaseDriverOptions: {
         connection: {
-          ssl: process.env.DATABASE_SSL === 'false'
-            ? false
-            : { rejectUnauthorized: false }
+          ssl: getPopitryDbSslConfig()
         }
       }
     } : {}),

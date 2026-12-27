@@ -95,7 +95,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          grep -Eq '^ENV NODE_ENV=production$' Dockerfile
+          grep -Fq 'ENV NODE_ENV=production' Dockerfile
+          grep -Fq 'NODE_ENV=production pnpm start' Dockerfile
           grep -Fq "!process.env.REDIS_URL?.trim() && 'REDIS_URL'" medusa-config.ts
           grep -Fq "!process.env.DATABASE_URL?.trim() && 'DATABASE_URL'" medusa-config.ts
           grep -Fq "!jwtSecret && 'JWT_SECRET'" medusa-config.ts

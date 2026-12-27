@@ -3,13 +3,33 @@ import { assessPopitrySchemaReadiness, isCanonicalSupabaseDatabase } from "../po
 describe("Popitry schema readiness", () => {
   const legacyOnly = {
     medusaProduct: false,
+    medusaProductVariant: false,
     medusaOrder: false,
     medusaCustomer: false,
     medusaSeller: false,
+    medusaInventoryItem: false,
+    medusaProductCategory: false,
+    medusaPaymentCollection: false,
     legacyProducts: true,
     legacyOrders: true,
     legacyUsers: true,
     legacyStores: true,
+    migrationState: "not_started",
+  }
+
+  const medusaReady = {
+    medusaProduct: true,
+    medusaProductVariant: true,
+    medusaOrder: true,
+    medusaCustomer: true,
+    medusaSeller: true,
+    medusaInventoryItem: true,
+    medusaProductCategory: true,
+    medusaPaymentCollection: true,
+    legacyProducts: false,
+    legacyOrders: false,
+    legacyUsers: false,
+    legacyStores: false,
     migrationState: "not_started",
   }
 
@@ -23,11 +43,11 @@ describe("Popitry schema readiness", () => {
 
   it("requires a verified data migration before cutover when both schemas exist", () => {
     const result = assessPopitrySchemaReadiness({
-      ...legacyOnly,
-      medusaProduct: true,
-      medusaOrder: true,
-      medusaCustomer: true,
-      medusaSeller: true,
+      ...medusaReady,
+      legacyProducts: true,
+      legacyOrders: true,
+      legacyUsers: true,
+      legacyStores: true,
       migrationState: "running",
     })
     expect(result.medusaCoreSchemaReady).toBe(true)
@@ -37,31 +57,27 @@ describe("Popitry schema readiness", () => {
 
   it("allows cutover only after the migration marker is verified", () => {
     const result = assessPopitrySchemaReadiness({
-      ...legacyOnly,
-      medusaProduct: true,
-      medusaOrder: true,
-      medusaCustomer: true,
-      medusaSeller: true,
+      ...medusaReady,
+      legacyProducts: true,
+      legacyOrders: true,
+      legacyUsers: true,
+      legacyStores: true,
       migrationState: "verified",
     })
     expect(result.dataMigrationRequired).toBe(false)
     expect(result.readyForCommerce).toBe(true)
   })
 
-  it("allows a clean Medusa installation without legacy tables", () => {
-    const result = assessPopitrySchemaReadiness({
-      medusaProduct: true,
-      medusaOrder: true,
-      medusaCustomer: true,
-      medusaSeller: false,
-      legacyProducts: false,
-      legacyOrders: false,
-      legacyUsers: false,
-      legacyStores: false,
-      migrationState: "not_started",
-    })
-    expect(result.readyForCommerce).toBe(true)
+  it("requires the MercurJS seller module for marketplace readiness", () => {
+    const result = assessPopitrySchemaReadiness({ ...medusaReady, medusaSeller: false })
     expect(result.sellerModuleReady).toBe(false)
+    expect(result.readyForCommerce).toBe(false)
+  })
+
+  it("reports payment-module readiness separately from the commerce core", () => {
+    const result = assessPopitrySchemaReadiness({ ...medusaReady, medusaPaymentCollection: false })
+    expect(result.readyForCommerce).toBe(true)
+    expect(result.paymentModuleReady).toBe(false)
   })
 
   it("recognizes Supabase direct and pooler database URLs only", () => {

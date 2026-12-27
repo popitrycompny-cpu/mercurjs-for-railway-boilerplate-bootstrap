@@ -235,10 +235,7 @@ export abstract class PopitryPaymentProviderBase extends AbstractPaymentProvider
       await client.query("begin")
       const locked = await client.query("select * from public.popitry_payment_transactions where id = $1 for update", [transaction.id])
       const row = locked.rows[0]
-      if (!row || !["paid", "partially_refunded"].includes(String(row.status)) ||
-        Number(row.refunded_amount_minor) + Number(row.pending_refund_amount_minor) + amountMinor > Number(row.amount_minor)) {
-        throw new Error("İade tutarı kalan tahsilat tutarını aşamaz veya ödeme iade için uygun değil.")
-      }
+      if (!row) throw new Error("İade edilecek ödeme kaydı bulunamadı.")
       const existing = await client.query(
         "select id, status from public.popitry_payment_refunds where provider = $1 and idempotency_key = $2 limit 1",
         [this.providerKey, idempotencyKey],
@@ -249,6 +246,10 @@ export abstract class PopitryPaymentProviderBase extends AbstractPaymentProvider
           return { refundId: String(existing.rows[0].id), alreadySucceeded: true }
         }
         throw new Error("Bu iade isteği daha önce başlatılmış; sağlayıcı durumu uzlaştırılmadan tekrar gönderilmeyecek.")
+      }
+      if (!["paid", "partially_refunded"].includes(String(row.status)) ||
+        Number(row.refunded_amount_minor) + Number(row.pending_refund_amount_minor) + amountMinor > Number(row.amount_minor)) {
+        throw new Error("İade tutarı kalan tahsilat tutarını aşamaz veya ödeme iade için uygun değil.")
       }
       const inserted = await client.query(
         "insert into public.popitry_payment_refunds (provider, provider_reference, idempotency_key, amount_minor, status) values ($1, $2, $3, $4, 'pending') returning id",

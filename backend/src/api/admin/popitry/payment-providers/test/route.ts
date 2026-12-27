@@ -1,9 +1,11 @@
-import { createHmac, randomBytes, randomUUID } from "node:crypto"
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { getPopitryDb } from "../../../../../lib/popitry-db"
 import { decryptIntegrationCredentials } from "../../../../../lib/popitry-integration-secrets"
-
-type Provider = "iyzico" | "paytr" | "stripe-connect"
+import {
+  testPaymentProvider,
+  type PaymentMode,
+  type PopitryPaymentProvider,
+} from "../../../../../lib/popitry-payment-provider-config"
 
 function actorId(req: AuthenticatedMedusaRequest) {
   return String(req.auth_context?.actor_id || "").trim()
@@ -11,213 +13,63 @@ function actorId(req: AuthenticatedMedusaRequest) {
 
 function safeMessage(value: unknown) {
   const message = String(value || "Sağlayıcı testi başarısız.")
-  return message.replace(/(?:apiKey|secretKey|merchantKey|merchantSalt|Authorization)\s*[:=]\s*[^\s,;]+/gi, "$1=[gizlendi]").slice(0, 500)
-}
-
-async function testIyzico(mode: string, credentials: Record<string, string>) {
-  const path = "/payment/iyzipos/checkoutform/initialize/auth/ecom"
-  const baseUrl = mode === "test" ? "https://sandbox-api.iyzipay.com" : "https://api.iyzipay.com"
-  const now = new Date().toISOString()
-  const conversationId = "popitry-test-" + randomUUID()
-  const callbackUrl = process.env.POPITRY_PAYMENT_TEST_CALLBACK_URL || (process.env.BACKEND_URL || "").replace(/\/$/, "") + "/hooks/popitry/payment-test/iyzico"
-  if (!callbackUrl.startsWith("https://")) throw new Error("POPITRY_PAYMENT_TEST_CALLBACK_URL must be a public HTTPS callback URL.")
-
-  const address = {
-    contactName: "Popitry Test",
-    city: "Istanbul",
-    country: "Turkey",
-    address: "Popitry sandbox payment test",
-    zipCode: "34000",
-  }
-  const body = {
-    locale: "tr",
-    conversationId,
-    price: "1.00",
-    paidPrice: "1.00",
-    currency: "TRY",
-    basketId: conversationId,
-    paymentGroup: "PRODUCT",
-    callbackUrl,
-    enabledInstallments: [1],
-    buyer: {
-      id: "POPITRY-TEST",
-      name: "Popitry",
-      surname: "Test",
-      gsmNumber: "+905555555555",
-      email: "payment-test@popitry.invalid",
-      identityNumber: "11111111111",
-      lastLoginDate: now,
-      registrationDate: now,
-      registrationAddress: address.address,
-      ip: "127.0.0.1",
-      city: address.city,
-      country: address.country,
-      zipCode: address.zipCode,
-    },
-    shippingAddress: address,
-    billingAddress: address,
-    basketItems: [{
-      id: "POPITRY-TEST-ITEM",
-      name: "Popitry payment provider test",
-      category1: "Test",
-      itemType: "PHYSICAL",
-      price: "1.00",
-    }],
-  }
-
-  const bodyText = JSON.stringify(body)
-  const randomKey = randomBytes(16).toString("hex")
-  const signature = createHmac("sha256", credentials.secretKey)
-    .update(randomKey + path + bodyText)
-    .digest("hex")
-  const authorization = "IYZWSv2 " + Buffer.from(
-    "apiKey:" + credentials.apiKey + ":" + randomKey + ":" + signature,
-  ).toString("base64")
-
-  const response = await fetch(baseUrl + path, {
-    method: "POST",
-    headers: {
-      authorization,
-      "content-type": "application/json",
-    },
-    body: bodyText,
-    signal: AbortSignal.timeout(15_000),
-  })
-  const payload = await response.json().catch(() => ({})) as Record<string, unknown>
-  if (!response.ok || payload.status !== "success" || typeof payload.paymentPageUrl !== "string") {
-    throw new Error(String(payload.errorMessage || payload.errorMessage || "iyzico test oturumu oluşturulamadı. API anahtarı, gizli anahtar ve mod kontrol edilmeli."))
-  }
-  return {
-    status: "connection_verified" as const,
-    message: "iyzico API kimlik bilgileri doğrulandı; 1,00 TL test ödeme oturumu oluşturuldu. Ödeme tamamlanmadan tam ödeme akışı doğrulanmış sayılmaz.",
-    checkoutUrl: payload.paymentPageUrl,
-    conversationId,
-  }
-}
-
-async function testPaytr(mode: string, credentials: Record<string, string>, requestIp: string) {
-  const merchantId = credentials.merchantId
-  const merchantKey = credentials.merchantKey
-  const merchantSalt = credentials.merchantSalt
-  const merchantOid = "POPITRYTEST" + Date.now().toString(36).toUpperCase() + randomBytes(4).toString("hex").toUpperCase()
-  const email = "payment-test@popitry.invalid"
-  const userBasket = Buffer.from(JSON.stringify([["Popitry payment provider test", "1.00", 1]])).toString("base64")
-  const paymentAmount = "100"
-  const noInstallment = "0"
-  const maxInstallment = "0"
-  const currency = "TL"
-  const testMode = mode === "test" ? "1" : "0"
-  const hashText = merchantId + requestIp + merchantOid + email + paymentAmount + userBasket + noInstallment + maxInstallment + currency + testMode
-  const token = createHmac("sha256", merchantKey)
-    .update(hashText + merchantSalt)
-    .digest("base64")
-
-  const backendUrl = (process.env.BACKEND_URL || "").replace(/\/$/, "")
-  const okUrl = process.env.POPITRY_PAYMENT_TEST_SUCCESS_URL || backendUrl + "/admin/popitry-control"
-  const failUrl = process.env.POPITRY_PAYMENT_TEST_FAILURE_URL || backendUrl + "/admin/popitry-control"
-  if (!okUrl.startsWith("https://") || !failUrl.startsWith("https://")) {
-    throw new Error("PayTR test yönlendirme adresleri HTTPS olmalıdır.")
-  }
-
-  const form = new URLSearchParams({
-    merchant_id: merchantId,
-    user_ip: requestIp,
-    merchant_oid: merchantOid,
-    email,
-    payment_amount: paymentAmount,
-    paytr_token: token,
-    user_basket: userBasket,
-    debug_on: "0",
-    no_installment: noInstallment,
-    max_installment: maxInstallment,
-    user_name: "Popitry Test",
-    user_address: "Popitry sandbox payment test",
-    user_phone: "05555555555",
-    merchant_ok_url: okUrl,
-    merchant_fail_url: failUrl,
-    timeout_limit: "30",
-    currency,
-    test_mode: testMode,
-    lang: "tr",
-  })
-
-  const response = await fetch("https://www.paytr.com/odeme/api/get-token", {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: form.toString(),
-    signal: AbortSignal.timeout(15_000),
-  })
-  const payload = await response.json().catch(() => ({})) as Record<string, unknown>
-  if (!response.ok || payload.status !== "success" || typeof payload.token !== "string") {
-    throw new Error(String(payload.reason || payload.msg || "PayTR test oturumu oluşturulamadı. Mağaza bilgileri ve mod kontrol edilmeli."))
-  }
-  return {
-    status: "connection_verified" as const,
-    message: "PayTR API kimlik bilgileri doğrulandı; 1,00 TL test iframe oturumu oluşturuldu. Ödeme tamamlanmadan tam ödeme akışı doğrulanmış sayılmaz.",
-    checkoutUrl: "https://www.paytr.com/odeme/guvenli/" + payload.token,
-    merchantOid,
-  }
-}
-
-async function testStripe(mode: string, credentials: Record<string, string>) {
-  const secretKey = credentials.secretKey
-  const expectedPrefix = mode === "test" ? "sk_test_" : "sk_live_"
-  if (!secretKey.startsWith(expectedPrefix)) {
-    throw new Error(mode === "test" ? "Test modu için sk_test_ anahtarı gir." : "Canlı modu için sk_live_ anahtarı gir.")
-  }
-  if (!credentials.webhookSecret.startsWith("whsec_")) {
-    throw new Error("Stripe webhook signing secret whsec_ ile başlamalı.")
-  }
-  const response = await fetch("https://api.stripe.com/v1/balance", {
-    headers: { authorization: "Bearer " + secretKey },
-    signal: AbortSignal.timeout(15_000),
-  })
-  const payload = await response.json().catch(() => ({})) as Record<string, unknown>
-  if (!response.ok) {
-    const error = payload.error as Record<string, unknown> | undefined
-    throw new Error(String(error?.message || "Stripe API kimlik doğrulaması başarısız."))
-  }
-  return {
-    status: "connection_verified" as const,
-    message: "Stripe API anahtarı doğrulandı. Webhook imzası, ayrı bir gerçek webhook teslimatıyla doğrulanmalıdır.",
-    checkoutUrl: null,
-  }
+  return message
+    .replace(/(apiKey|secretKey|merchantKey|merchantSalt|Authorization)\s*[:=]\s*[^\s,;]+/gi, "$1=[gizlendi]")
+    .slice(0, 500)
 }
 
 export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse) {
   const actor = actorId(req)
   if (!actor) return res.status(401).json({ message: "Mercury yönetici oturumu gerekli." })
+
   const body = (req.body || {}) as Record<string, unknown>
-  const provider = String(body.provider || "") as Provider
+  const provider = String(body.provider || "") as PopitryPaymentProvider
   if (!["iyzico", "paytr", "stripe-connect"].includes(provider)) {
     return res.status(400).json({ message: "Desteklenmeyen ödeme sağlayıcısı." })
+  }
+  if (provider === "stripe-connect") {
+    return res.status(409).json({
+      message: "Stripe Connect'in mevcut Mercur 1.5.3 payout eklentisi anahtarları başlangıç ortamından okuyor. Dinamik Mercury Admin bağlantısı tamamlanmadan bu ayar etkinleştirilemez.",
+      code: "DYNAMIC_ADAPTER_NOT_READY",
+    })
   }
 
   const db = getPopitryDb()
   try {
     const found = await db.query(
-      `select mode, credentials_ciphertext, credentials_iv
+      `select mode, credentials_ciphertext, credentials_iv, last_tested_at
          from public.popitry_payment_provider_configs
-        where provider = $1 limit 1`,
+        where provider = $1
+        limit 1`,
       [provider],
     )
     const row = found.rows[0]
     if (!row?.credentials_ciphertext || !row?.credentials_iv) {
       return res.status(404).json({ message: "Önce sağlayıcı API bilgilerini kaydet." })
     }
-    const credentials = decryptIntegrationCredentials(String(row.credentials_ciphertext), String(row.credentials_iv))
-    const mode = String(row.mode || "test")
-    const forwarded = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim()
-    const requestIp = forwarded || String(req.ip || "")
-    if (provider === "paytr" && (!requestIp || requestIp === "::1" || requestIp === "127.0.0.1")) {
-      return res.status(400).json({ message: "PayTR test isteği için gerçek istemci IP adresi alınamadı." })
+    if (row.last_tested_at && Date.now() - new Date(row.last_tested_at).getTime() < 15_000) {
+      return res.status(429).json({ message: "Güvenlik için bağlantı testi arasında 15 saniye bekle." })
     }
 
-    let result
-    if (provider === "iyzico") result = await testIyzico(mode, credentials)
-    else if (provider === "paytr") result = await testPaytr(mode, credentials, requestIp)
-    else result = await testStripe(mode, credentials)
+    const credentials = decryptIntegrationCredentials(
+      String(row.credentials_ciphertext),
+      String(row.credentials_iv),
+    )
+    const mode = String(row.mode || "test") as PaymentMode
+    const forwardedHeader = req.headers["x-forwarded-for"]
+    const forwarded = (Array.isArray(forwardedHeader) ? forwardedHeader[0] : String(forwardedHeader || ""))
+      .split(",")[0]
+      .trim()
+    const requestIp = forwarded || String(req.ip || "")
 
+    await db.query(
+      `insert into public.popitry_payment_provider_audit
+        (provider, actor_id, action, mode, enabled, credential_changed, request_id)
+       values ($1, $2, 'test_started', $3, false, false, $4)`,
+      [provider, actor, mode, String(req.headers["x-request-id"] || "").slice(0, 128) || null],
+    )
+
+    const result = await testPaymentProvider(provider, mode, credentials, requestIp)
     await db.query(
       `update public.popitry_payment_provider_configs
           set last_test_status = $2,
@@ -230,13 +82,13 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
     )
     await db.query(
       `insert into public.popitry_payment_provider_audit
-        (provider, actor_id, action, mode, enabled, credential_changed)
-       select provider, $2, 'test_succeeded', mode, enabled, false
-         from public.popitry_payment_provider_configs
-        where provider = $1`,
-      [provider, actor],
+        (provider, actor_id, action, mode, enabled, credential_changed, request_id)
+       values ($1, $2, 'test_succeeded', $3, false, false, $4)`,
+      [provider, actor, mode, String(req.headers["x-request-id"] || "").slice(0, 128) || null],
     )
-    return res.status(200).json(result)
+
+    // Never return checkout tokens, iframe URLs, provider credentials, or signed payloads.
+    return res.status(200).json({ status: result.status, message: result.message })
   } catch (error) {
     const message = safeMessage(error instanceof Error ? error.message : "Sağlayıcı testi başarısız.")
     await db.query(

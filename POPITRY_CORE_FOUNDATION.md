@@ -69,6 +69,8 @@ A successful connection test is not a completed test payment. The admin UI clear
 ## Required production environment
 
 - `DATABASE_URL`: must point to the canonical Supabase PostgreSQL database using a persistent connection or Supabase session pooler. Do not use the transaction pooler for this long-running Medusa service.
+- `DATABASE_SSL_REJECT_UNAUTHORIZED=true`: Supabase connections must verify TLS certificates. Do not disable TLS or certificate verification for the canonical Supabase database; provide a CA certificate if the runtime requires one.
+- `JWT_SECRET` and `COOKIE_SECRET`: independent, random secrets of at least 32 characters. Hosted/production startup now fails closed on missing, demo, weak, or identical values; local development retains the documented defaults.
 - `POPITRY_INTEGRATION_ENCRYPTION_KEY`: a unique base64-encoded 32-byte key, generated and stored only in the Mercury API's server-side environment.
 - `BACKEND_URL`: public HTTPS base URL of the Mercury API.
 - `POPITRY_PAYMENT_TEST_CALLBACK_URL`: public HTTPS callback URL for iyzico test sessions.

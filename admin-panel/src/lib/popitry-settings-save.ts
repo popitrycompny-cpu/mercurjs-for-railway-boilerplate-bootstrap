@@ -37,7 +37,7 @@ async function verify(
   }
 }
 
-const HOME_HEADER_FIELDS = ["brandName", "searchPlaceholder", "showFavorites", "showNotifications", "showCart", "webWidgetOrder", "showHero", "showFeaturedProducts", "showCategories", "showRecentProducts", "webAnnouncementText", "webLogoUrl", "webFaviconUrl"]
+const HOME_HEADER_FIELDS = ["brandName", "searchPlaceholder", "showFavorites", "showNotifications", "showCart", "webWidgetOrder", "showHero", "showFeaturedProducts", "showCategories", "showRecentProducts", "heroProductId", "heroSideProductId", "webAnnouncementText", "webLogoUrl", "webFaviconUrl"]
 
 // Persist through the real Adminium API, then independently read its saved
 // settings and the Commerce public settings. The preview iframe is not a write path.

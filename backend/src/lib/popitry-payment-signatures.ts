@@ -79,3 +79,20 @@ export function verifyPaytrCallback(input: {
   const receivedBytes = Buffer.from(input.receivedHash)
   return expectedBytes.length === receivedBytes.length && timingSafeEqual(expectedBytes, receivedBytes)
 }
+
+export function verifyStripeWebhookSignature(rawBody: Uint8Array, header: string, secret: string, nowSeconds = Math.floor(Date.now() / 1000)): boolean {
+  const parts = header.split(",").map((part) => part.trim())
+  const timestamp = parts.find((part) => part.startsWith("t="))?.slice(2)
+  const signatures = parts.filter((part) => part.startsWith("v1=")).map((part) => part.slice(3))
+  if (!timestamp || !signatures.length) return false
+  const timestampNumber = Number(timestamp)
+  if (!Number.isFinite(timestampNumber) || Math.abs(nowSeconds - timestampNumber) > 300) return false
+  const expected = createHmac("sha256", secret)
+    .update(timestamp + "." + Buffer.from(rawBody).toString("utf8"))
+    .digest("hex")
+  const expectedBytes = Buffer.from(expected)
+  return signatures.some((signature) => {
+    const receivedBytes = Buffer.from(signature)
+    return expectedBytes.length === receivedBytes.length && timingSafeEqual(expectedBytes, receivedBytes)
+  })
+}

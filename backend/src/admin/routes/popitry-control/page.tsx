@@ -100,6 +100,7 @@ const PopitryControlCenterPage = () => {
   const statusLabel = (status: string) => {
     if (status === "connection_verified") return "Bağlantı doğrulandı"
     if (status === "test_payment_verified") return "Test ödemesi doğrulandı"
+    if (status === "webhook_verified") return "Webhook doğrulandı"
     if (status === "failed") return "Test başarısız"
     return "Test edilmedi"
   }

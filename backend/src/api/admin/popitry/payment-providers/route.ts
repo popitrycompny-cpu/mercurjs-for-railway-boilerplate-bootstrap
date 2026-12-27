@@ -127,12 +127,14 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
       }
     }
 
-    const allowedTestStatuses = mode === "live" && provider !== "stripe-connect"
-      ? ["test_payment_verified"]
-      : ["connection_verified", "test_payment_verified"]
+    const allowedTestStatuses = mode === "live"
+      ? (provider === "stripe-connect" ? ["webhook_verified"] : ["test_payment_verified"])
+      : ["connection_verified", "test_payment_verified", "webhook_verified"]
     if (enabled && (!allowedTestStatuses.includes(String(existing?.last_test_status || "")) || suppliedCredentials || mode !== String(existing?.mode || ""))) {
-      return res.status(409).json({ message: mode === "live" && provider !== "stripe-connect"
-        ? "Canlı ödeme sağlayıcısını etkinleştirmeden önce bu canlı kimlik bilgileriyle 1,00 TL test ödemesi tamamlanmalı."
+      return res.status(409).json({ message: mode === "live" && provider === "stripe-connect"
+        ? "Stripe Connect canlı modunu etkinleştirmeden önce Stripe panelinden test webhook gönder ve imzasını doğrula."
+        : mode === "live"
+          ? "Canlı ödeme sağlayıcısını etkinleştirmeden önce bu canlı kimlik bilgileriyle 1,00 TL test ödemesi tamamlanmalı."
         : "Sağlayıcıyı etkinleştirmeden önce mevcut mod ve kayıtlı kimlik bilgileriyle bağlantı testi başarılı olmalı. Önce kaydet, sonra test et, en son etkinleştir." })
     }
 

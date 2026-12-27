@@ -5,7 +5,8 @@ import { Link } from "react-router-dom"
 import { sdk } from "../../lib/client"
 
 const CANVAS_URL = "https://popitry-canvas-studio.pages.dev"
-// The legacy Supabase function slug is retained for API compatibility; no Adminium UI is used.\nconst POPITRY_AUTH_API_URL = "https://xakkmdhjsfajsgqbeqdt.supabase.co/functions/v1/adminium-api"
+// The legacy Supabase function slug is retained for API compatibility; no Adminium UI is used.
+const POPITRY_AUTH_API_URL = "https://xakkmdhjsfajsgqbeqdt.supabase.co/functions/v1/adminium-api"
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_BOcuwjz6IVhXDnEozivW7g__3ef4xFw"
 
 type SsoResponse = {

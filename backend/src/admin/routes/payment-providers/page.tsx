@@ -79,7 +79,7 @@ function ProviderCard({ provider }: { provider: PaymentProvider }) {
       setNotice("Ayarlar güvenli biçimde kaydedildi. Değişen anahtar veya mod için yeniden bağlantı testi yap.")
       await queryClient.invalidateQueries({ queryKey })
     },
-    onError: (error: Error) => setNotice(error.message || "Ayarlar kaydedilemedi."),
+    onError: (error: unknown) => setNotice(error instanceof Error ? error.message : "Ayarlar kaydedilemedi."),
   })
 
   const testMutation = useMutation({
@@ -91,7 +91,7 @@ function ProviderCard({ provider }: { provider: PaymentProvider }) {
       setNotice(result?.message || "Bağlantı testi tamamlandı.")
       await queryClient.invalidateQueries({ queryKey })
     },
-    onError: (error: Error) => setNotice(error.message || "Bağlantı testi başarısız."),
+    onError: (error: unknown) => setNotice(error instanceof Error ? error.message : "Bağlantı testi başarısız."),
   })
 
   const credentialsChanged = Object.values(credentials).some((value) => value.trim().length > 0)

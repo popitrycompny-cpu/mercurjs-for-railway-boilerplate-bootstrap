@@ -5,8 +5,8 @@ import { Link } from "react-router-dom"
 import { sdk } from "../../lib/client"
 
 const CANVAS_URL = "https://fluttercanvas-studio.pages.dev"
-const ADMINIUM_FUNCTION_URL = "https://xakkmdhjsfajsgqbeqdt.supabase.co/functions/v1/adminium-api"
-const ADMINIUM_PUBLISHABLE_KEY = "sb_publishable_BOcuwjz6IVhXDnEozivW7g__3ef4xFw"
+const POPITRY_CORE_API_URL = "https://xakkmdhjsfajsgqbeqdt.supabase.co/functions/v1/popitry-core-api"
+const POPITRY_CORE_PUBLISHABLE_KEY = "sb_publishable_BOcuwjz6IVhXDnEozivW7g__3ef4xFw"
 
 type SsoResponse = {
   token?: string
@@ -65,10 +65,10 @@ export const PopitryEditorPage = () => {
     setBusy(true)
     setError("")
     try {
-      const response = await fetch(ADMINIUM_FUNCTION_URL + "/api/auth/login/2fa", {
+      const response = await fetch(POPITRY_CORE_API_URL + "/api/auth/login/2fa", {
         method: "POST",
         headers: {
-          apikey: ADMINIUM_PUBLISHABLE_KEY,
+          apikey: POPITRY_CORE_PUBLISHABLE_KEY,
           "content-type": "application/json",
           accept: "application/json",
         },

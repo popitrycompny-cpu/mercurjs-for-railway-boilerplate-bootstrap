@@ -1,11 +1,13 @@
 import { Badge, Button, Container, Heading, Skeleton, Text } from "@medusajs/ui"
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useCallback, useEffect, useRef, useState } from "react"
 
 import { backendUrl, sdk } from "../../lib/client"
 import { readMercuryHealth } from "../../lib/mercury-health"
 import { visibleRecords, mayManageRecord } from "../../lib/production-records"
 import { layoutPayload, moveWidget, readWidgetLayout } from "../../lib/popitry-web-widget-layout"
+import { getPlusWidgetOrder, loadPlusWidgetLayout, publishPlusWidgetOrder, readPublishedPlusLayout } from "../../lib/popitry-plus-layout"
+import type { PlusLayoutPage } from "../../lib/popitry-plus-layout"
 import { readPublicHeroCatalog } from "../../lib/popitry-hero-products"
 import { appendMerchandiseId, MAX_FEATURED_PRODUCTS, MAX_HOME_CATEGORIES, readPublicHomeCategories } from "../../lib/popitry-home-merchandising"
 import type { MerchandiseOption } from "../../lib/popitry-home-merchandising"
@@ -28,6 +30,7 @@ const PUBLIC_SETTINGS_URL = "https://xakkmdhjsfajsgqbeqdt.supabase.co/functions/
 const PUBLIC_PRODUCTS_URL = new URL("../products/public", PUBLIC_SETTINGS_URL).href
 const PUBLIC_BANNERS_URL = new URL("../banners/active", PUBLIC_SETTINGS_URL).href
 const PUBLIC_CATEGORIES_URL = new URL("../categories/home", PUBLIC_SETTINGS_URL).href
+const PUBLIC_PLUS_LAYOUT_URL = new URL("../pages/home-plus", PUBLIC_SETTINGS_URL).href
 
 const ORIGINAL_WEB_WIDGETS = [
   ["mosaic-1", "Ürün mozaiği 1"], ["store", "Mağaza vitrini"], ["duo-1", "İkili ürün kartı 1"],
@@ -562,6 +565,27 @@ const PopitryControlCenterPage = () => {
   const [headerShowCart, setHeaderShowCart] = useState(true)
   const [webWidgetOrder, setWebWidgetOrder] = useState<string[]>([])
   const [webOrderTouched, setWebOrderTouched] = useState(false)
+  const [plusPage, setPlusPage] = useState<PlusLayoutPage | null>(null)
+  const [plusWidgetTouched, setPlusWidgetTouched] = useState(false)
+  const [plusWidgetBusy, setPlusWidgetBusy] = useState(false)
+  const [plusNeedsReload, setPlusNeedsReload] = useState(false)
+  const [plusWidgetMessage, setPlusWidgetMessage] = useState("")
+  const plusOperation = useRef(0)
+  const plusFlight = useRef<number | null>(null)
+  const plusTokenRef = useRef(adminToken)
+  plusTokenRef.current = adminToken
+  const queryClient = useQueryClient()
+  useEffect(() => {
+    plusOperation.current++
+    plusFlight.current = null
+    setPlusPage(null)
+    setPlusWidgetTouched(false)
+    setPlusWidgetBusy(false)
+    setPlusNeedsReload(false)
+    setPlusWidgetMessage("")
+    setWebWidgetOrder([])
+    return () => { plusOperation.current++; plusFlight.current = null }
+  }, [adminToken])
   const [webShowHero, setWebShowHero] = useState(true)
   const [webShowFeaturedProducts, setWebShowFeaturedProducts] = useState(true)
   const [webShowCategories, setWebShowCategories] = useState(true)
@@ -788,6 +812,38 @@ const PopitryControlCenterPage = () => {
     }
     return payload as T
   }
+
+  // Use only the current existing Mercury session; a delayed response must
+  // not clear a different session or trigger a subsequent publication.
+  async function plusAdminRequest(session: string, endpoint: string, method: "GET" | "POST", body?: unknown): Promise<unknown> {
+    const current = () => plusTokenRef.current === session && getPopitryAdminToken() === session
+    if (!current()) throw new Error("Yönetici oturumu değişti.")
+    const response = await fetch(ADMINIUM_FUNCTION_URL + endpoint, {
+      method, headers: { apikey: ADMINIUM_PUBLISHABLE_KEY, authorization: "Bearer " + session, accept: "application/json", ...(body !== undefined ? {"content-type": "application/json"} : {}) },
+      ...(body !== undefined ? {body: JSON.stringify(body)} : {}),
+      credentials: "omit", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(15_000),
+    })
+    const payload = await response.json().catch(() => ({}))
+    if (!current()) throw new Error("Yönetici oturumu değişti.")
+    if (response.status === 401) {
+      clearPopitryAdminToken()
+      ssoAutoAttempted.current = false
+      setAdminToken(null)
+      throw new Error("Yönetici oturumu sona erdi. Yeniden bağlan.")
+    }
+    if (!response.ok) throw new Error(payload?.message || "Plus düzen API'si yanıt vermedi.")
+    return payload
+  }
+  const plusLayoutQuery = useQuery({
+    queryKey: ["popitry-control-center", "plus-widget-revision", adminToken],
+    enabled: Boolean(adminToken),
+    staleTime: Infinity, refetchOnWindowFocus: false, refetchOnReconnect: false, retry: false,
+    queryFn: () => {
+      const session = adminToken
+      if (!session) throw new Error("Yönetici oturumu gerekli.")
+      return loadPlusWidgetLayout((path, method, body) => plusAdminRequest(session, path, method, body))
+    },
+  })
 
   const {
     data: dashboard,
@@ -1265,7 +1321,6 @@ const PopitryControlCenterPage = () => {
     setHeaderShowCart(header.showCart !== false)
     if (!webOrderTouched) {
       const layout = readWidgetLayout(header, ORIGINAL_WEB_ORDER, [])
-      setWebWidgetOrder(layout.order)
       setWebShowHero(layout.showHero)
       setWebShowFeaturedProducts(layout.showFeaturedProducts)
       setWebShowCategories(layout.showCategories)
@@ -1305,6 +1360,71 @@ const PopitryControlCenterPage = () => {
     setCodEnabled(cod.enabled !== false)
     setCodMaxOrderTotal(String(Number(cod.maxOrderTotal || 0)))
   }, [siteSettings])
+
+  useEffect(() => {
+    if (!adminToken || plusWidgetTouched || plusWidgetBusy || plusNeedsReload || !plusLayoutQuery.data) return
+    const current = plusLayoutQuery.data
+    setPlusPage(current)
+    if (current.status !== "EMPTY") setWebWidgetOrder(getPlusWidgetOrder(current))
+    else if (siteSettings?.settings) setWebWidgetOrder(readWidgetLayout(siteSettings.settings.homeHeader, ORIGINAL_WEB_ORDER, []).order)
+  }, [adminToken, plusLayoutQuery.data, plusWidgetTouched, plusWidgetBusy, plusNeedsReload, siteSettings])
+
+  const plusControlDisabled = !adminToken || !plusPage || plusWidgetBusy || plusNeedsReload ||
+    (plusPage.status === "EMPTY" && (!siteSettings?.settings || siteSettingsError))
+
+  const reloadPlusWidgets = async () => {
+    const session=adminToken
+    if (!session || plusFlight.current !== null) return
+    const operation=++plusOperation.current
+    plusFlight.current=operation
+    const current=()=>plusOperation.current===operation && plusTokenRef.current===session && getPopitryAdminToken()===session
+    setPlusWidgetBusy(true)
+    setPlusWidgetMessage("")
+    try {
+      const loaded = await plusLayoutQuery.refetch()
+      if (!current()) return
+      if (loaded.isError || !loaded.data) throw new Error("Güncel Plus revizyonu alınamadı.")
+      setPlusPage(loaded.data)
+      setWebWidgetOrder(loaded.data.status==="EMPTY" ? readWidgetLayout(siteSettings?.settings?.homeHeader, ORIGINAL_WEB_ORDER, []).order : getPlusWidgetOrder(loaded.data))
+      setPlusNeedsReload(false)
+      setPlusWidgetTouched(false)
+      setPlusWidgetMessage("Güncel revizyon yüklendi.")
+    } catch (error) {
+      if (current()) { setPlusPage(null); setPlusNeedsReload(true); setPlusWidgetMessage(error instanceof Error?error.message:"Plus düzeni alınamadı.") }
+    } finally {
+      if (plusFlight.current===operation) { plusFlight.current=null; setPlusWidgetBusy(false) }
+    }
+  }
+
+  const savePlusWidgets = async () => {
+    const session=adminToken
+    if (!session || !plusPage || plusControlDisabled || plusFlight.current!==null || (!plusWidgetTouched && plusPage.status!=="DRAFT")) return
+    const operation=++plusOperation.current
+    plusFlight.current=operation
+    const current=()=>plusOperation.current===operation && plusTokenRef.current===session && getPopitryAdminToken()===session
+    setPlusWidgetBusy(true)
+    setPlusWidgetMessage("")
+    try {
+      const saved=await publishPlusWidgetOrder({
+        request:(path,method,body)=>plusAdminRequest(session,path,method,body),
+        readPublished:()=>readPublishedPlusLayout(PUBLIC_PLUS_LAYOUT_URL),
+        isCurrent:current,current:plusPage,order:webWidgetOrder,
+      })
+      if (!current()) return
+      queryClient.setQueryData(["popitry-control-center","plus-widget-revision",session],saved)
+      setPlusPage(saved)
+      setPlusWidgetTouched(false)
+      setPlusWidgetMessage("Revizyon " + saved.revision + " müşteri API’sinden doğrulandı. Müşteri sayfasını yenile; görsel test ayrıca yapılır.")
+    } catch (error) {
+      if (current()) {
+        setPlusPage(null)
+        setPlusNeedsReload(true)
+        setPlusWidgetMessage((error instanceof Error?error.message:"Plus yayını doğrulanamadı.")+" Yeniden yazmadan önce sunucudan güncel revizyonu yükleyin.")
+      }
+    } finally {
+      if (plusFlight.current===operation) { plusFlight.current=null; setPlusWidgetBusy(false) }
+    }
+  }
 
   const saveLogisticsSettings = async () => {
     if (!adminToken) return
@@ -1468,10 +1588,14 @@ const PopitryControlCenterPage = () => {
     setWebLayoutBusy(true)
     setWebLayoutMessage("")
     try {
+      // Optional widget ordering has its own revision transaction. Core
+      // merchandising controls retain their verified site_settings route.
+      const layoutSettings = layoutPayload({ order: webWidgetOrder, showHero: webShowHero, showFeaturedProducts: webShowFeaturedProducts, showCategories: webShowCategories, showRecentProducts: webShowRecentProducts, heroProductId: webHeroProductId, heroSideProductId: webHeroSideProductId, featuredProductIds, homeCategoryIds })
+      Reflect.deleteProperty(layoutSettings.homeHeader, "webWidgetOrder")
       const result = await saveSiteSettings(
         (path, method, body) => adminRequest(path, method, body),
         () => readPublicSiteSettings(PUBLIC_SETTINGS_URL),
-        layoutPayload({ order: webWidgetOrder, showHero: webShowHero, showFeaturedProducts: webShowFeaturedProducts, showCategories: webShowCategories, showRecentProducts: webShowRecentProducts, heroProductId: webHeroProductId, heroSideProductId: webHeroSideProductId, featuredProductIds, homeCategoryIds }),
+        layoutSettings,
       )
       setWebLayoutMessage(formatSaveVerification(result))
       if (result.adminReadback && result.publicReadback) {
@@ -1486,7 +1610,6 @@ const PopitryControlCenterPage = () => {
   }
   const discardWebLayout = () => {
     const layout = readWidgetLayout(siteSettings?.settings?.homeHeader, ORIGINAL_WEB_ORDER, [])
-    setWebWidgetOrder(layout.order)
     setWebShowHero(layout.showHero)
     setWebShowFeaturedProducts(layout.showFeaturedProducts)
     setWebShowCategories(layout.showCategories)
@@ -2602,7 +2725,7 @@ const PopitryControlCenterPage = () => {
         </div>
         <div id="web-widget-editor" className="rounded-lg border p-3 flex flex-col gap-y-3">
           <Heading level="h3">Popitry web ve mobil ana sayfa düzenleyicisi</Heading>
-          <Text size="small" className="text-ui-fg-subtle">Kaynak HTML’nin ana ekran bölümlerini aç/kapat. Ek widget’ları isteğe bağlı ekleyip sürükleyerek veya oklarla sırala. Taslak önizleme kalıcı kayıt değildir; düzeni yayınladığında yönetim ve müşteri API’lerinden yeniden okunur.</Text>
+          <Text size="small" className="text-ui-fg-subtle">Kaynak HTML’nin ana bölümlerini ve ürün seçimlerini ayrı kaydet. Ek widget’lar bağımsız, sürümlü taslak olarak saklanır ve kesin revizyonla yayınlanır. Önizleme kalıcı kayıt değildir.</Text>
           <div className="flex flex-wrap gap-5 rounded-md border p-3 text-sm">
             <label className="flex items-center gap-2"><input type="checkbox" checked={webShowHero} disabled={webLayoutBusy} onChange={(event) => { setWebShowHero(event.target.checked); setWebOrderTouched(true) }} />Ana vitrin ve kampanyalar</label>
             <label className="flex items-center gap-2"><input type="checkbox" checked={webShowFeaturedProducts} disabled={webLayoutBusy} onChange={(event) => { setWebShowFeaturedProducts(event.target.checked); setWebOrderTouched(true) }} />Öne çıkan gerçek ürünler</label>
@@ -2635,30 +2758,37 @@ const PopitryControlCenterPage = () => {
               busy={webLayoutBusy || !webShowCategories} loading={homeCategoriesLoading && webShowCategories} error={homeCategoriesError} retry={() => { void refetchHomeCategories() }}
               onChange={next => { setHomeCategoryIds(next); setWebOrderTouched(true) }} />
           </div>
-          <Text size="xsmall" className="text-ui-fg-subtle">{webOrderTouched ? "Yayımlanmamış düzen değişiklikleri var." : "Kayıtlı düzen gösteriliyor."} Kampanya içeriği Banner yönetiminden, ürünler gerçek katalogdan gelir.</Text>
+          <Text size="xsmall" className="text-ui-fg-subtle">{webOrderTouched ? "Yayımlanmamış bölüm/ürün ayarları var." : "Kayıtlı bölüm/ürün ayarları gösteriliyor."} Kampanya içeriği Banner yönetiminden, ürünler gerçek katalogdan gelir.</Text>
           <Text size="small" weight="plus">İsteğe bağlı ek widget’lar</Text>
-          {webWidgetOrder.length === 0 ? <Text size="xsmall" className="text-ui-fg-subtle">Kaynak tasarımda ek widget yok. Aşağıdan seçip ekleyebilirsin.</Text> : null}
+          {webWidgetOrder.length === 0 ? <Text size="xsmall" className="text-ui-fg-subtle">Ek widget listesi boş.</Text> : null}
           <div className="grid gap-2 lg:grid-cols-2">
             {webWidgetOrder.map((id, index) => (
-              <div key={id} draggable={!webLayoutBusy} onDragStart={(event) => { dragWidget.current = id; event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", id) }}
-                onDragOver={(event) => { if (dragWidget.current && !webLayoutBusy) { event.preventDefault(); event.dataTransfer.dropEffect = "move" } }}
-                onDrop={(event) => { event.preventDefault(); const source = dragWidget.current; dragWidget.current = null; if (source && source !== id && !webLayoutBusy) { setWebWidgetOrder((current) => moveWidget(current, source, id)); setWebOrderTouched(true) } }}
+              <div key={id} draggable={!plusControlDisabled} onDragStart={(event) => { dragWidget.current = id; event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", id) }}
+                onDragOver={(event) => { if (dragWidget.current && !plusControlDisabled) { event.preventDefault(); event.dataTransfer.dropEffect = "move" } }}
+                onDrop={(event) => { event.preventDefault(); const source = dragWidget.current; dragWidget.current = null; if (source && source !== id && !plusControlDisabled) { setWebWidgetOrder((current) => moveWidget(current, source, id)); setPlusWidgetTouched(true) } }}
                 onDragEnd={() => { dragWidget.current = null }} className="flex items-center justify-between gap-2 rounded-md border p-2">
                 <span className="text-sm"><span aria-hidden="true" className="mr-2 cursor-grab">☰</span>{index + 1}. {ORIGINAL_WEB_WIDGETS.find(([key]) => key === id)?.[1] || id}</span>
                 <div className="flex gap-1">
-                  <Button size="small" variant="secondary" aria-label={id + " yukarı taşı"} disabled={webLayoutBusy || index === 0} onClick={() => { setWebWidgetOrder((current) => moveWidget(current, id, current[index - 1])); setWebOrderTouched(true) }}>↑</Button>
-                  <Button size="small" variant="secondary" aria-label={id + " aşağı taşı"} disabled={webLayoutBusy || index === webWidgetOrder.length - 1} onClick={() => { setWebWidgetOrder((current) => moveWidget(current, id, current[index + 1])); setWebOrderTouched(true) }}>↓</Button>
-                  <Button size="small" variant="secondary" disabled={webLayoutBusy} onClick={() => { setWebWidgetOrder((current) => current.filter((key) => key !== id)); setWebOrderTouched(true) }}>Gizle</Button>
+                  <Button size="small" variant="secondary" aria-label={id + " yukarı taşı"} disabled={plusControlDisabled || index === 0} onClick={() => { setWebWidgetOrder((current) => moveWidget(current, id, current[index - 1])); setPlusWidgetTouched(true) }}>↑</Button>
+                  <Button size="small" variant="secondary" aria-label={id + " aşağı taşı"} disabled={plusControlDisabled || index === webWidgetOrder.length - 1} onClick={() => { setWebWidgetOrder((current) => moveWidget(current, id, current[index + 1])); setPlusWidgetTouched(true) }}>↓</Button>
+                  <Button size="small" variant="secondary" disabled={plusControlDisabled} onClick={() => { setWebWidgetOrder((current) => current.filter((key) => key !== id)); setPlusWidgetTouched(true) }}>Gizle</Button>
                 </div>
               </div>
             ))}
           </div>
           <div className="flex flex-wrap gap-2">
             {ORIGINAL_WEB_WIDGETS.filter(([id]) => !webWidgetOrder.includes(id)).map(([id, label]) => (
-              <Button key={id} size="small" variant="secondary" disabled={webLayoutBusy} onClick={() => { setWebWidgetOrder((current) => [...current, id]); setWebOrderTouched(true) }}>+ {label}</Button>
+              <Button key={id} size="small" variant="secondary" disabled={plusControlDisabled} onClick={() => { setWebWidgetOrder((current) => [...current, id]); setPlusWidgetTouched(true) }}>+ {label}</Button>
             ))}
-            <Button size="small" variant="secondary" disabled={webLayoutBusy} onClick={() => { setWebWidgetOrder([]); setWebShowHero(true); setWebShowFeaturedProducts(true); setWebShowCategories(true); setWebShowRecentProducts(true); setWebHeroProductId(""); setWebHeroSideProductId(""); setFeaturedProductIds([]); setHomeCategoryIds([]); setWebOrderTouched(true) }}>Kaynak düzenini geri getir</Button>
+            <Button size="small" variant="secondary" disabled={plusControlDisabled} onClick={() => { setWebWidgetOrder([]); setPlusWidgetTouched(true) }}>Ek widget listesini temizle</Button>
           </div>
+          <div className="flex flex-wrap gap-2 items-center">
+            <Text size="xsmall" className="text-ui-fg-subtle">{plusPage ? (plusPage.status==="EMPTY" ? "Henüz ayrı Plus yayını yok; önceki ayar sırası korunuyor." : "Revizyon " + plusPage.revision + " · " + (plusPage.status==="DRAFT" ? "Sunucuda taslak" : "Yayınlanmış")) : "Plus revizyonu yüklenmedi. Eski ayar üzerinden yayın yapılamaz."} {plusWidgetTouched ? " Yerel değişiklik var." : ""}</Text>
+            <Button size="small" onClick={savePlusWidgets} isLoading={plusWidgetBusy} disabled={plusControlDisabled || (!plusWidgetTouched && plusPage?.status!=="DRAFT")}>Ek widget revizyonunu yayınla</Button>
+            <Button size="small" variant="secondary" disabled={!adminToken || plusWidgetBusy} onClick={reloadPlusWidgets}>Sunucudan yenile</Button>
+          </div>
+          {plusLayoutQuery.isError && !plusPage ? <Text size="xsmall" className="text-ui-fg-error">Plus revizyon API’si okunamadı. Yayın devre dışı.</Text> : null}
+          {plusWidgetMessage ? <Text size="xsmall" className="text-ui-fg-subtle">{plusWidgetMessage}</Text> : null}
           <div className="flex flex-wrap gap-2">
             <Button size="small" variant="secondary" onClick={() => { setWebPreviewConnected(false); setWebPreviewOpen((open) => !open) }}>{webPreviewOpen ? "Önizlemeyi kapat" : "Taslağı gerçek arayüzde önizle"}</Button>
             {[390, 768, 1440].map((width) => <Button key={width} size="small" variant="secondary" onClick={() => setWebPreviewWidth(width)}>{width === 390 ? "Telefon" : width === 768 ? "Tablet" : "Masaüstü"}</Button>)}
@@ -2671,9 +2801,10 @@ const PopitryControlCenterPage = () => {
           </div> : null}
           <div className="flex items-center flex-wrap gap-2">
             <Button size="small" onClick={saveWebLayout} isLoading={webLayoutBusy} disabled={!webOrderTouched || webLayoutBusy || siteSettingsLoading || siteSettingsError || !siteSettings?.settings || !adminToken}>
-              Ana sayfa düzenini yayınla
+              Bölüm ve ürün ayarlarını yayınla
             </Button>
-            <Button size="small" variant="secondary" onClick={discardWebLayout} disabled={!webOrderTouched || webLayoutBusy}>Taslağı iptal et</Button>
+            <Button size="small" variant="secondary" onClick={discardWebLayout} disabled={!webOrderTouched || webLayoutBusy}>Bölüm değişikliklerini iptal et</Button>
+            <Button size="small" variant="secondary" disabled={webLayoutBusy} onClick={() => { setWebShowHero(true); setWebShowFeaturedProducts(true); setWebShowCategories(true); setWebShowRecentProducts(true); setWebHeroProductId(""); setWebHeroSideProductId(""); setFeaturedProductIds([]); setHomeCategoryIds([]); setWebOrderTouched(true) }}>Kaynak bölüm ayarlarına dön</Button>
             {webLayoutMessage ? <Text size="small" className="text-ui-fg-subtle">{webLayoutMessage}</Text> : null}
           </div>
         </div>

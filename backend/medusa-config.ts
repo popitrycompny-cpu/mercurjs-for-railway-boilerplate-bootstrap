@@ -13,14 +13,11 @@ if (isProduction) {
   if (!databaseHost.endsWith('.supabase.co') && !databaseHost.endsWith('.pooler.supabase.com')) {
     throw new Error('Production DATABASE_URL must point to the canonical Supabase PostgreSQL project.')
   }
-  for (const key of ['STORE_CORS', 'ADMIN_CORS', 'AUTH_CORS', 'VENDOR_CORS', 'JWT_SECRET', 'COOKIE_SECRET', 'POPITRY_INTEGRATION_ENCRYPTION_KEY', 'BACKEND_URL', 'POPITRY_STORE_URL']) {
+  for (const key of ['STORE_CORS', 'ADMIN_CORS', 'AUTH_CORS', 'VENDOR_CORS', 'JWT_SECRET', 'COOKIE_SECRET', 'BACKEND_URL', 'POPITRY_STORE_URL']) {
     if (!process.env[key]?.trim()) throw new Error('Missing required production environment variable: ' + key)
   }
   if ((process.env.JWT_SECRET || '').length < 32 || (process.env.COOKIE_SECRET || '').length < 32) {
     throw new Error('JWT_SECRET and COOKIE_SECRET must each contain at least 32 characters in production.')
-  }
-  if (Buffer.from(process.env.POPITRY_INTEGRATION_ENCRYPTION_KEY || '', 'base64').length !== 32) {
-    throw new Error('POPITRY_INTEGRATION_ENCRYPTION_KEY must be base64-encoded 32-byte key material.')
   }
   for (const key of ['BACKEND_URL', 'POPITRY_STORE_URL']) {
     if (!process.env[key]?.startsWith('https://')) throw new Error(key + ' must be a public HTTPS URL in production.')

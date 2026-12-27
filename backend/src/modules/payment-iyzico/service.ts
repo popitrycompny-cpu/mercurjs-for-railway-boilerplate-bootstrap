@@ -74,7 +74,7 @@ class IyzicoPaymentProviderService extends PopitryPaymentProviderBase {
     const providerReference = this.newReference("POP")
     const callbackBase = (process.env.BACKEND_URL || "").replace(/\/$/, "")
     if (!callbackBase.startsWith("https://")) throw new Error("BACKEND_URL public HTTPS olmalıdır.")
-    const callbackUrl = callbackBase + "/hooks/payment/iyzico"
+    const callbackUrl = callbackBase + "/hooks/payment/iyzico_iyzico"
     const body = {
       locale: "tr",
       conversationId: providerReference,

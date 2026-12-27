@@ -79,6 +79,7 @@ create table if not exists public.popitry_payment_provider_tests (
   status text not null default 'created',
   provider_token_hash text,
   provider_token_hash text,
+  customer_ip text,
   provider_payment_id text,
   failure_code text,
   failure_message text,
@@ -117,6 +118,7 @@ create table if not exists public.popitry_payment_transactions (
   provider_payment_id text,
   provider_payment_transaction_id text,
   refunded_amount_minor bigint not null default 0 check (refunded_amount_minor >= 0),
+  pending_refund_amount_minor bigint not null default 0 check (pending_refund_amount_minor >= 0),
   last_webhook_at timestamptz,
   paid_at timestamptz,
   created_at timestamptz not null default now(),
@@ -128,7 +130,7 @@ create table if not exists public.popitry_payment_transactions (
   constraint popitry_payment_transactions_status_check
     check (status in ('pending', 'paid', 'failed', 'canceled', 'partially_refunded', 'refunded')),
   constraint popitry_payment_transactions_refund_limit
-    check (refunded_amount_minor <= amount_minor)
+    check (refunded_amount_minor + pending_refund_amount_minor <= amount_minor)
 );
 
 create unique index if not exists popitry_payment_transactions_reference_uidx

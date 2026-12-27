@@ -145,9 +145,7 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
         ? "https://www.paytr.com"
         : "https://api.stripe.com"
 
-    const publicConfig = body.publicConfig && typeof body.publicConfig === "object" && !Array.isArray(body.publicConfig)
-      ? JSON.stringify(body.publicConfig)
-      : "{}"
+    const publicConfig = "{}"
 
     const result = await db.query(
       `insert into public.popitry_payment_provider_configs

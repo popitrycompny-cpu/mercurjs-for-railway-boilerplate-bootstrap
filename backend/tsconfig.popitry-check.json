@@ -1,5 +1,14 @@
 {
   "extends": "./tsconfig.json",
-  "include": ["src/api/admin/popitry/**/*.ts"],
+  "include": [
+    "src/api/admin/popitry/**/*.ts",
+    "src/api/hooks/popitry/**/*.ts",
+    "src/api/payment-test/**/*.ts",
+    "src/api/middlewares.ts",
+    "src/lib/popitry-db.ts",
+    "src/lib/popitry-integration-secrets.ts",
+    "src/lib/popitry-payment-signatures.ts",
+    "src/lib/popitry-schema-readiness.ts"
+  ],
   "exclude": ["node_modules", ".medusa/server", ".medusa/admin", ".cache"]
 }

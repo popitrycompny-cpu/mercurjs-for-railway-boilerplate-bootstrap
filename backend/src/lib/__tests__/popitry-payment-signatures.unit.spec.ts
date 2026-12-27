@@ -6,7 +6,8 @@ import {
   verifyIyzicoCheckoutResponse,
   verifyPaytrCallback,
   verifyStripeWebhookSignature,
-} from "./popitry-payment-signatures"
+} from "../popitry-payment-signatures"
+import { parsePopitryWebhookBody } from "../popitry-webhook-body"
 
 describe("Popitry payment-provider signatures", () => {
   it("builds the exact iyzico IYZWSv2 authorization payload and nonce header", () => {

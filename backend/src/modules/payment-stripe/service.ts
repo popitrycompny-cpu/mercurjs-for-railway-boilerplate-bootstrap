@@ -7,6 +7,7 @@ import type {
   CancelPaymentInput, CancelPaymentOutput, DeletePaymentInput, DeletePaymentOutput,
 } from "@medusajs/framework/types"
 import { getPopitryDb } from "../../lib/popitry-db"
+import { parsePopitryWebhookBody } from "../../lib/popitry-webhook-body"
 import { PopitryPaymentProviderBase, PopitryPaymentTransaction } from "../popitry-payment-providers/base"
 
 function textValue(value: unknown) {
@@ -104,7 +105,7 @@ class StripePaymentProviderService extends PopitryPaymentProviderBase {
     const signatureHeader = textValue(headers["stripe-signature"] || headers["Stripe-Signature"])
     if (!rawBody.length || !signatureHeader) throw new Error("Stripe webhook raw body or signature header is missing.")
 
-    const event = (payload.data || JSON.parse(rawBody.toString("utf8"))) as Record<string, unknown>
+    const event = parsePopitryWebhookBody(payload.data, payload.rawData, payload.headers)
     const mode = Boolean(event.livemode) ? "live" : "test"
     const config = await this.loadConfig(mode, false)
     if (!verifyStripeSignature(rawBody, signatureHeader, config.credentials.webhookSecret)) {

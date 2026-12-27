@@ -1,5 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Alert, Button, Heading, Hint, Input, Text } from "@medusajs/ui"
+import { useEffect, useState } from "react"
 import { useForm } from "react-hook-form"
 import { Trans, useTranslation } from "react-i18next"
 import { Link, useLocation, useNavigate } from "react-router-dom"
@@ -8,7 +9,9 @@ import * as z from "zod"
 import { Form } from "../../components/common/form"
 import AvatarBox from "../../components/common/logo-box/avatar-box"
 import { useSignInWithEmailPass } from "../../hooks/api"
-import { isFetchError } from "../../lib/is-fetch-error"
+import { classifyAdminLoginError } from "../../lib/admin-access"
+import { backendUrl } from "../../lib/client"
+import { readMercuryHealth } from "../../lib/mercury-health"
 import { useExtension } from "../../providers/extension-provider"
 
 const LoginSchema = z.object({
@@ -17,7 +20,11 @@ const LoginSchema = z.object({
 })
 
 export const Login = () => {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const tr = i18n.language?.startsWith("tr")
+  const [checkingHealth, setCheckingHealth] = useState(false)
+  const [healthMessage, setHealthMessage] = useState("")
+  const [slowLogin, setSlowLogin] = useState(false)
   const location = useLocation()
   const navigate = useNavigate()
   const { getWidgets } = useExtension()
@@ -34,35 +41,52 @@ export const Login = () => {
 
   const { mutateAsync, isPending } = useSignInWithEmailPass()
 
+  useEffect(() => {
+    setSlowLogin(false)
+    if (!isPending) return
+    const timer = setTimeout(() => setSlowLogin(true), 30_000)
+    return () => clearTimeout(timer)
+  }, [isPending])
+
+  const checkConnection = async () => {
+    setCheckingHealth(true)
+    setHealthMessage("")
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 20_000)
+    try {
+      await readMercuryHealth(window.location.origin, backendUrl, controller.signal)
+      setHealthMessage(tr ? "Sunucu yanıt veriyor. Giriş yapmayı deneyebilirsiniz." : "The server is responding. You can try signing in.")
+    } catch {
+      setHealthMessage(tr ? "Sunucu henüz yanıt vermedi. Biraz bekleyip tekrar kontrol edin." : "The server did not respond yet. Wait a little, then check again.")
+    } finally {
+      clearTimeout(timer)
+      setCheckingHealth(false)
+    }
+  }
+
   const handleSubmit = form.handleSubmit(async ({ email, password }) => {
-    await mutateAsync(
-      {
-        email,
-        password,
-      },
-      {
-        onError: (error) => {
-          if (isFetchError(error)) {
-            if (error.status === 401) {
-              form.setError("email", {
-                type: "manual",
-                message: error.message,
-              })
-
-              return
-            }
-          }
-
-          form.setError("root.serverError", {
-            type: "manual",
-            message: error.message,
-          })
-        },
-        onSuccess: () => {
-          navigate(from, { replace: true })
-        },
+    form.clearErrors("root.serverError")
+    try {
+      await mutateAsync({ email, password })
+      navigate(from, { replace: true })
+    } catch (error) {
+      const kind = classifyAdminLoginError(error)
+      if (kind === "credentials") {
+        form.setError("email", {
+          type: "manual",
+          message: tr ? "E-posta veya şifre hatalı." : "Invalid email or password.",
+        })
+        return
       }
-    )
+      const message = kind === "forbidden"
+        ? (tr ? "Bu hesabın yönetim paneline erişim yetkisi yok." : "This account does not have permission to access the admin.")
+        : kind === "rate-limited"
+          ? (tr ? "Çok fazla giriş denemesi yapıldı. Lütfen biraz bekleyin." : "Too many login attempts. Please wait.")
+          : kind === "rejected"
+            ? (tr ? "Giriş isteği kabul edilmedi. Bilgilerinizi kontrol edin." : "The login request was rejected. Please check your details.")
+            : (tr ? "Yönetim sunucusu henüz yanıt vermiyor. Şifreniz doğrulanamadı; sunucu bağlantısını kontrol edip yeniden deneyin." : "The admin server is not responding yet. Your password could not be verified; check the connection and retry.")
+      form.setError("root.serverError", { type: "manual", message })
+    }
   })
 
   const serverError = form.formState.errors?.root?.serverError?.message
@@ -145,9 +169,30 @@ export const Login = () => {
                   {serverError}
                 </Alert>
               )}
-              <Button className="w-full" type="submit" isLoading={isPending}>
+              <Button className="w-full" type="submit" isLoading={isPending} disabled={isPending}>
                 {t("actions.continueWithEmail")}
               </Button>
+              {isPending && (
+                <Text size="small" className="text-ui-fg-subtle text-center" role="status" aria-live="polite">
+                  {tr ? "Giriş isteğiniz işleniyor. Sunucu uyanıyorsa bekleme süresi uzayabilir; giriş düğmesine tekrar basmayın." : "Your sign-in request is in progress. A waking server may take longer; please do not submit again."}
+                </Text>
+              )}
+              {isPending && slowLogin && (
+                <div className="flex flex-col gap-2 text-center" role="status">
+                  <Text size="small" className="text-ui-fg-subtle">
+                    {tr ? "Sunucu henüz giriş yanıtı vermedi. Beklemeye devam edebilir veya sayfayı yenileyebilirsiniz. İkinci bir istek otomatik gönderilmez." : "The server has not answered your sign-in yet. You can keep waiting or reload the page. No second request is sent automatically."}
+                  </Text>
+                  <Button type="button" variant="secondary" onClick={() => window.location.reload()}>
+                    {tr ? "Sayfayı yenile" : "Reload page"}
+                  </Button>
+                </div>
+              )}
+              <Button type="button" variant="secondary" className="w-full" onClick={() => void checkConnection()} isLoading={checkingHealth} disabled={checkingHealth || isPending}>
+                {tr ? "Sunucu bağlantısını kontrol et" : "Check server connection"}
+              </Button>
+              {healthMessage && (
+                <Text size="small" className="text-ui-fg-subtle text-center" role="status" aria-live="polite">{healthMessage}</Text>
+              )}
             </form>
           </Form>
           {getWidgets("login.after").map((Component, i) => {

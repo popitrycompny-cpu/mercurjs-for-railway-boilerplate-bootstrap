@@ -16,6 +16,10 @@ on:
       - "admin-panel/**"
       - "backend/src/admin/**"
       - "backend/src/api/admin/popitry/**"
+      - "backend/src/config/**"
+      - "backend/medusa-config.ts"
+      - "backend/package.json"
+      - "backend/tsconfig.security-check.json"
       - ".github/workflows/popitry-admin-validation.yml"
   pull_request:
     branches:
@@ -24,6 +28,10 @@ on:
       - "admin-panel/**"
       - "backend/src/admin/**"
       - "backend/src/api/admin/popitry/**"
+      - "backend/src/config/**"
+      - "backend/medusa-config.ts"
+      - "backend/package.json"
+      - "backend/tsconfig.security-check.json"
       - ".github/workflows/popitry-admin-validation.yml"
 
 jobs:
@@ -82,4 +90,10 @@ jobs:
       - name: Type-check Medusa backend and Popitry routes
         working-directory: backend
         run: pnpm exec tsc --noEmit --pretty false --project tsconfig.popitry-check.json
+      - name: Type-check production runtime security config
+        working-directory: backend
+        run: pnpm exec tsc --noEmit --pretty false --project tsconfig.security-check.json
+      - name: Test production runtime security config
+        working-directory: backend
+        run: pnpm run test:runtime-security
 

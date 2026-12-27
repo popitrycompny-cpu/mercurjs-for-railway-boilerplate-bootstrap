@@ -58,7 +58,7 @@ export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse) 
       legacyStores: row?.legacy_stores === true,
       migrationState,
     })
-    const canonicalSupabaseDatabase = isCanonicalSupabaseDatabase(process.env.DATABASE_URL)
+    const canonicalSupabaseDatabase = isCanonicalSupabaseDatabase(process.env.DATABASE_URL, process.env.POPITRY_SUPABASE_PROJECT_REF)
     const paymentProviderEncryptionKeyConfigured = hasIntegrationEncryptionKey()
     const paymentSettingsMigrationApplied = row?.payment_settings_migration_applied === true
     return res.status(200).json({

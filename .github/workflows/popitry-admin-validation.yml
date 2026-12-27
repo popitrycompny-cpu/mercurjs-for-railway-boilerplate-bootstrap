@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - master
+      - fix/production-node-env-redis-guard-20261227
       - feat/popitry-one-admin-control-center-20261219
       - feat/popitry-admin-operations-20261219
       - feat/popitry-live-commerce-management-20261219
@@ -14,6 +15,7 @@ on:
       - feat/admin-order-created-automation-trigger-20261219
     paths:
       - "admin-panel/**"
+      - "backend/Dockerfile"
       - "backend/src/admin/**"
       - "backend/src/api/admin/popitry/**"
       - "backend/src/config/**"
@@ -27,8 +29,11 @@ on:
       - master
     paths:
       - "admin-panel/**"
+      - "backend/Dockerfile"
       - "backend/src/admin/**"
       - "backend/src/api/admin/popitry/**"
+      - "backend/medusa-config.ts"
+      - "backend/src/config/**"
       - ".github/workflows/popitry-admin-validation.yml"
 
 jobs:
@@ -76,6 +81,7 @@ jobs:
       - uses: pnpm/action-setup@v4
         with:
           version: 10.32.1
+          run_install: false
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -84,7 +90,25 @@ jobs:
       - name: Install backend dependencies
         working-directory: backend
         run: pnpm install --frozen-lockfile
+      - name: Verify production runtime cannot silently fall back to local services
+        working-directory: backend
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -Fq 'ENV NODE_ENV=production' Dockerfile
+          grep -Fq 'NODE_ENV=production pnpm start' Dockerfile
+          grep -Fq "!process.env.REDIS_URL?.trim() && 'REDIS_URL'" medusa-config.ts
+          grep -Fq "!process.env.DATABASE_URL?.trim() && 'DATABASE_URL'" medusa-config.ts
+          grep -Fq "!jwtSecret && 'JWT_SECRET'" medusa-config.ts
+          grep -Fq "!cookieSecret && 'COOKIE_SECRET'" medusa-config.ts
+          grep -Fq "resolve: '@medusajs/medusa/event-bus-redis'" medusa-config.ts
+          grep -Fq "resolve: '@medusajs/medusa/workflow-engine-redis'" medusa-config.ts
+          grep -Fq 'if (env.NODE_ENV === "production")' src/config/storage.ts
+          grep -Fq 'Production storage is not configured.' src/config/storage.ts
+          echo "Production mode, durable database/Redis, strong secrets, Redis Event Bus/Workflow Engine and durable object storage fail-closed checks are configured."
+      - name: Unit-test durable storage configuration
+        working-directory: backend
+        run: TEST_TYPE=unit pnpm exec jest src/config/__tests__/storage.unit.spec.ts --runInBand --forceExit
       - name: Type-check Medusa backend and Popitry routes
         working-directory: backend
         run: pnpm exec tsc --noEmit --pretty false --project tsconfig.popitry-check.json
-

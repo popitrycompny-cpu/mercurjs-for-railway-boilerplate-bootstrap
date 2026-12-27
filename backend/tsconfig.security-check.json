@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["node", "jest"]
+  },
+  "include": [
+    "src/config/runtime-security.ts",
+    "src/config/__tests__/runtime-security.unit.spec.ts"
+  ],
+  "exclude": ["node_modules", ".medusa/server", ".medusa/admin", ".cache"]
+}

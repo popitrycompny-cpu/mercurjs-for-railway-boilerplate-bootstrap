@@ -147,7 +147,7 @@ class PaytrPaymentProviderService extends PopitryPaymentProviderBase {
           sessionId,
           iframeToken: payload.token,
           checkoutUrl: "https://www.paytr.com/odeme/guvenli/" + payload.token,
-          callbackUrl: backendUrl + "/hooks/payment/paytr",
+          callbackUrl: backendUrl + "/hooks/payment/paytr_paytr",
           amountMinor,
           currency: "TRY",
           mode: config.mode,

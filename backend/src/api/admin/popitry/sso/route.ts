@@ -21,6 +21,10 @@ function loadSigningKey() {
   }
 
   const raw = Buffer.from(encoded, "base64")
+  const decodedText = raw.toString("utf8")
+  if (decodedText.includes("-----BEGIN PRIVATE KEY-----")) {
+    return createPrivateKey(decodedText)
+  }
   if (raw.length === 32) {
     return createPrivateKey({
       key: Buffer.concat([ED25519_PKCS8_PREFIX, raw]),
@@ -60,12 +64,12 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
     }
     const user = await userService.retrieveUser(actorId)
     const email = String(user.email || "").trim().toLowerCase()
-    if (!email || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 254) {
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
       return res.status(403).json({ message: "MercurJS yönetici hesabında geçerli bir e-posta bulunamadı." })
     }
 
     const token = createSsoToken(actorId, email)
-    const supabaseUrl = (process.env.SUPABASE_URL || DEFAULT_SUPABASE_URL).replace(/\\/+$/, "")
+    const supabaseUrl = (process.env.SUPABASE_URL || DEFAULT_SUPABASE_URL).replace(/\/+$/, "")
     const publishableKey =
       process.env.SUPABASE_PUBLISHABLE_KEY ||
       process.env.SUPABASE_ANON_KEY ||

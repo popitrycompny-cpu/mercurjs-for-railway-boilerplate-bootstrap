@@ -290,15 +290,15 @@ class IyzicoPaymentProviderService extends AbstractPaymentProvider<ProviderOptio
   async authorizePayment(input: AuthorizePaymentInput): Promise<AuthorizePaymentOutput> {
     const data = (input.data || {}) as ProviderData
     if (!data.token || !data.conversationId) {
-      return { status: PaymentSessionStatus.REQUIRES_MORE, data }
+      return { status: "requires_more", data }
     }
     const eventKey = `${String(data.token)}:SUCCESS:1:${amountText(data.amount)}`
     const eventStatus = await getPaymentProviderEventStatus("iyzico", eventKey, String(data.conversationId))
     if (eventStatus === "verified") {
-      return { status: PaymentSessionStatus.AUTHORIZED, data: { ...data, status: "authorized" } }
+      return { status: "authorized", data: { ...data, status: "authorized" } }
     }
     if (eventStatus === "rejected") {
-      return { status: PaymentSessionStatus.ERROR, data: { ...data, status: "failed" } }
+      return { status: "error", data: { ...data, status: "failed" } }
     }
     const config = await getEnabledPaymentProviderConfig("iyzico")
     const detail = await iyzicoRequest(config.mode, config.credentials, "/payment/iyzipos/checkoutform/auth/ecom/detail", {
@@ -310,10 +310,10 @@ class IyzicoPaymentProviderService extends AbstractPaymentProvider<ProviderOptio
       String(detail.paymentStatus || "").toUpperCase() === "SUCCESS" && Number(detail.fraudStatus) === 1
     const amountMatches = Math.abs(Number(detail.paidPrice) - Number(data.amount)) < 0.01
     if (!paid || !amountMatches || String(detail.currency || "").toUpperCase() !== "TRY") {
-      return { status: PaymentSessionStatus.REQUIRES_MORE, data: { ...data, provider_status: String(detail.paymentStatus || "pending") } }
+      return { status: "requires_more", data: { ...data, provider_status: String(detail.paymentStatus || "pending") } }
     }
     return {
-      status: PaymentSessionStatus.AUTHORIZED,
+      status: "authorized",
       data: {
         ...data,
         status: "authorized",
@@ -382,10 +382,10 @@ class IyzicoPaymentProviderService extends AbstractPaymentProvider<ProviderOptio
 
   async getPaymentStatus(input: GetPaymentStatusInput): Promise<GetPaymentStatusOutput> {
     const data = (input.data || {}) as ProviderData
-    if (data.status === "captured") return { status: PaymentSessionStatus.CAPTURED, data }
-    if (data.status === "authorized") return { status: PaymentSessionStatus.AUTHORIZED, data }
-    if (data.status === "canceled") return { status: PaymentSessionStatus.CANCELED, data }
-    if (!data.token || !data.conversationId) return { status: PaymentSessionStatus.PENDING, data }
+    if (data.status === "captured") return { status: "captured", data }
+    if (data.status === "authorized") return { status: "authorized", data }
+    if (data.status === "canceled") return { status: "canceled", data }
+    if (!data.token || !data.conversationId) return { status: "pending", data }
     const config = await getEnabledPaymentProviderConfig("iyzico")
     const detail = await iyzicoRequest(config.mode, config.credentials, "/payment/iyzipos/checkoutform/auth/ecom/detail", {
       locale: "tr",
@@ -397,21 +397,21 @@ class IyzicoPaymentProviderService extends AbstractPaymentProvider<ProviderOptio
       Number(detail.fraudStatus) === 1 &&
       String(detail.currency || "").toUpperCase() === "TRY" &&
       Math.abs(Number(detail.paidPrice) - Number(data.amount)) < 0.01
-    if (paid) return { status: PaymentSessionStatus.CAPTURED, data: { ...data, status: "captured" } }
+    if (paid) return { status: "captured", data: { ...data, status: "captured" } }
     if (
       String(detail.paymentStatus || "").toUpperCase() === "FAILURE" ||
       (String(detail.paymentStatus || "").toUpperCase() === "SUCCESS" && Number(detail.fraudStatus) !== 1)
     ) {
-      return { status: PaymentSessionStatus.ERROR, data: { ...data, status: "failed" } }
+      return { status: "error", data: { ...data, status: "failed" } }
     }
-    return { status: PaymentSessionStatus.PENDING, data }
+    return { status: "pending", data }
   }
 
   async getWebhookActionAndData(payload: ProviderWebhookPayload["payload"]): Promise<WebhookActionResult> {
     const body = (payload.data || {}) as Record<string, unknown>
     const raw = payload.rawData ? Buffer.from(payload.rawData as any).toString("utf8") : ""
     const token = String(body.token || new URLSearchParams(raw).get("token") || "")
-    if (!token) return webhookResult(PaymentActions.NOT_SUPPORTED, "", 0)
+    if (!token) return webhookResult("not_supported", "", 0)
     try {
       const config = await getEnabledPaymentProviderConfig("iyzico")
       const detail = await iyzicoRequest(config.mode, config.credentials, "/payment/iyzipos/checkoutform/auth/ecom/detail", {
@@ -420,9 +420,9 @@ class IyzicoPaymentProviderService extends AbstractPaymentProvider<ProviderOptio
         token,
       })
       const sessionId = String(detail.conversationId || body.conversationId || "")
-      if (!sessionId) return webhookResult(PaymentActions.NOT_SUPPORTED, "", 0)
+      if (!sessionId) return webhookResult("not_supported", "", 0)
       const session = await getPaymentSession(sessionId)
-      if (!session) return webhookResult(PaymentActions.NOT_SUPPORTED, sessionId, 0)
+      if (!session) return webhookResult("not_supported", sessionId, 0)
       const amount = new BigNumber(session.amount)
       const valid =
         String(detail.status || "").toLowerCase() === "success" &&
@@ -438,11 +438,11 @@ class IyzicoPaymentProviderService extends AbstractPaymentProvider<ProviderOptio
         valid ? "verified" : "rejected",
         [token, sessionId, String(detail.paymentStatus || ""), String(detail.paidPrice || ""), String(detail.currency || ""), String(detail.fraudStatus || "")].join("|"),
       )
-      if (!valid) return webhookResult(PaymentActions.FAILED, sessionId, amount)
-      return webhookResult(PaymentActions.SUCCESSFUL, sessionId, amount)
+      if (!valid) return webhookResult("failed", sessionId, amount)
+      return webhookResult("captured", sessionId, amount)
     } catch (error) {
       this.logger_?.error("[iyzico webhook] verification failed", error)
-      return webhookResult(PaymentActions.FAILED, "", 0)
+      return webhookResult("failed", "", 0)
     }
   }
 }
@@ -551,14 +551,14 @@ class PaytrPaymentProviderService extends AbstractPaymentProvider<ProviderOption
       : null
     if (eventStatus === "verified") {
       return {
-        status: PaymentSessionStatus.AUTHORIZED,
+        status: "authorized",
         data: { ...data, paytr_webhook_verified: true, paytr_status: "success", status: "authorized" },
       }
     }
     if (eventStatus === "rejected" || failedEventStatus === "rejected") {
-      return { status: PaymentSessionStatus.ERROR, data: { ...data, paytr_status: "failed", status: "failed" } }
+      return { status: "error", data: { ...data, paytr_status: "failed", status: "failed" } }
     }
-    return { status: PaymentSessionStatus.REQUIRES_MORE, data }
+    return { status: "requires_more", data }
   }
 
   async capturePayment(input: CapturePaymentInput): Promise<CapturePaymentOutput> {
@@ -607,21 +607,21 @@ class PaytrPaymentProviderService extends AbstractPaymentProvider<ProviderOption
 
   async getPaymentStatus(input: GetPaymentStatusInput): Promise<GetPaymentStatusOutput> {
     const data = (input.data || {}) as ProviderData
-    if (data.paytr_status === "success" || data.status === "captured") return { status: PaymentSessionStatus.CAPTURED, data }
-    if (data.status === "canceled") return { status: PaymentSessionStatus.CANCELED, data }
+    if (data.paytr_status === "success" || data.status === "captured") return { status: "captured", data }
+    if (data.status === "canceled") return { status: "canceled", data }
     const merchantOid = String(data.paytr_merchant_oid || "")
     const sessionId = String(data.session_id || "")
     const totalAmount = String(data.paytr_total_amount || "")
     if (merchantOid && sessionId && totalAmount) {
       const eventKey = `${merchantOid}:success:${totalAmount}`
       const eventStatus = await getPaymentProviderEventStatus("paytr", eventKey, sessionId)
-      if (eventStatus === "verified") return { status: PaymentSessionStatus.CAPTURED, data: { ...data, paytr_status: "success" } }
+      if (eventStatus === "verified") return { status: "captured", data: { ...data, paytr_status: "success" } }
       const failedEventStatus = await getPaymentProviderEventStatus("paytr", `${merchantOid}:failed:${totalAmount}`, sessionId)
       if (eventStatus === "rejected" || failedEventStatus === "rejected") {
-        return { status: PaymentSessionStatus.ERROR, data: { ...data, paytr_status: "failed" } }
+        return { status: "error", data: { ...data, paytr_status: "failed" } }
       }
     }
-    return { status: PaymentSessionStatus.PENDING, data }
+    return { status: "pending", data }
   }
 
   async getWebhookActionAndData(payload: ProviderWebhookPayload["payload"]): Promise<WebhookActionResult> {
@@ -631,7 +631,7 @@ class PaytrPaymentProviderService extends AbstractPaymentProvider<ProviderOption
     const totalAmount = String(data.total_amount || "")
     const receivedHash = String(data.hash || "")
     if (!merchantOid || !status || !totalAmount || !receivedHash) {
-      return webhookResult(PaymentActions.NOT_SUPPORTED, "", 0)
+      return webhookResult("not_supported", "", 0)
     }
     try {
       const config = await getEnabledPaymentProviderConfig("paytr")
@@ -643,7 +643,7 @@ class PaytrPaymentProviderService extends AbstractPaymentProvider<ProviderOption
       const received = Buffer.from(receivedHash)
       const expectedBytes = Buffer.from(expected)
       if (received.length !== expectedBytes.length || !timingSafeEqual(received, expectedBytes)) {
-        return webhookResult(PaymentActions.NOT_SUPPORTED, "", 0)
+        return webhookResult("not_supported", "", 0)
       }
 
       const db = getPopitryDb()
@@ -655,7 +655,7 @@ class PaytrPaymentProviderService extends AbstractPaymentProvider<ProviderOption
         [merchantOid],
       )
       const session = sessionResult.rows[0]
-      if (!session) return webhookResult(PaymentActions.NOT_SUPPORTED, "", 0)
+      if (!session) return webhookResult("not_supported", "", 0)
       const amount = new BigNumber(session.amount)
       const expectedTotal = Math.round(Number(session.amount) * 100)
       const valid = String(session.currency_code).toUpperCase() === "TRY" && expectedTotal === Number(totalAmount) && status === "success"
@@ -667,11 +667,11 @@ class PaytrPaymentProviderService extends AbstractPaymentProvider<ProviderOption
         valid ? "verified" : "rejected",
         [merchantOid, status, totalAmount, receivedHash].join("|"),
       )
-      if (!valid) return webhookResult(PaymentActions.FAILED, String(session.id), amount)
-      return webhookResult(PaymentActions.SUCCESSFUL, String(session.id), amount)
+      if (!valid) return webhookResult("failed", String(session.id), amount)
+      return webhookResult("captured", String(session.id), amount)
     } catch (error) {
       this.logger_?.error("[PayTR webhook] verification failed", error)
-      return webhookResult(PaymentActions.FAILED, "", 0)
+      return webhookResult("failed", "", 0)
     }
   }
 }

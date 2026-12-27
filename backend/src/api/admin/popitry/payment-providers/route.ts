@@ -81,7 +81,7 @@ export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse) 
             enabled: false,
             mode: "test",
             baseUrl: null,
-            publicConfig: {},
+            publicConfig: {} as Record<string, unknown>,
             hasSecret: false,
             lastTestStatus: "not_tested",
             lastTestMessage: null,

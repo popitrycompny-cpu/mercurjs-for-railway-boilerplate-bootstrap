@@ -1,7 +1,7 @@
 import { defineRouteConfig } from "@medusajs/admin-sdk"
 import { Badge, Button, Container, Heading, Skeleton, Text } from "@medusajs/ui"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { sdk } from "../../lib/sdk"
 
 type ProviderKey = "iyzico" | "paytr" | "stripe-connect"
@@ -19,7 +19,7 @@ type ProviderInfo = {
   version: number
 }
 type ProviderResponse = { providers: ProviderInfo[] }
-type TestResponse = { status: string; message: string; checkoutUrl?: string | null }
+type TestResponse = { status: string; message: string; checkoutUrl?: string | null; callbackUrl?: string | null }
 type Overview = {
   products: number
   orders: number
@@ -64,7 +64,7 @@ const PopitryControlCenterPage = () => {
   const [enabled, setEnabled] = useState(false)
   const [busy, setBusy] = useState("")
   const [message, setMessage] = useState("")
-  const [testCheckoutUrl, setTestCheckoutUrl] = useState("")
+  const [testCheckoutUrl, setTestCheckoutUrl] = useState("")\n  const [testCallbackUrl, setTestCallbackUrl] = useState("")
 
   const providersQuery = useQuery({
     queryKey: ["popitry-mercury-payment-providers"],
@@ -77,7 +77,7 @@ const PopitryControlCenterPage = () => {
     queryKey: ["popitry-mercury-overview"],
     queryFn: () => sdk.client.fetch<{ data: Overview }>("/admin/popitry/overview"),
     staleTime: 30_000,
-    refetchInterval: 60_000,
+    refetchInterval: 10_000,
     retry: 1,
   })
 
@@ -86,7 +86,7 @@ const PopitryControlCenterPage = () => {
   const fields = PROVIDER_FIELDS[selectedProvider]
   const allCredentialsPresent = fields.every((field) => Boolean(credentials[field.key]?.trim()))
   const anyCredentialsPresent = fields.some((field) => Boolean(credentials[field.key]?.trim()))
-  const requiresNewCredentials = Boolean(selected?.hasSecret && selected.mode !== mode)
+  const requiresNewCredentials = Boolean(selected?.hasSecret && selected.mode !== mode && !allCredentialsPresent)
 
   const statusLabel = (status: string) => {
     if (status === "connection_verified") return "Bağlantı doğrulandı"
@@ -137,7 +137,7 @@ const PopitryControlCenterPage = () => {
         body: { provider: selectedProvider },
       })
       setMessage(result.message)
-      setTestCheckoutUrl(result.checkoutUrl || "")
+      setTestCheckoutUrl(result.checkoutUrl || "")\n      setTestCallbackUrl(result.callbackUrl || "")
       await queryClient.invalidateQueries({ queryKey: ["popitry-mercury-payment-providers"] })
     } catch (error) {
       setMessage(errorMessage(error))
@@ -236,7 +236,7 @@ const PopitryControlCenterPage = () => {
               <select
                 className="h-9 rounded-md border border-ui-border-base bg-ui-bg-field px-2"
                 value={mode}
-                onChange={(event) => setMode(event.target.value as "test" | "live")}
+                onChange={(event) => { setMode(event.target.value as "test" | "live"); setEnabled(false); setMessage("Mod değiştiğinde yeni API bilgilerini kaydedip yeniden test etmelisin.") }}
               >
                 <option value="test">Test / Sandbox</option>
                 <option value="live">Canlı</option>
@@ -263,7 +263,7 @@ const PopitryControlCenterPage = () => {
                   type={field.secret ? "password" : "text"}
                   autoComplete="new-password"
                   value={credentials[field.key] || ""}
-                  onChange={(event) => setCredentials((current) => ({ ...current, [field.key]: event.target.value }))}
+                  onChange={(event) => { setCredentials((current) => ({ ...current, [field.key]: event.target.value })); setEnabled(false) }}
                   placeholder={selected?.hasSecret ? "Kayıtlı değeri değiştirmek için yeni değer gir" : "API bilgisi"}
                 />
               </label>
@@ -279,7 +279,7 @@ const PopitryControlCenterPage = () => {
               variant="secondary"
               onClick={testProvider}
               isLoading={busy === "test"}
-              disabled={busy !== "" || !selected?.hasSecret || requiresNewCredentials}
+              disabled={busy !== "" || !selected?.hasSecret || requiresNewCredentials || anyCredentialsPresent}
             >
               Bağlantıyı test et
             </Button>
@@ -299,7 +299,7 @@ const PopitryControlCenterPage = () => {
             <div className="flex flex-col gap-y-2 rounded-md bg-ui-bg-subtle p-3">
               <Text size="small" weight="plus">Test ödeme formu hazır</Text>
               <Text size="small" className="text-ui-fg-subtle">Bu bağlantı 1,00 TL test oturumu açar. Canlı modda gerçek tahsilat oluşabilir; test modunu kullanmanı öneririm.</Text>
-              <a className="text-ui-fg-interactive underline" href={testCheckoutUrl} target="_blank" rel="noopener noreferrer">Test ödeme formunu aç</a>
+              <a className="text-ui-fg-interactive underline" href={testCheckoutUrl} target="_blank" rel="noopener noreferrer">Test ödeme formunu aç</a>\n              {testCallbackUrl ? <Text size="small" className="text-ui-fg-subtle">PayTR Bildirim URL: {testCallbackUrl} — bu adresi PayTR Mağaza Paneli bildirim ayarına kaydet.</Text> : null}
             </div>
           ) : null}
         </div>

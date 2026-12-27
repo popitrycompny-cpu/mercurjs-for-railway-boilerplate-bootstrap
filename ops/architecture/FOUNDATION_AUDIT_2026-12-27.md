@@ -73,3 +73,11 @@ Important compatibility issue:
 2. Confirm which of the two commerce models is authoritative: the existing Supabase-backed Popitry commerce API or the MercurJS/Medusa backend. Avoid dual writes and competing order/product records.
 3. Verify customer and seller host ownership: the Cloudflare account listing currently exposes only the admin Pages project, while the configured customer/seller Pages hostnames are not listed there.
 4. Restore or replace only the required backend service after data/secret/config verification; do not resume every legacy service indiscriminately.
+
+
+## Database unification finding
+- The current Supabase project already owns public tables named `users`, `products`, `orders`, `stores`, and other commerce entities.
+- The MercurJS backend uses Medusa 2.11.3 and runs its own migrations against PostgreSQL. Medusa v2 custom-schema isolation has unresolved reports where module migrations can still land in `public`; do not rely on a `databaseSchema` setting alone for production isolation.
+- Therefore, simply changing the MercurJS `DATABASE_URL` to the existing Supabase project is unsafe and may collide with Popitry's existing schema.
+- Preferred direction while honoring the requested Supabase source of truth: keep the existing Supabase tables/Edge Functions canonical and build/verify a Medusa-compatible API adapter for the existing Mercury Admin UI, rather than allowing Medusa migrations to mutate the production schema. If that adapter is infeasible, stop and present the trade-off before introducing another database.
+- For a long-running backend that connects to Supabase Postgres, use the project's connection string from the Supabase Connect dialog. Supabase recommends direct connections for persistent IPv6-capable hosts, or shared pooler session mode for IPv4-only hosts; do not use transaction mode for Medusa migrations or long-lived ORM sessions.

@@ -113,6 +113,14 @@ module.exports = defineConfig({
       resolve: '@medusajs/medusa/payment',
       options: {
         providers: [
+          {
+            resolve: "./src/modules/payment-iyzico",
+            id: "iyzico",
+          },
+          {
+            resolve: "./src/modules/payment-paytr",
+            id: "paytr",
+          },
           ...(stripePaymentsEnabled ? [{
             resolve:
               '@mercurjs/payment-stripe-connect/providers/stripe-connect',

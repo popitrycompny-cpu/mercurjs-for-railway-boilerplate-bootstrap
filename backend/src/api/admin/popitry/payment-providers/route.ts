@@ -127,8 +127,13 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
       }
     }
 
-    if (enabled && (existing?.last_test_status !== "connection_verified" || suppliedCredentials || mode !== String(existing?.mode || ""))) {
-      return res.status(409).json({ message: "Sağlayıcıyı etkinleştirmeden önce mevcut mod ve kayıtlı kimlik bilgileriyle bağlantı testi başarılı olmalı. Önce kaydet, sonra test et, en son etkinleştir." })
+    const allowedTestStatuses = mode === "live" && provider !== "stripe-connect"
+      ? ["test_payment_verified"]
+      : ["connection_verified", "test_payment_verified"]
+    if (enabled && (!allowedTestStatuses.includes(String(existing?.last_test_status || "")) || suppliedCredentials || mode !== String(existing?.mode || ""))) {
+      return res.status(409).json({ message: mode === "live" && provider !== "stripe-connect"
+        ? "Canlı ödeme sağlayıcısını etkinleştirmeden önce bu canlı kimlik bilgileriyle 1,00 TL test ödemesi tamamlanmalı."
+        : "Sağlayıcıyı etkinleştirmeden önce mevcut mod ve kayıtlı kimlik bilgileriyle bağlantı testi başarılı olmalı. Önce kaydet, sonra test et, en son etkinleştir." })
     }
 
     const encrypted = suppliedCredentials ? encryptIntegrationCredentials(credentials) : null

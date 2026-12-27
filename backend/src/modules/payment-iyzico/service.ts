@@ -5,7 +5,7 @@ import type {
   RefundPaymentInput, RefundPaymentOutput, WebhookActionResult,
 } from "@medusajs/framework/types"
 import { getPopitryDb } from "../../lib/popitry-db"
-import { signIyzicoRequest, verifyIyzicoCheckoutResponse } from "../../lib/popitry-payment-signatures"
+import { signIyzicoRequest, verifyIyzicoCheckoutResponse, verifyIyzicoResponseSignature } from "../../lib/popitry-payment-signatures"
 import { PopitryPaymentProviderBase, PopitryPaymentTransaction } from "../popitry-payment-providers/base"
 
 function asText(value: unknown) {
@@ -255,6 +255,74 @@ class IyzicoPaymentProviderService extends PopitryPaymentProviderBase {
     if (!token) return { action: "not_supported" }
     const tokenHash = createHash("sha256").update(token).digest("hex")
     const db = getPopitryDb()
+    const raw = Buffer.isBuffer(payload.rawData) ? payload.rawData : Buffer.from(String(payload.rawData || ""))
+    const payloadHash = createHash("sha256").update(raw).digest("hex")
+    const eventId = createHash("sha256").update("iyzico:" + tokenHash).digest("hex")
+
+    // First handle admin-created test checkouts on this same signed provider webhook.
+    const testResult = await db.query(
+      "select * from public.popitry_payment_provider_tests where provider = 'iyzico' and provider_token_hash = $1 limit 1",
+      [tokenHash],
+    )
+    const test = testResult.rows[0]
+    if (test) {
+      if (test.status === "test_payment_verified") return { action: "not_supported" }
+      const config = await this.loadConfig(String(test.mode), false)
+      const path = "/payment/iyzipos/checkoutform/auth/ecom/detail"
+      const requestBody = JSON.stringify({ locale: "tr", conversationId: String(test.provider_reference), token })
+      const signed = signIyzicoRequest(config.credentials.apiKey, config.credentials.secretKey, randomBytes(16).toString("hex"), path, requestBody)
+      const response = await fetch(String(config.baseUrl || "https://sandbox-api.iyzipay.com") + path, {
+        method: "POST",
+        headers: { authorization: signed.authorization, "x-iyzi-rnd": signed.randomKey, "content-type": "application/json" },
+        body: requestBody,
+        signal: AbortSignal.timeout(20_000),
+      })
+      const detail = await response.json().catch(() => ({})) as Record<string, unknown>
+      if (!response.ok || !verifyIyzicoResponseSignature(detail, config.credentials.secretKey) ||
+        String(detail.conversationId || "") !== String(test.provider_reference)) {
+        await db.query(
+          "update public.popitry_payment_provider_tests set status = 'failed', failure_code = 'INVALID_PROVIDER_RESPONSE', failure_message = 'iyzico response signature or conversation did not match', updated_at = now(), completed_at = now() where id = $1 and status = 'pending'",
+          [test.id],
+        )
+        await db.query(
+          "update public.popitry_payment_provider_configs set last_test_status = 'failed', last_test_message = 'iyzico test callback doğrulanamadı.', last_tested_at = now(), updated_at = now(), version = version + 1 where provider = 'iyzico' and mode = $1",
+          [test.mode],
+        )
+        await this.recordWebhookEvent(eventId, String(test.provider_reference), payloadHash)
+        await this.finishWebhookEvent(eventId, "failed", "iyzico test callback signature mismatch")
+        return { action: "not_supported" }
+      }
+      if (detail.paymentStatus === "SUCCESS" && Number(detail.fraudStatus) === 1 &&
+        verifyIyzicoCheckoutResponse(detail, config.credentials.secretKey, String(test.provider_reference), Number(test.amount_minor))) {
+        await db.query(
+          "update public.popitry_payment_provider_tests set status = 'test_payment_verified', provider_payment_id = $2, updated_at = now(), completed_at = now() where id = $1 and status = 'pending'",
+          [test.id, asText(detail.paymentId || detail.paymentTransactionId)],
+        )
+        await db.query(
+          "update public.popitry_payment_provider_configs set last_test_status = 'test_payment_verified', last_test_message = 'iyzico test ödemesi ve imzalı callback doğrulandı.', last_tested_at = now(), updated_at = now(), version = version + 1 where provider = 'iyzico' and mode = $1",
+          [test.mode],
+        )
+        await db.query(
+          "insert into public.popitry_payment_provider_audit (provider, actor_id, action, mode, enabled, credential_changed) values ('iyzico', 'provider:webhook', 'test_succeeded', $1, false, false)",
+          [test.mode],
+        )
+        await this.recordWebhookEvent(eventId, String(test.provider_reference), payloadHash)
+        await this.finishWebhookEvent(eventId, "processed")
+      } else if (detail.paymentStatus === "FAILURE" || Number(detail.fraudStatus) === -1) {
+        await db.query(
+          "update public.popitry_payment_provider_tests set status = 'failed', failure_code = 'PAYMENT_FAILED', failure_message = 'iyzico test payment failed', updated_at = now(), completed_at = now() where id = $1 and status = 'pending'",
+          [test.id],
+        )
+        await db.query(
+          "update public.popitry_payment_provider_configs set last_test_status = 'failed', last_test_message = 'iyzico test ödemesi başarısız.', last_tested_at = now(), updated_at = now(), version = version + 1 where provider = 'iyzico' and mode = $1",
+          [test.mode],
+        )
+        await this.recordWebhookEvent(eventId, String(test.provider_reference), payloadHash)
+        await this.finishWebhookEvent(eventId, "failed", "iyzico test payment failed")
+      }
+      return { action: "not_supported" }
+    }
+
     const transactionResult = await db.query(
       "select * from public.popitry_payment_transactions where provider = 'iyzico' and provider_token_hash = $1 limit 1",
       [tokenHash],
@@ -263,11 +331,7 @@ class IyzicoPaymentProviderService extends PopitryPaymentProviderBase {
     if (!transaction) return { action: "not_supported" }
     if (transaction.status === "paid") return this.webhookResult(transaction)
 
-    const eventId = createHash("sha256").update("iyzico:" + tokenHash).digest("hex")
-    const raw = Buffer.isBuffer(payload.rawData) ? payload.rawData : Buffer.from(String(payload.rawData || ""))
-    const payloadHash = createHash("sha256").update(raw).digest("hex")
     await this.recordWebhookEvent(eventId, transaction.provider_reference, payloadHash)
-
     try {
       const config = await this.loadConfig(transaction.mode, false)
       const path = "/payment/iyzipos/checkoutform/auth/ecom/detail"
@@ -280,9 +344,24 @@ class IyzicoPaymentProviderService extends PopitryPaymentProviderBase {
         signal: AbortSignal.timeout(20_000),
       })
       const detail = await response.json().catch(() => ({})) as Record<string, unknown>
-      if (!response.ok || !verifyIyzicoCheckoutResponse(detail, config.credentials.secretKey, transaction.provider_reference, Number(transaction.amount_minor))) {
+      if (!response.ok || !verifyIyzicoResponseSignature(detail, config.credentials.secretKey) ||
+        String(detail.conversationId || "") !== transaction.provider_reference ||
+        String(detail.currency || "").toUpperCase() !== "TRY" ||
+        Number(detail.paidPrice) < Number(transaction.amount_minor) / 100) {
+        await this.finishWebhookEvent(eventId, "failed", "iyzico payment response signature or amount mismatch")
+        throw new Error("iyzico ödeme yanıtı imza, sipariş veya tutar doğrulamasından geçemedi.")
+      }
+      if (detail.paymentStatus === "FAILURE" || Number(detail.fraudStatus) === -1) {
         await this.markTransactionFailed(transaction)
-        await this.finishWebhookEvent(eventId, "failed", "iyzico payment status or response signature invalid")
+        await this.finishWebhookEvent(eventId, "failed", "iyzico payment failed")
+        return { action: "failed", data: { session_id: transaction.medusa_session_id, amount: new BigNumber(Number(transaction.amount_minor) / 100) } }
+      }
+      if (detail.paymentStatus !== "SUCCESS" || Number(detail.fraudStatus) !== 1) {
+        await this.finishWebhookEvent(eventId, "ignored", "iyzico payment is still pending review")
+        return { action: "pending_authorization", data: { session_id: transaction.medusa_session_id, amount: new BigNumber(Number(transaction.amount_minor) / 100) } }
+      }
+      if (!verifyIyzicoCheckoutResponse(detail, config.credentials.secretKey, transaction.provider_reference, Number(transaction.amount_minor))) {
+        await this.finishWebhookEvent(eventId, "failed", "iyzico payment was not fully authorized")
         return { action: "failed", data: { session_id: transaction.medusa_session_id, amount: new BigNumber(Number(transaction.amount_minor) / 100) } }
       }
       const paid = await this.markTransactionPaid(transaction, asText(detail.paymentId), asText(detail.paymentTransactionId))

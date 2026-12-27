@@ -1,0 +1,52 @@
+import { resolveRuntimeSecurityConfig } from "../runtime-security"
+
+describe("resolveRuntimeSecurityConfig", () => {
+  it("keeps demo defaults for local development only", () => {
+    expect(resolveRuntimeSecurityConfig({ NODE_ENV: "development" })).toEqual({
+      jwtSecret: "supersecret",
+      cookieSecret: "supersecret",
+    })
+  })
+
+  it("rejects missing secrets on Render even when NODE_ENV is not production", () => {
+    expect(() => resolveRuntimeSecurityConfig({
+      NODE_ENV: "development",
+      RENDER_SERVICE_ID: "srv-popitry",
+    })).toThrow("JWT_SECRET must be configured")
+  })
+
+  it("rejects missing secrets on Railway hosted runtime", () => {
+    expect(() => resolveRuntimeSecurityConfig({
+      NODE_ENV: "development",
+      RAILWAY_ENVIRONMENT: "production",
+    })).toThrow("JWT_SECRET must be configured")
+  })
+
+  it("rejects short and known demo secrets in production", () => {
+    expect(() => resolveRuntimeSecurityConfig({
+      NODE_ENV: "production",
+      JWT_SECRET: "supersecret",
+      COOKIE_SECRET: "a-short-secret",
+    })).toThrow("JWT_SECRET must be configured")
+  })
+
+  it("rejects identical JWT and cookie secrets", () => {
+    const secret = "9Fh4!pQ8zV2@wK6#sN3$yR7&bT5^mL1?"
+    expect(() => resolveRuntimeSecurityConfig({
+      NODE_ENV: "production",
+      JWT_SECRET: secret,
+      COOKIE_SECRET: secret,
+    })).toThrow("must be different independent secrets")
+  })
+
+  it("accepts independent strong secrets in production", () => {
+    expect(resolveRuntimeSecurityConfig({
+      NODE_ENV: "production",
+      JWT_SECRET: "9Fh4!pQ8zV2@wK6#sN3$yR7&bT5^mL1?",
+      COOKIE_SECRET: "3Kx7@vN2!qR9#dF5$pH8&wM4^zT6!cB1",
+    })).toEqual({
+      jwtSecret: "9Fh4!pQ8zV2@wK6#sN3$yR7&bT5^mL1?",
+      cookieSecret: "3Kx7@vN2!qR9#dF5$pH8&wM4^zT6!cB1",
+    })
+  })
+})

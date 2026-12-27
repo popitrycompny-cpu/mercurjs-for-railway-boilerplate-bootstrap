@@ -228,6 +228,99 @@ export abstract class PopitryPaymentProviderBase extends AbstractPaymentProvider
     return { status: initiated.status, data: initiated.data }
   }
 
+  protected async reserveRefund(transaction: PopitryPaymentTransaction, amountMinor: number, idempotencyKey: string) {
+    const db = getPopitryDb()
+    const client = await db.connect()
+    try {
+      await client.query("begin")
+      const locked = await client.query("select * from public.popitry_payment_transactions where id = $1 for update", [transaction.id])
+      const row = locked.rows[0]
+      if (!row || !["paid", "partially_refunded"].includes(String(row.status)) ||
+        Number(row.refunded_amount_minor) + Number(row.pending_refund_amount_minor) + amountMinor > Number(row.amount_minor)) {
+        throw new Error("İade tutarı kalan tahsilat tutarını aşamaz veya ödeme iade için uygun değil.")
+      }
+      const existing = await client.query(
+        "select id, status from public.popitry_payment_refunds where provider = $1 and idempotency_key = $2 limit 1",
+        [this.providerKey, idempotencyKey],
+      )
+      if (existing.rows[0]) {
+        if (existing.rows[0].status === "succeeded") {
+          await client.query("commit")
+          return { refundId: String(existing.rows[0].id), alreadySucceeded: true }
+        }
+        throw new Error("Bu iade isteği daha önce başlatılmış; sağlayıcı durumu uzlaştırılmadan tekrar gönderilmeyecek.")
+      }
+      const inserted = await client.query(
+        "insert into public.popitry_payment_refunds (provider, provider_reference, idempotency_key, amount_minor, status) values ($1, $2, $3, $4, 'pending') returning id",
+        [this.providerKey, transaction.provider_reference, idempotencyKey, amountMinor],
+      )
+      await client.query(
+        "update public.popitry_payment_transactions set pending_refund_amount_minor = pending_refund_amount_minor + $2, updated_at = now() where id = $1",
+        [transaction.id, amountMinor],
+      )
+      await client.query("commit")
+      return { refundId: String(inserted.rows[0].id), alreadySucceeded: false }
+    } catch (error) {
+      await client.query("rollback").catch(() => undefined)
+      throw error
+    } finally {
+      client.release()
+    }
+  }
+
+  protected async completeRefund(transaction: PopitryPaymentTransaction, refundId: string, amountMinor: number, providerRefundId?: string | null) {
+    const db = getPopitryDb()
+    const client = await db.connect()
+    try {
+      await client.query("begin")
+      await client.query(
+        "update public.popitry_payment_refunds set status = 'succeeded', provider_refund_id = $2, error_message = null, updated_at = now() where id = $1 and status = 'pending'",
+        [refundId, providerRefundId || null],
+      )
+      await client.query(
+        "update public.popitry_payment_transactions set pending_refund_amount_minor = greatest(0, pending_refund_amount_minor - $2), refunded_amount_minor = refunded_amount_minor + $2, status = case when refunded_amount_minor + $2 >= amount_minor then 'refunded' else 'partially_refunded' end, updated_at = now() where id = $1",
+        [transaction.id, amountMinor],
+      )
+      await client.query("commit")
+    } catch (error) {
+      await client.query("rollback").catch(() => undefined)
+      throw error
+    } finally {
+      client.release()
+    }
+  }
+
+  protected async failRefund(transaction: PopitryPaymentTransaction, refundId: string, amountMinor: number, message: string) {
+    const db = getPopitryDb()
+    const client = await db.connect()
+    try {
+      await client.query("begin")
+      await client.query(
+        "update public.popitry_payment_refunds set status = 'failed', error_message = $2, updated_at = now() where id = $1 and status = 'pending'",
+        [refundId, message.slice(0, 400)],
+      )
+      await client.query(
+        "update public.popitry_payment_transactions set pending_refund_amount_minor = greatest(0, pending_refund_amount_minor - $2), updated_at = now() where id = $1",
+        [transaction.id, amountMinor],
+      )
+      await client.query("commit")
+    } catch (error) {
+      await client.query("rollback").catch(() => undefined)
+      throw error
+    } finally {
+      client.release()
+    }
+  }
+
+  protected async markRefundUnknown(refundId: string, message: string) {
+    const db = getPopitryDb()
+    await db.query(
+      "update public.popitry_payment_refunds set status = 'unknown', error_message = $2, updated_at = now() where id = $1 and status = 'pending'",
+      [refundId, message.slice(0, 400)],
+    )
+    // Keep pending_refund_amount_minor reserved until a provider reconciliation proves the outcome.
+  }
+
   protected newReference(prefix: string) {
     return prefix + randomUUID().replace(/-/g, "").slice(0, 30).toUpperCase()
   }

@@ -3,9 +3,9 @@ import { getPopitryDb } from "../../../../lib/popitry-db"
 import { encryptIntegrationCredentials, hasIntegrationEncryptionKey } from "../../../../lib/popitry-integration-secrets"
 
 const PROVIDERS = {
-  iyzico: { name: "iyzico", requiredCredentials: ["apiKey", "secretKey"] },
-  paytr: { name: "PayTR", requiredCredentials: ["merchantId", "merchantKey", "merchantSalt"] },
-  "stripe": { name: "Stripe", requiredCredentials: ["secretKey", "publishableKey", "webhookSecret"] },
+  iyzico: { name: "iyzico", medusaProviderId: "pp_iyzico_iyzico", requiredCredentials: ["apiKey", "secretKey"] },
+  paytr: { name: "PayTR", medusaProviderId: "pp_paytr_paytr", requiredCredentials: ["merchantId", "merchantKey", "merchantSalt"] },
+  "stripe": { name: "Stripe", medusaProviderId: "pp_stripe_stripe", requiredCredentials: ["secretKey", "publishableKey", "webhookSecret"] },
 } as const
 
 type ProviderKey = keyof typeof PROVIDERS
@@ -19,6 +19,7 @@ function safeProvider(row: Record<string, unknown>) {
   return {
     provider: String(row.provider),
     name: PROVIDERS[String(row.provider) as ProviderKey]?.name || String(row.provider),
+    medusaProviderId: PROVIDERS[String(row.provider) as ProviderKey]?.medusaProviderId || "",
     enabled: row.enabled === true,
     mode: String(row.mode || "test"),
     baseUrl: row.base_url ? String(row.base_url) : null,
@@ -35,6 +36,7 @@ function defaultProvider(provider: ProviderKey, mode: Mode) {
   return {
     provider,
     name: PROVIDERS[provider].name,
+    medusaProviderId: PROVIDERS[provider].medusaProviderId,
     enabled: false,
     mode,
     baseUrl: null,

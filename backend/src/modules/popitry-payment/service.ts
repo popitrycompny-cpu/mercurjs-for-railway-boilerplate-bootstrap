@@ -30,7 +30,8 @@ import type {
   UpdatePaymentOutput,
   WebhookActionResult,
 } from "@medusajs/framework/types"
-import { getPopitryDb, getEnabledPaymentProviderConfig, type PopitryPaymentProvider } from "../../lib/popitry-payment-provider-config"
+import { getPopitryDb } from "../../lib/popitry-db"
+import { getEnabledPaymentProviderConfig } from "../../lib/popitry-payment-provider-config"
 
 type ProviderOptions = Record<string, never>
 type ProviderData = Record<string, any>

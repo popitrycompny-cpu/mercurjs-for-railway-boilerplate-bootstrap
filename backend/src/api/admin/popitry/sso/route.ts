@@ -1,8 +1,8 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { createPrivateKey, randomUUID, sign as signJwt } from "node:crypto"
 
-const ADMINIUM_FUNCTION_URL =
-  "https://xakkmdhjsfajsgqbeqdt.supabase.co/functions/v1/adminium-api"
+const POPITRY_CORE_API_URL =
+  "https://xakkmdhjsfajsgqbeqdt.supabase.co/functions/v1/popitry-core-api"
 const SUPABASE_PUBLISHABLE_KEY =
   "sb_publishable_BOcuwjz6IVhXDnEozivW7g__3ef4xFw"
 
@@ -47,7 +47,7 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
     const header = base64Url(JSON.stringify({ alg: "EdDSA", typ: "JWT" }))
     const claims = base64Url(JSON.stringify({
       iss: "popitry-mercur-api",
-      aud: "popitry-adminium-sso",
+      aud: "popitry-core-sso",
       sub: actorId,
       email,
       iat: now,
@@ -63,7 +63,7 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
     const signature = signJwt(null, Buffer.from(signingInput), privateKey)
     const token = signingInput + "." + base64Url(signature)
 
-    const upstream = await fetch(ADMINIUM_FUNCTION_URL + "/api/auth/mercury-sso", {
+    const upstream = await fetch(POPITRY_CORE_API_URL + "/api/auth/mercury-sso", {
       method: "POST",
       headers: {
         "content-type": "application/json",

@@ -20,6 +20,22 @@ const PROVIDERS = {
 
 type ProviderKey = keyof typeof PROVIDERS
 
+function providerWebhookUrl(provider: string): string | null {
+  const raw = process.env.BACKEND_URL || process.env.RENDER_EXTERNAL_URL || ""
+  try {
+    const url = new URL(raw)
+    if (url.protocol !== "https:" && url.hostname !== "localhost" && url.hostname !== "127.0.0.1") return null
+    const path = provider === "iyzico"
+      ? "/hooks/iyzico"
+      : provider === "paytr"
+        ? "/hooks/payment/paytr_popitry"
+        : null
+    return path ? url.origin.replace(/\\/+$/, "") + path : null
+  } catch {
+    return null
+  }
+}
+
 function actorId(req: AuthenticatedMedusaRequest): string {
   return String(req.auth_context?.actor_id || "").trim()
 }
@@ -41,11 +57,7 @@ function safeProvider(row: Record<string, unknown>) {
     credentialFields: PAYMENT_PROVIDER_SPECS[String(row.provider) as ProviderKey]?.credentialFields || [],
     liveAvailable: PAYMENT_PROVIDER_SPECS[String(row.provider) as ProviderKey]?.liveAvailable === true,
     liveBlockReason: PAYMENT_PROVIDER_SPECS[String(row.provider) as ProviderKey]?.liveBlockReason || null,
-    webhookUrl: String(row.provider) === "iyzico"
-      ? ((process.env.BACKEND_URL || process.env.RENDER_EXTERNAL_URL || "").replace(/\\/+$/, "") + "/hooks/iyzico")
-      : String(row.provider) === "paytr"
-        ? ((process.env.BACKEND_URL || process.env.RENDER_EXTERNAL_URL || "").replace(/\\/+$/, "") + "/hooks/payment/paytr_popitry")
-        : null,
+    webhookUrl: providerWebhookUrl(String(row.provider)),
   }
 }
 
@@ -81,11 +93,7 @@ export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse) 
             credentialFields: PAYMENT_PROVIDER_SPECS[provider as ProviderKey]?.credentialFields || [],
             liveAvailable: PAYMENT_PROVIDER_SPECS[provider as ProviderKey]?.liveAvailable === true,
             liveBlockReason: PAYMENT_PROVIDER_SPECS[provider as ProviderKey]?.liveBlockReason || null,
-            webhookUrl: provider === "iyzico"
-              ? ((process.env.BACKEND_URL || process.env.RENDER_EXTERNAL_URL || "").replace(/\\/+$/, "") + "/hooks/iyzico")
-              : provider === "paytr"
-                ? ((process.env.BACKEND_URL || process.env.RENDER_EXTERNAL_URL || "").replace(/\\/+$/, "") + "/hooks/payment/paytr_popitry")
-                : null,
+            webhookUrl: providerWebhookUrl(provider),
           }
     })
     return res.status(200).json({ providers })

@@ -34,7 +34,9 @@ export type PopitryPaymentTransaction = {
   provider_payment_id: string | null
   provider_payment_transaction_id: string | null
   provider_token_hash: string | null
+  customer_ip: string | null
   refunded_amount_minor: number
+  pending_refund_amount_minor: number
 }
 
 export abstract class PopitryPaymentProviderBase extends AbstractPaymentProvider<Record<string, never>> {
@@ -91,11 +93,12 @@ export abstract class PopitryPaymentProviderBase extends AbstractPaymentProvider
     amountMinor: number
     mode: "test" | "live"
     providerTokenHash?: string | null
+    customerIp?: string | null
   }) {
     const db = getPopitryDb()
     const result = await db.query(
-      "insert into public.popitry_payment_transactions (provider, provider_reference, medusa_session_id, amount_minor, currency, mode, status, provider_token_hash) values ($1, $2, $3, $4, 'TRY', $5, 'pending', $6) on conflict (provider, provider_reference) do update set medusa_session_id = excluded.medusa_session_id, amount_minor = excluded.amount_minor, mode = excluded.mode, provider_token_hash = coalesce(excluded.provider_token_hash, popitry_payment_transactions.provider_token_hash), updated_at = now() returning *",
-      [this.providerKey, input.providerReference, input.sessionId, input.amountMinor, input.mode, input.providerTokenHash || null],
+      "insert into public.popitry_payment_transactions (provider, provider_reference, medusa_session_id, amount_minor, currency, mode, status, provider_token_hash, customer_ip) values ($1, $2, $3, $4, 'TRY', $5, 'pending', $6, $7) on conflict (provider, provider_reference) do update set medusa_session_id = excluded.medusa_session_id, amount_minor = excluded.amount_minor, mode = excluded.mode, provider_token_hash = coalesce(excluded.provider_token_hash, popitry_payment_transactions.provider_token_hash), customer_ip = coalesce(excluded.customer_ip, popitry_payment_transactions.customer_ip), updated_at = now() returning *",
+      [this.providerKey, input.providerReference, input.sessionId, input.amountMinor, input.mode, input.providerTokenHash || null, input.customerIp || null],
     )
     return result.rows[0] as PopitryPaymentTransaction
   }

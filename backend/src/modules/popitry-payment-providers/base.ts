@@ -51,7 +51,7 @@ export abstract class PopitryPaymentProviderBase extends AbstractPaymentProvider
     const db = getPopitryDb()
     const sql = mode
       ? "select provider, mode, enabled, base_url, credentials_ciphertext, credentials_iv, credentials_key_version from public.popitry_payment_provider_configs where provider = $1 and mode = $2 limit 1"
-      : "select provider, mode, enabled, base_url, credentials_ciphertext, credentials_iv from public.popitry_payment_provider_configs where provider = $1 and enabled = true limit 1"
+      : "select provider, mode, enabled, base_url, credentials_ciphertext, credentials_iv, credentials_key_version from public.popitry_payment_provider_configs where provider = $1 and enabled = true limit 1"
     const result = await db.query(sql, mode ? [this.providerKey, mode] : [this.providerKey])
     const row = result.rows[0]
     if (!row?.credentials_ciphertext || !row?.credentials_iv) {

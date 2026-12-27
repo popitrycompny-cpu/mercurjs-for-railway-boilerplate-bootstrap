@@ -6,13 +6,31 @@ export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse) 
     return res.status(401).json({ message: "Mercury yönetici oturumu gerekli." })
   }
   try {
-    const result = await getPopitryDb().query("select current_database() as database_name, current_setting('server_version') as postgres_version")
+    const result = await getPopitryDb().query(`
+      select
+        current_database() as database_name,
+        current_setting('server_version') as postgres_version,
+        exists (
+          select 1 from information_schema.tables
+          where table_schema = 'public' and table_name = 'popitry_payment_provider_configs'
+        ) as payment_settings_migration_applied
+    `)
+    let isSupabase = false
+    try {
+      const host = new URL(String(process.env.DATABASE_URL || "")).hostname.toLowerCase()
+      isSupabase = host.endsWith(".supabase.co") || host.endsWith(".pooler.supabase.com")
+    } catch {
+      isSupabase = false
+    }
+    const row = result.rows[0]
     return res.status(200).json({
       ok: true,
       service: "popitry-mercur-api",
       databaseConnected: true,
-      database: result.rows[0]?.database_name,
-      postgresVersion: result.rows[0]?.postgres_version,
+      canonicalSupabaseDatabase: isSupabase,
+      paymentSettingsMigrationApplied: row?.payment_settings_migration_applied === true,
+      database: row?.database_name,
+      postgresVersion: row?.postgres_version,
       timestamp: new Date().toISOString(),
     })
   } catch (error) {
@@ -21,6 +39,8 @@ export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse) 
       ok: false,
       service: "popitry-mercur-api",
       databaseConnected: false,
+      canonicalSupabaseDatabase: false,
+      paymentSettingsMigrationApplied: false,
       timestamp: new Date().toISOString(),
     })
   }

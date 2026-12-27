@@ -98,3 +98,93 @@ create index if not exists popitry_payment_provider_tests_status_created_idx
 alter table public.popitry_payment_provider_tests enable row level security;
 revoke all on public.popitry_payment_provider_tests from anon, authenticated;
 grant all on public.popitry_payment_provider_tests to postgres, service_role;
+
+-- Provider-side payment ledger for reconciliation with Medusa Payment records.
+create table if not exists public.popitry_payment_transactions (
+  id uuid primary key default gen_random_uuid(),
+  provider text not null,
+  provider_reference text not null,
+  medusa_session_id text not null,
+  amount_minor bigint not null check (amount_minor > 0),
+  currency text not null default 'TRY',
+  mode text not null,
+  status text not null default 'pending',
+  provider_payment_id text,
+  provider_payment_transaction_id text,
+  refunded_amount_minor bigint not null default 0 check (refunded_amount_minor >= 0),
+  last_webhook_at timestamptz,
+  paid_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint popitry_payment_transactions_provider_check
+    check (provider in ('iyzico', 'paytr')),
+  constraint popitry_payment_transactions_mode_check
+    check (mode in ('test', 'live')),
+  constraint popitry_payment_transactions_status_check
+    check (status in ('pending', 'paid', 'failed', 'canceled', 'partially_refunded', 'refunded')),
+  constraint popitry_payment_transactions_refund_limit
+    check (refunded_amount_minor <= amount_minor)
+);
+
+create unique index if not exists popitry_payment_transactions_reference_uidx
+  on public.popitry_payment_transactions(provider, provider_reference);
+
+create unique index if not exists popitry_payment_transactions_session_uidx
+  on public.popitry_payment_transactions(provider, medusa_session_id);
+
+create index if not exists popitry_payment_transactions_status_updated_idx
+  on public.popitry_payment_transactions(status, updated_at desc);
+
+create table if not exists public.popitry_payment_webhook_events (
+  id uuid primary key default gen_random_uuid(),
+  provider text not null,
+  event_id text not null,
+  provider_reference text,
+  payload_hash text not null,
+  status text not null default 'received',
+  received_at timestamptz not null default now(),
+  processed_at timestamptz,
+  error_message text,
+  constraint popitry_payment_webhook_events_provider_check
+    check (provider in ('iyzico', 'paytr')),
+  constraint popitry_payment_webhook_events_status_check
+    check (status in ('received', 'processed', 'ignored', 'failed'))
+);
+
+create unique index if not exists popitry_payment_webhook_events_event_uidx
+  on public.popitry_payment_webhook_events(provider, event_id);
+
+create table if not exists public.popitry_payment_refunds (
+  id uuid primary key default gen_random_uuid(),
+  provider text not null,
+  provider_reference text not null,
+  idempotency_key text not null,
+  amount_minor bigint not null check (amount_minor > 0),
+  status text not null default 'pending',
+  provider_refund_id text,
+  error_message text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint popitry_payment_refunds_provider_check
+    check (provider in ('iyzico', 'paytr')),
+  constraint popitry_payment_refunds_status_check
+    check (status in ('pending', 'succeeded', 'failed', 'unknown'))
+);
+
+create unique index if not exists popitry_payment_refunds_idempotency_uidx
+  on public.popitry_payment_refunds(provider, idempotency_key);
+
+create index if not exists popitry_payment_refunds_reference_idx
+  on public.popitry_payment_refunds(provider, provider_reference, created_at desc);
+
+alter table public.popitry_payment_transactions enable row level security;
+alter table public.popitry_payment_webhook_events enable row level security;
+alter table public.popitry_payment_refunds enable row level security;
+
+revoke all on public.popitry_payment_transactions from anon, authenticated;
+revoke all on public.popitry_payment_webhook_events from anon, authenticated;
+revoke all on public.popitry_payment_refunds from anon, authenticated;
+
+grant all on public.popitry_payment_transactions to postgres, service_role;
+grant all on public.popitry_payment_webhook_events to postgres, service_role;
+grant all on public.popitry_payment_refunds to postgres, service_role;

@@ -1,5 +1,6 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { getPopitryDb } from "../../../../lib/popitry-db"
+import { requirePaymentAdmin } from "../../../../lib/popitry-payment-access"
 import { encryptIntegrationCredentials, hasIntegrationEncryptionKey } from "../../../../lib/popitry-integration-secrets"
 import { PAYMENT_PROVIDER_SPECS } from "../../../../lib/popitry-payment-provider-config"
 
@@ -36,10 +37,6 @@ function providerWebhookUrl(provider: string): string | null {
   }
 }
 
-function actorId(req: AuthenticatedMedusaRequest): string {
-  return String(req.auth_context?.actor_id || "").trim()
-}
-
 function safeProvider(row: Record<string, unknown>) {
   return {
     provider: String(row.provider),
@@ -62,7 +59,8 @@ function safeProvider(row: Record<string, unknown>) {
 }
 
 export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse) {
-  if (!actorId(req)) return res.status(401).json({ message: "Mercury yönetici oturumu gerekli." })
+  const access = await requirePaymentAdmin(req)
+  if ("status" in access) return res.status(access.status).json({ message: access.message })
   try {
     const db = getPopitryDb()
     const result = await db.query(
@@ -104,8 +102,9 @@ export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse) 
 }
 
 export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse) {
-  const actor = actorId(req)
-  if (!actor) return res.status(401).json({ message: "Mercury yönetici oturumu gerekli." })
+  const access = await requirePaymentAdmin(req)
+  if ("status" in access) return res.status(access.status).json({ message: access.message })
+  const actor = access.actorId
 
   const body = (req.body || {}) as Record<string, unknown>
   const provider = String(body.provider || "") as ProviderKey

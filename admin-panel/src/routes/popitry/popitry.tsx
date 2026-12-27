@@ -13,9 +13,21 @@ const ADMINIUM_FUNCTION_URL =
   "https://xakkmdhjsfajsgqbeqdt.supabase.co/functions/v1/adminium-api"
 const ADMINIUM_PUBLISHABLE_KEY =
   "sb_publishable_BOcuwjz6IVhXDnEozivW7g__3ef4xFw"
-const CUSTOMER_STORE_URL = "https://popitrycompny-cpu.github.io/popitry-plus/"
+const CUSTOMER_STORE_URL = "https://popitry-plus.popitrycompny.workers.dev/"
 const SELLER_PORTAL_URL = "https://popitry-seller-web.pages.dev"
 const CANVAS_URL = "https://popitry-canvas-studio.pages.dev"
+
+const ORIGINAL_WEB_WIDGETS = [
+  ["mosaic-1", "Ürün mozaiği 1"], ["store", "Mağaza vitrini"], ["duo-1", "İkili ürün kartı 1"],
+  ["orders", "Siparişlerim"], ["tall-1", "Büyük ürün 1"], ["coupons", "Kuponlar"],
+  ["rail", "Kayan ürün kartları"], ["reels", "Sana Özel"], ["mosaic-2", "Ürün mozaiği 2"],
+  ["cart", "Sepetim"], ["duo-2", "İkili ürün kartı 2"], ["deals", "Fiyatı düşenler"], ["tall-2", "Büyük ürün 2"],
+] as const
+const ORIGINAL_WEB_ORDER: string[] = ORIGINAL_WEB_WIDGETS.map(([id]) => id)
+function normalizeWebOrder(value: unknown): string[] {
+  if (!Array.isArray(value)) return [...ORIGINAL_WEB_ORDER]
+  return [...new Set(value.filter((id): id is string => typeof id === "string" && ORIGINAL_WEB_ORDER.includes(id)))]
+}
 
 type SsoResponse = {
   token?: string
@@ -55,6 +67,10 @@ type SiteSettings = {
     showFavorites?: boolean
     showNotifications?: boolean
     showCart?: boolean
+    webWidgetOrder?: string[]
+    webAnnouncementText?: string
+    webLogoUrl?: string
+    webFaviconUrl?: string
   }
   siteName?: string
   logoUrl?: string
@@ -490,6 +506,9 @@ const PopitryControlCenterPage = () => {
   const [headerShowFavorites, setHeaderShowFavorites] = useState(true)
   const [headerShowNotifications, setHeaderShowNotifications] = useState(true)
   const [headerShowCart, setHeaderShowCart] = useState(true)
+  const [webWidgetOrder, setWebWidgetOrder] = useState<string[]>([...ORIGINAL_WEB_ORDER])
+  const [webOrderTouched, setWebOrderTouched] = useState(false)
+  const [webOrderConfigured, setWebOrderConfigured] = useState(false)
   const [siteDescription, setSiteDescription] = useState("")
   const [announcementText, setAnnouncementText] = useState("")
   const [splashEnabled, setSplashEnabled] = useState(false)
@@ -1145,6 +1164,9 @@ const PopitryControlCenterPage = () => {
     setHeaderShowFavorites(header.showFavorites !== false)
     setHeaderShowNotifications(header.showNotifications !== false)
     setHeaderShowCart(header.showCart !== false)
+    setWebWidgetOrder(normalizeWebOrder(header.webWidgetOrder))
+    setWebOrderConfigured(Array.isArray(header.webWidgetOrder))
+    setWebOrderTouched(false)
     setSiteDescription(settings.siteDescription || "")
     setAnnouncementText(settings.announcementText || "")
     setMaintenanceMode(settings.maintenanceMode === true)
@@ -1357,6 +1379,11 @@ const PopitryControlCenterPage = () => {
           faviconUrl,
           appIconUrl,
           homeHeader: {
+            ...siteSettings?.settings?.homeHeader,
+            ...(webOrderTouched || webOrderConfigured ? { webWidgetOrder } : {}),
+            webAnnouncementText: announcementText,
+            webLogoUrl: logoUrl,
+            webFaviconUrl: faviconUrl,
             brandName: headerBrandName,
             searchPlaceholder: headerSearchPlaceholder,
             showFavorites: headerShowFavorites,
@@ -2404,6 +2431,28 @@ const PopitryControlCenterPage = () => {
             <label className="flex items-center gap-2"><input type="checkbox" checked={headerShowCart} onChange={(event) => setHeaderShowCart(event.target.checked)} />Sepet</label>
           </div>
           <Text size="xsmall" className="text-ui-fg-subtle">Kaydetme işlemi müşteri uygulamasının herkese açık ayar kaynağına yazılır. Diğer gezinme sekmeleri korunur.</Text>
+        </div>
+        <div className="rounded-lg border p-3 flex flex-col gap-y-3">
+          <Heading level="h3">Orijinal Popitry web ve mobil ana sayfa widget’ları</Heading>
+          <Text size="small" className="text-ui-fg-subtle">Orijinal tasarımı koruyarak widget sıralamasını ve görünürlüğünü ayarla. Kaydetmeden değişiklikler yayınlanmaz. Bu özel sıralama web ana sayfası için Canvas düzeninden önceliklidir.</Text>
+          <div className="flex flex-col gap-2">
+            {webWidgetOrder.map((id, index) => (
+              <div key={id} className="flex items-center justify-between gap-2 rounded-md border p-2">
+                <span className="text-sm">{ORIGINAL_WEB_WIDGETS.find(([key]) => key === id)?.[1] || id}</span>
+                <div className="flex gap-1">
+                  <Button size="small" variant="secondary" disabled={index === 0} onClick={() => { setWebWidgetOrder((current) => { const next = [...current]; [next[index - 1], next[index]] = [next[index], next[index - 1]]; return next }); setWebOrderTouched(true) }}>↑</Button>
+                  <Button size="small" variant="secondary" disabled={index === webWidgetOrder.length - 1} onClick={() => { setWebWidgetOrder((current) => { const next = [...current]; [next[index], next[index + 1]] = [next[index + 1], next[index]]; return next }); setWebOrderTouched(true) }}>↓</Button>
+                  <Button size="small" variant="secondary" onClick={() => { setWebWidgetOrder((current) => current.filter((key) => key !== id)); setWebOrderTouched(true) }}>Gizle</Button>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {ORIGINAL_WEB_WIDGETS.filter(([id]) => !webWidgetOrder.includes(id)).map(([id, label]) => (
+              <Button key={id} size="small" variant="secondary" onClick={() => { setWebWidgetOrder((current) => [...current, id]); setWebOrderTouched(true) }}>+ {label}</Button>
+            ))}
+            <Button size="small" variant="secondary" onClick={() => { setWebWidgetOrder([...ORIGINAL_WEB_ORDER]); setWebOrderTouched(true) }}>Orijinal sıralamayı geri getir</Button>
+          </div>
         </div>
         <div className="flex flex-col gap-y-1">
           <Text size="small" weight="plus">Site açıklaması</Text>

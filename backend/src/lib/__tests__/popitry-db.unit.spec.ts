@@ -21,6 +21,20 @@ describe("Popitry PostgreSQL TLS configuration", () => {
     })).toThrow("TLS cannot be disabled")
   })
 
+  it("keeps local development databases on plaintext unless TLS is requested", () => {
+    expect(getPopitryDbSslConfig({
+      NODE_ENV: "development",
+      DATABASE_URL: "postgresql://u:p@localhost:5432/postgres",
+    })).toBe(false)
+  })
+
+  it("verifies TLS by default for non-Supabase production databases", () => {
+    expect(getPopitryDbSslConfig({
+      NODE_ENV: "production",
+      DATABASE_URL: "postgresql://u:p@db.example.com:5432/postgres",
+    })).toEqual({ rejectUnauthorized: true })
+  })
+
   it("allows explicit TLS disable only for non-Supabase local databases", () => {
     expect(getPopitryDbSslConfig({
       DATABASE_URL: "postgresql://u:p@localhost:5432/postgres",

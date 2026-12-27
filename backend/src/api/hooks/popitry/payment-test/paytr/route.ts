@@ -1,7 +1,8 @@
-import { createHmac, timingSafeEqual } from "node:crypto"
+
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { getPopitryDb } from "../../../../../lib/popitry-db"
 import { decryptIntegrationCredentials } from "../../../../../lib/popitry-integration-secrets"
+import { verifyPaytrCallback } from "../../../../../lib/popitry-payment-signatures"
 
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
   const body = (req.body || {}) as Record<string, unknown>
@@ -35,16 +36,18 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
     const config = configResult.rows[0]
     if (!config || config.mode !== test.mode) return res.status(409).send("Payment provider mode changed.")
     const credentials = decryptIntegrationCredentials(String(config.credentials_ciphertext), String(config.credentials_iv))
-    const expectedHash = createHmac("sha256", credentials.merchantKey)
-      .update(merchantOid + credentials.merchantSalt + status + totalAmount)
-      .digest("base64")
-    const expected = Buffer.from(expectedHash)
-    const received = Buffer.from(receivedHash)
-    if (expected.length !== received.length || !timingSafeEqual(expected, received)) {
+    if (!verifyPaytrCallback({
+      merchantOid,
+      merchantSalt: credentials.merchantSalt,
+      status,
+      totalAmount,
+      merchantKey: credentials.merchantKey,
+      receivedHash,
+    })) {
       return res.status(401).send("Invalid PayTR callback signature.")
     }
 
-    const successful = status === "success" && Number(totalAmount) >= Number(test.amount_minor)
+    const successful = status === "success" && Number(totalAmount) === Number(test.amount_minor)
     if (!successful) {
       await db.query(
         `update public.popitry_payment_provider_tests

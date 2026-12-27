@@ -1,13 +1,23 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "types": ["node", "jest"]
+    "types": [
+      "node",
+      "jest"
+    ]
   },
   "include": [
     "src/config/runtime-security.ts",
     "src/config/__tests__/runtime-security.unit.spec.ts",
     "src/config/storage.ts",
-    "medusa-config.ts"
+    "medusa-config.ts",
+    "src/lib/popitry-db.ts",
+    "src/lib/popitry-schema-readiness.ts"
   ],
-  "exclude": ["node_modules", ".medusa/server", ".medusa/admin", ".cache"]
+  "exclude": [
+    "node_modules",
+    ".medusa/server",
+    ".medusa/admin",
+    ".cache"
+  ]
 }

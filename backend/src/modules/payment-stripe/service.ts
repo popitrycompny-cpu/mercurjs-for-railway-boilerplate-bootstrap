@@ -3,6 +3,8 @@ import { BigNumber, ModuleProvider, Modules } from "@medusajs/framework/utils"
 import type {
   InitiatePaymentInput, InitiatePaymentOutput, ProviderWebhookPayload,
   RefundPaymentInput, RefundPaymentOutput, WebhookActionResult,
+  GetPaymentStatusInput, GetPaymentStatusOutput, AuthorizePaymentInput, AuthorizePaymentOutput,
+  CancelPaymentInput, CancelPaymentOutput, DeletePaymentInput, DeletePaymentOutput,
 } from "@medusajs/framework/types"
 import { getPopitryDb } from "../../lib/popitry-db"
 import { PopitryPaymentProviderBase, PopitryPaymentTransaction } from "../popitry-payment-providers/base"
@@ -166,6 +168,72 @@ class StripePaymentProviderService extends PopitryPaymentProviderBase {
 
     await this.finishWebhookEvent(eventId, "ignored")
     return { action: "not_supported" }
+  }
+
+  async getPaymentStatus(input: GetPaymentStatusInput): Promise<GetPaymentStatusOutput> {
+    const transaction = await this.findTransaction(input.data, input.context?.session_id)
+    if (!transaction || transaction.status !== "pending") {
+      return this.statusFromData(input.data, input.context?.session_id)
+    }
+    const config = await this.loadConfig(transaction.mode, false)
+    const response = await fetch("https://api.stripe.com/v1/payment_intents/" + encodeURIComponent(transaction.provider_reference), {
+      method: "GET",
+      headers: { authorization: "Bearer " + config.credentials.secretKey },
+      signal: AbortSignal.timeout(15_000),
+    })
+    const payment = await response.json().catch(() => ({})) as Record<string, unknown>
+    if (!response.ok) throw new Error("Stripe ödeme durumu sorgulanamadı.")
+    const status = textValue(payment.status)
+    if (status === "succeeded") {
+      if (Number(payment.amount_received) !== Number(transaction.amount_minor) ||
+        textValue(payment.currency).toUpperCase() !== "TRY") {
+        await this.markTransactionFailed(transaction)
+        throw new Error("Stripe tahsilat tutarı veya para birimi Popitry siparişiyle eşleşmiyor.")
+      }
+      await this.markTransactionPaid(transaction, transaction.provider_reference)
+    } else if (status === "canceled") {
+      const db = getPopitryDb()
+      await db.query("update public.popitry_payment_transactions set status = 'canceled', updated_at = now() where id = $1 and status = 'pending'", [transaction.id])
+    } else if (status === "requires_payment_method" && payment.last_payment_error) {
+      // Keep the session retryable; the storefront may collect a new payment method.
+    }
+    return this.statusFromData(input.data, input.context?.session_id)
+  }
+
+  async authorizePayment(input: AuthorizePaymentInput): Promise<AuthorizePaymentOutput> {
+    const result = await this.getPaymentStatus(input as GetPaymentStatusInput)
+    return { status: result.status, data: result.data }
+  }
+
+  async cancelPayment(input: CancelPaymentInput): Promise<CancelPaymentOutput> {
+    const transaction = await this.findTransaction(input.data, input.context?.session_id)
+    if (!transaction || transaction.status === "canceled") return { data: input.data || {} }
+    if (["paid", "partially_refunded", "refunded"].includes(transaction.status)) {
+      throw new Error("Tahsil edilmiş Stripe ödemesi iptal edilemez; iade işlemi kullanılmalı.")
+    }
+    const config = await this.loadConfig(transaction.mode, false)
+    const form = new URLSearchParams({ cancellation_reason: "requested_by_customer" })
+    const response = await fetch("https://api.stripe.com/v1/payment_intents/" + encodeURIComponent(transaction.provider_reference) + "/cancel", {
+      method: "POST",
+      headers: {
+        authorization: "Bearer " + config.credentials.secretKey,
+        "content-type": "application/x-www-form-urlencoded",
+      },
+      body: form.toString(),
+      signal: AbortSignal.timeout(15_000),
+    })
+    const result = await response.json().catch(() => ({})) as Record<string, unknown>
+    if (!response.ok) {
+      const error = result.error as Record<string, unknown> | undefined
+      throw new Error(textValue(error?.message || "Stripe payment intent could not be canceled."))
+    }
+    const db = getPopitryDb()
+    await db.query("update public.popitry_payment_transactions set status = 'canceled', updated_at = now() where id = $1 and status = 'pending'", [transaction.id])
+    return { data: { ...(input.data || {}), transactionStatus: "canceled" } }
+  }
+
+  async deletePayment(input: DeletePaymentInput): Promise<DeletePaymentOutput> {
+    return this.cancelPayment(input as CancelPaymentInput)
   }
 
   async refundPayment(input: RefundPaymentInput): Promise<RefundPaymentOutput> {

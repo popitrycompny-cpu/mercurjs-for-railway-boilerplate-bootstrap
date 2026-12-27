@@ -45,6 +45,18 @@ The server-only `popitry_core_migration_state` table tracks the migration key `l
 
 No legacy table may be dropped or overwritten during the import. Keep the source schema read-only and available for rollback until the new Mercury APIs pass customer, seller, payment, refund, inventory, commission and settlement end-to-end tests. Staging must be reachable before any schema or data migration is applied.
 
+## Legacy admin retirement evidence
+
+The old Adminium/Cloud Admin records were checked without reading token or secret values:
+
+- Adminium API sessions: 65 total, 0 currently active.
+- Adminium bootstrap tokens: 7 total, 0 currently usable.
+- Adminium integrations: 2 records, 0 enabled and 0 with encrypted secret material.
+- Cloud Admin: 0 users, 0 active sessions and 0 currently usable bootstrap tokens.
+
+The Supabase Edge Functions `adminium-api` and `popitry-cloud-admin-api` are still deployed. Keep them untouched until Mercury Admin login, role checks, recovery and audit logging are verified. Then retire them in a separate, reversible cutover: revoke legacy sessions/tokens, disable the old functions, and retain audit records. The database counts show no active legacy sessions or configured integration secrets that need to be migrated first.
+
+
 ## Payment-provider settings
 
 The new authenticated endpoints are:

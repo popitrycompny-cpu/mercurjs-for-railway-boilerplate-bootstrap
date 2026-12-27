@@ -29,6 +29,8 @@ on:
       - "backend/tsconfig.popitry-check.json"
       - "backend/tsconfig.security-check.json"
       - "supabase/migrations/**"
+      - "supabase/diagnostics/**"
+      - "POPITRY_CORE_FOUNDATION.md"
       - ".github/workflows/popitry-admin-validation.yml"
   pull_request:
     branches:

@@ -34,7 +34,6 @@ import { getPopitryDb } from "../../lib/popitry-db"
 import {
   getEnabledPaymentProviderConfig,
   getPaymentProviderEventStatus,
-  hasVerifiedPaymentProviderEvent,
   recordPaymentProviderEvent,
 } from "../../lib/popitry-payment-provider-config"
 
@@ -399,7 +398,10 @@ class IyzicoPaymentProviderService extends AbstractPaymentProvider<ProviderOptio
       String(detail.currency || "").toUpperCase() === "TRY" &&
       Math.abs(Number(detail.paidPrice) - Number(data.amount)) < 0.01
     if (paid) return { status: PaymentSessionStatus.CAPTURED, data: { ...data, status: "captured" } }
-    if (String(detail.paymentStatus || "").toUpperCase() === "FAILURE") {
+    if (
+      String(detail.paymentStatus || "").toUpperCase() === "FAILURE" ||
+      (String(detail.paymentStatus || "").toUpperCase() === "SUCCESS" && Number(detail.fraudStatus) !== 1)
+    ) {
       return { status: PaymentSessionStatus.ERROR, data: { ...data, status: "failed" } }
     }
     return { status: PaymentSessionStatus.PENDING, data }
@@ -544,13 +546,16 @@ class PaytrPaymentProviderService extends AbstractPaymentProvider<ProviderOption
     const eventStatus = merchantOid && sessionId
       ? await getPaymentProviderEventStatus("paytr", eventKey, sessionId)
       : null
+    const failedEventStatus = merchantOid && sessionId
+      ? await getPaymentProviderEventStatus("paytr", `${merchantOid}:failed:${String(data.paytr_total_amount || "")}`, sessionId)
+      : null
     if (eventStatus === "verified") {
       return {
         status: PaymentSessionStatus.AUTHORIZED,
         data: { ...data, paytr_webhook_verified: true, paytr_status: "success", status: "authorized" },
       }
     }
-    if (eventStatus === "rejected") {
+    if (eventStatus === "rejected" || failedEventStatus === "rejected") {
       return { status: PaymentSessionStatus.ERROR, data: { ...data, paytr_status: "failed", status: "failed" } }
     }
     return { status: PaymentSessionStatus.REQUIRES_MORE, data }
@@ -611,7 +616,10 @@ class PaytrPaymentProviderService extends AbstractPaymentProvider<ProviderOption
       const eventKey = `${merchantOid}:success:${totalAmount}`
       const eventStatus = await getPaymentProviderEventStatus("paytr", eventKey, sessionId)
       if (eventStatus === "verified") return { status: PaymentSessionStatus.CAPTURED, data: { ...data, paytr_status: "success" } }
-      if (eventStatus === "rejected") return { status: PaymentSessionStatus.ERROR, data: { ...data, paytr_status: "failed" } }
+      const failedEventStatus = await getPaymentProviderEventStatus("paytr", `${merchantOid}:failed:${totalAmount}`, sessionId)
+      if (eventStatus === "rejected" || failedEventStatus === "rejected") {
+        return { status: PaymentSessionStatus.ERROR, data: { ...data, paytr_status: "failed" } }
+      }
     }
     return { status: PaymentSessionStatus.PENDING, data }
   }

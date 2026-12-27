@@ -13,7 +13,7 @@ const ADMINIUM_FUNCTION_URL =
   "https://xakkmdhjsfajsgqbeqdt.supabase.co/functions/v1/adminium-api"
 const ADMINIUM_PUBLISHABLE_KEY =
   "sb_publishable_BOcuwjz6IVhXDnEozivW7g__3ef4xFw"
-const CUSTOMER_STORE_URL = "https://popitry-customer-web.pages.dev"
+const CUSTOMER_STORE_URL = "https://popitrycompny-cpu.github.io/popitry-plus/"
 const SELLER_PORTAL_URL = "https://popitry-seller-web.pages.dev"
 const CANVAS_URL = "https://popitry-canvas-studio.pages.dev"
 
@@ -3432,7 +3432,7 @@ const PopitryControlCenterPage = () => {
         <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
           <LinkCard
             title="Müşteri mağazası"
-            description="Gerçek müşteri sitesi: ürün keşfi, sepet, ödeme ve sipariş deneyimi."
+            description="Popitry+ kataloğu, sepet, kapıda ödeme ve sipariş takibi."
             href={CUSTOMER_STORE_URL}
             action="Müşteri sitesini aç"
           />

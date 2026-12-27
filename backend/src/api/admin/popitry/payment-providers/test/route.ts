@@ -192,6 +192,8 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
   if (!actor) return res.status(401).json({ message: "Mercury yönetici oturumu gerekli." })
   const body = (req.body || {}) as Record<string, unknown>
   const provider = String(body.provider || "") as Provider
+  const mode = String(body.mode || "test")
+  if (mode !== "test" && mode !== "live") return res.status(400).json({ message: "Mode must be test or live." })
   if (!["iyzico", "paytr", "stripe-connect"].includes(provider)) {
     return res.status(400).json({ message: "Desteklenmeyen ödeme sağlayıcısı." })
   }
@@ -201,15 +203,14 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
     const found = await db.query(
       `select mode, credentials_ciphertext, credentials_iv
          from public.popitry_payment_provider_configs
-        where provider = $1 limit 1`,
-      [provider],
+        where provider = $1 and mode = $2 limit 1`,
+      [provider, mode],
     )
     const row = found.rows[0]
     if (!row?.credentials_ciphertext || !row?.credentials_iv) {
       return res.status(404).json({ message: "Önce sağlayıcı API bilgilerini kaydet." })
     }
     const credentials = decryptIntegrationCredentials(String(row.credentials_ciphertext), String(row.credentials_iv))
-    const mode = String(row.mode || "test")
     const forwarded = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim()
     const requestIp = forwarded || String(req.ip || "")
     if (provider === "paytr" && (!requestIp || requestIp === "::1" || requestIp === "127.0.0.1")) {
@@ -228,16 +229,16 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
               last_tested_at = now(),
               updated_at = now(),
               version = version + 1
-        where provider = $1`,
-      [provider, result.status, result.message],
+        where provider = $1 and mode = $4`,
+      [provider, result.status, result.message, mode],
     )
     await db.query(
       `insert into public.popitry_payment_provider_audit
         (provider, actor_id, action, mode, enabled, credential_changed)
        select provider, $2, 'test_succeeded', mode, enabled, false
          from public.popitry_payment_provider_configs
-        where provider = $1`,
-      [provider, actor],
+        where provider = $1 and mode = $3`,
+      [provider, actor, mode],
     )
     return res.status(200).json(result)
   } catch (error) {
@@ -249,8 +250,8 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
               last_tested_at = now(),
               updated_at = now(),
               version = version + 1
-        where provider = $1`,
-      [provider, message],
+        where provider = $1 and mode = $3`,
+      [provider, message, mode],
     ).catch(() => undefined)
     await db.query(
       `insert into public.popitry_payment_provider_audit

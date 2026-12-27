@@ -232,3 +232,18 @@ test("banner creation proof uses returned ID and exact public fields, never titl
 test("explicit theme failure is not treated as a successful save even if current readback matches", async () => {
   await assert.rejects(saveThemeSettings(async()=>({success:false,message:"Theme failed"}),async()=>({theme:{primaryColor:"#112233"}}),{primaryColor:"#112233"}),/Theme failed/)
 })
+
+test("CMS hero media explicit opt-in and opt-out both require matching admin/public settings", async t => {
+  const db = await isolatedSettings(t)
+  for (const enabled of [true,false]) {
+    const payload = {homeHeader:{useCmsHeroImageLink:enabled}}
+    const verified=await saveSiteSettings(db.request,db.publicRead,payload)
+    assert.equal(verified.adminReadback,true)
+    assert.equal(verified.publicReadback,true)
+    assert.equal((await db.publicRead()).homeHeader.useCmsHeroImageLink,enabled)
+    assert.equal((await db.publicRead()).homeHeader.unknownExistingField,"preserve")
+    const stale=await saveSiteSettings(db.request,async()=>({homeHeader:{useCmsHeroImageLink:!enabled}}),payload)
+    assert.equal(stale.publicReadback,false)
+    assert.ok(stale.mismatches.includes("homeHeader.useCmsHeroImageLink"))
+  }
+})

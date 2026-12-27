@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto"
-import { AbstractPaymentProvider, BigNumber, ModuleProvider, Modules } from "@medusajs/framework/utils"
+import { BigNumber } from "@medusajs/framework/utils"
 import type {
   InitiatePaymentInput, InitiatePaymentOutput, ProviderWebhookPayload,
   RefundPaymentInput, RefundPaymentOutput, WebhookActionResult,
@@ -297,6 +297,3 @@ class IyzicoPaymentProviderService extends PopitryPaymentProviderBase {
 
 export default IyzicoPaymentProviderService
 
-export const IyzicoPaymentProvider = ModuleProvider(Modules.PAYMENT, {
-  services: [IyzicoPaymentProviderService],
-})

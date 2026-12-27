@@ -64,7 +64,8 @@ const PopitryControlCenterPage = () => {
   const [enabled, setEnabled] = useState(false)
   const [busy, setBusy] = useState("")
   const [message, setMessage] = useState("")
-  const [testCheckoutUrl, setTestCheckoutUrl] = useState("")\n  const [testCallbackUrl, setTestCallbackUrl] = useState("")
+  const [testCheckoutUrl, setTestCheckoutUrl] = useState("")
+  const [testCallbackUrl, setTestCallbackUrl] = useState("")
 
   const providersQuery = useQuery({
     queryKey: ["popitry-mercury-payment-providers"],
@@ -144,7 +145,8 @@ const PopitryControlCenterPage = () => {
         body: { provider: selectedProvider },
       })
       setMessage(result.message)
-      setTestCheckoutUrl(result.checkoutUrl || "")\n      setTestCallbackUrl(result.callbackUrl || "")
+      setTestCheckoutUrl(result.checkoutUrl || "")
+      setTestCallbackUrl(result.callbackUrl || "")
       await queryClient.invalidateQueries({ queryKey: ["popitry-mercury-payment-providers"] })
     } catch (error) {
       setMessage(errorMessage(error))
@@ -158,6 +160,7 @@ const PopitryControlCenterPage = () => {
     setSelectedProvider(provider)
     setCredentials({})
     setTestCheckoutUrl("")
+    setTestCallbackUrl("")
     setMessage("")
     const config = providers.find((item) => item.provider === provider)
     setMode(config?.mode || "test")
@@ -306,7 +309,8 @@ const PopitryControlCenterPage = () => {
             <div className="flex flex-col gap-y-2 rounded-md bg-ui-bg-subtle p-3">
               <Text size="small" weight="plus">Test ödeme formu hazır</Text>
               <Text size="small" className="text-ui-fg-subtle">Bu bağlantı 1,00 TL test oturumu açar. Canlı modda gerçek tahsilat oluşabilir; test modunu kullanmanı öneririm.</Text>
-              <a className="text-ui-fg-interactive underline" href={testCheckoutUrl} target="_blank" rel="noopener noreferrer">Test ödeme formunu aç</a>\n              {testCallbackUrl ? <Text size="small" className="text-ui-fg-subtle">PayTR Bildirim URL: {testCallbackUrl} — bu adresi PayTR Mağaza Paneli bildirim ayarına kaydet.</Text> : null}
+              <a className="text-ui-fg-interactive underline" href={testCheckoutUrl} target="_blank" rel="noopener noreferrer">Test ödeme formunu aç</a>
+              {testCallbackUrl ? <Text size="small" className="text-ui-fg-subtle">PayTR Bildirim URL: {testCallbackUrl} — bu adresi PayTR Mağaza Paneli bildirim ayarına kaydet.</Text> : null}
             </div>
           ) : null}
         </div>

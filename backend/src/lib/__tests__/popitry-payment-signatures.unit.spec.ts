@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@jest/globals"
+/// <reference types="jest" />
 import { createHmac } from "node:crypto"
 import {
   createPaytrToken,

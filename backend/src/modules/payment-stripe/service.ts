@@ -118,8 +118,8 @@ class StripePaymentProviderService extends PopitryPaymentProviderBase {
 
     const db = getPopitryDb()
     await db.query(
-      "update public.popitry_payment_provider_configs set last_test_status = 'webhook_verified', last_test_message = $3, last_tested_at = now(), updated_at = now(), version = version + 1 where provider = 'stripe' and mode = $1",
-      [mode, eventType + " webhook signature verified", eventType + " webhook signature verified"],
+      "update public.popitry_payment_provider_configs set last_test_status = 'webhook_verified', last_test_message = $2, last_tested_at = now(), updated_at = now(), version = version + 1 where provider = 'stripe' and mode = $1",
+      [mode, eventType + " webhook signature verified"],
     ).catch(() => undefined)
 
     if (!providerReference || !eventType.startsWith("payment_intent.")) {

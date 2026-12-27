@@ -1,5 +1,4 @@
 import { createHmac } from "node:crypto"
-import { PaymentActions, PaymentSessionStatus } from "@medusajs/framework/utils"
 import { getEnabledPaymentProviderConfig, hasVerifiedPaymentProviderEvent, recordPaymentProviderEvent } from "../../../lib/popitry-payment-provider-config"
 import { getPopitryDb } from "../../../lib/popitry-db"
 import { popitryPaymentProviderServices } from "../service"
@@ -125,7 +124,7 @@ describe("Popitry dynamic payment providers", () => {
       data: { token: "iyzico-token", conversationId: "payses_test", amount: "10.00" },
     } as any)
 
-    expect(result.status).toBe(PaymentSessionStatus.AUTHORIZED)
+    expect(result.status).toBe("authorized")
     expect(result.data.paymentId).toBe("iyzico-payment-id")
     expect(result.data.itemTransactions[0].paymentTransactionId).toBe("iyzico-tx-id")
   })
@@ -196,7 +195,7 @@ describe("Popitry dynamic payment providers", () => {
       headers: {},
     } as any)
 
-    expect(result.action).toBe(PaymentActions.SUCCESSFUL)
+    expect(result.action).toBe("captured")
     expect(result.data.session_id).toBe("payses_test_paytr")
     expect(mockedRecordEvent).toHaveBeenCalledWith(
       "paytr",
@@ -219,7 +218,7 @@ describe("Popitry dynamic payment providers", () => {
       },
     } as any)
 
-    expect(result.status).toBe(PaymentSessionStatus.AUTHORIZED)
+    expect(result.status).toBe("authorized")
     expect(result.data.paytr_webhook_verified).toBe(true)
     expect(mockedHasEvent).toHaveBeenCalledWith("paytr", "paysestestpaytr:success:1000", "payses_test_paytr")
   })

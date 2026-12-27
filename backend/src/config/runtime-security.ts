@@ -5,6 +5,8 @@ export type RuntimeSecurityConfig = {
   cookieSecret: string
 }
 
+import { isCanonicalSupabaseDatabase } from "../lib/popitry-schema-readiness"
+
 const MIN_SECRET_LENGTH = 32
 const INSECURE_DEFAULTS = new Set(["supersecret", "password", "changeme", "development", "secret"])
 
@@ -26,6 +28,50 @@ function requireStrongSecret(name: string, value: string | undefined): string {
  * Keeps convenient local defaults but refuses demo secrets in hosted or
  * production runtimes. JWT and cookie signing keys must be independent.
  */
+
+export type RuntimeDatabaseConfig = {
+  databaseUrl?: string
+  canonicalSupabaseDatabase: boolean
+  expectedProjectRef?: string
+}
+
+export function resolveRuntimeDatabaseConfig(
+  env: Environment = process.env,
+): RuntimeDatabaseConfig {
+  const hosted = Boolean(
+    env.RENDER_SERVICE_ID?.trim() ||
+    env.RENDER_EXTERNAL_URL?.trim() ||
+    env.RAILWAY_ENVIRONMENT?.trim() ||
+    env.RAILWAY_PROJECT_ID?.trim() ||
+    env.FLY_APP_NAME?.trim() ||
+    env.K_SERVICE?.trim() ||
+    env.VERCEL?.trim()
+  )
+  const productionLike = hosted || env.NODE_ENV === "production"
+  const databaseUrl = env.DATABASE_URL?.trim()
+  const expectedProjectRef = env.POPITRY_SUPABASE_PROJECT_REF?.trim()
+
+  if (!productionLike) {
+    return {
+      databaseUrl,
+      expectedProjectRef,
+      canonicalSupabaseDatabase: isCanonicalSupabaseDatabase(databaseUrl, expectedProjectRef),
+    }
+  }
+
+  if (!databaseUrl) {
+    throw new Error("DATABASE_URL must point to the canonical Popitry Supabase PostgreSQL project.")
+  }
+  if (!expectedProjectRef) {
+    throw new Error("POPITRY_SUPABASE_PROJECT_REF must be set to the expected Supabase project ID.")
+  }
+  if (!isCanonicalSupabaseDatabase(databaseUrl, expectedProjectRef)) {
+    throw new Error("DATABASE_URL does not match POPITRY_SUPABASE_PROJECT_REF.")
+  }
+
+  return { databaseUrl, expectedProjectRef, canonicalSupabaseDatabase: true }
+}
+
 export function resolveRuntimeSecurityConfig(
   env: Environment = process.env,
 ): RuntimeSecurityConfig {

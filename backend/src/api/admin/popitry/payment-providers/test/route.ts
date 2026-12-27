@@ -3,6 +3,7 @@ import { getPopitryDb } from "../../../../../lib/popitry-db"
 import { requirePaymentAdmin } from "../../../../../lib/popitry-payment-access"
 import { decryptIntegrationCredentials } from "../../../../../lib/popitry-integration-secrets"
 import {
+  PAYMENT_PROVIDER_SPECS,
   testPaymentProvider,
   type PaymentMode,
   type PopitryPaymentProvider,
@@ -54,6 +55,12 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
       String(row.credentials_iv),
     )
     const mode = String(row.mode || "test") as PaymentMode
+    if (mode === "live" && !PAYMENT_PROVIDER_SPECS[provider].liveAvailable) {
+      return res.status(409).json({
+        message: PAYMENT_PROVIDER_SPECS[provider].liveBlockReason || "Canlı sağlayıcı testi henüz güvenlik kontrolünden geçmedi.",
+        code: "LIVE_PROVIDER_TEST_BLOCKED",
+      })
+    }
     const forwardedHeader = req.headers["x-forwarded-for"]
     const forwarded = (Array.isArray(forwardedHeader) ? forwardedHeader[0] : String(forwardedHeader || ""))
       .split(",")[0]

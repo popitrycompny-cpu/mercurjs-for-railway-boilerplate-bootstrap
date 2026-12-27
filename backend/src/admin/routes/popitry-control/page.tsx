@@ -266,7 +266,7 @@ const PopitryControlCenterPage = () => {
         <div className="rounded-lg border border-ui-border-base p-4 flex flex-col gap-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <Heading level="h3">{selectedTitle === "stripe-connect" ? "Stripe" : selectedTitle === "paytr" ? "PayTR" : "iyzico"}</Heading>
+              <Heading level="h3">{selectedProvider === "stripe" ? "Stripe" : selectedProvider === "paytr" ? "PayTR" : "iyzico"}</Heading>
               <Text size="small" className="text-ui-fg-subtle">
                 {selected?.hasSecret ? "Kayıtlı kimlik bilgileri var. Güvenlik nedeniyle tekrar gösterilmez." : "Henüz API bilgisi kaydedilmedi."}
               </Text>
@@ -347,7 +347,7 @@ const PopitryControlCenterPage = () => {
               {selectedProvider === "paytr" && testCallbackUrl ? <Text size="small" className="text-ui-fg-subtle">PayTR Bildirim URL: {testCallbackUrl} — bu adresi PayTR Mağaza Paneli bildirim ayarına kaydet.</Text> : null}
             </div>
           ) : null}
-          {selectedProvider === "stripe-connect" && testCallbackUrl ? (
+          {selectedProvider === "stripe" && testCallbackUrl ? (
             <div className="flex flex-col gap-y-2 rounded-md bg-ui-bg-subtle p-3">
               <Text size="small" weight="plus">Stripe webhook doğrulaması</Text>
               <Text size="small" className="text-ui-fg-subtle">Bu URL'yi Stripe Dashboard'da webhook endpoint olarak ekle. Test modunda bir test event'i gönder; canlı modda canlı hesap üzerinden imzalı bir event gönder.</Text>

@@ -33,6 +33,7 @@ import type {
 import { getPopitryDb } from "../../lib/popitry-db"
 import {
   getEnabledPaymentProviderConfig,
+  getPaymentProviderEventStatus,
   hasVerifiedPaymentProviderEvent,
   recordPaymentProviderEvent,
 } from "../../lib/popitry-payment-provider-config"
@@ -292,13 +293,13 @@ class IyzicoPaymentProviderService extends AbstractPaymentProvider<ProviderOptio
     if (!data.token || !data.conversationId) {
       return { status: PaymentSessionStatus.REQUIRES_MORE, data }
     }
-    const alreadyVerified = await hasVerifiedPaymentProviderEvent(
-      "iyzico",
-      `${String(data.token)}:SUCCESS:1:${amountText(data.amount)}`,
-      String(data.conversationId),
-    )
-    if (alreadyVerified) {
+    const eventKey = `${String(data.token)}:SUCCESS:1:${amountText(data.amount)}`
+    const eventStatus = await getPaymentProviderEventStatus("iyzico", eventKey, String(data.conversationId))
+    if (eventStatus === "verified") {
       return { status: PaymentSessionStatus.AUTHORIZED, data: { ...data, status: "authorized" } }
+    }
+    if (eventStatus === "rejected") {
+      return { status: PaymentSessionStatus.ERROR, data: { ...data, status: "failed" } }
     }
     const config = await getEnabledPaymentProviderConfig("iyzico")
     const detail = await iyzicoRequest(config.mode, config.credentials, "/payment/iyzipos/checkoutform/auth/ecom/detail", {
@@ -385,6 +386,22 @@ class IyzicoPaymentProviderService extends AbstractPaymentProvider<ProviderOptio
     if (data.status === "captured") return { status: PaymentSessionStatus.CAPTURED, data }
     if (data.status === "authorized") return { status: PaymentSessionStatus.AUTHORIZED, data }
     if (data.status === "canceled") return { status: PaymentSessionStatus.CANCELED, data }
+    if (!data.token || !data.conversationId) return { status: PaymentSessionStatus.PENDING, data }
+    const config = await getEnabledPaymentProviderConfig("iyzico")
+    const detail = await iyzicoRequest(config.mode, config.credentials, "/payment/iyzipos/checkoutform/auth/ecom/detail", {
+      locale: "tr",
+      conversationId: String(data.conversationId),
+      token: String(data.token),
+    })
+    const paid = String(detail.status || "").toLowerCase() === "success" &&
+      String(detail.paymentStatus || "").toUpperCase() === "SUCCESS" &&
+      Number(detail.fraudStatus) === 1 &&
+      String(detail.currency || "").toUpperCase() === "TRY" &&
+      Math.abs(Number(detail.paidPrice) - Number(data.amount)) < 0.01
+    if (paid) return { status: PaymentSessionStatus.CAPTURED, data: { ...data, status: "captured" } }
+    if (String(detail.paymentStatus || "").toUpperCase() === "FAILURE") {
+      return { status: PaymentSessionStatus.ERROR, data: { ...data, status: "failed" } }
+    }
     return { status: PaymentSessionStatus.PENDING, data }
   }
 
@@ -524,11 +541,17 @@ class PaytrPaymentProviderService extends AbstractPaymentProvider<ProviderOption
     const merchantOid = String(data.paytr_merchant_oid || "")
     const sessionId = String(data.session_id || "")
     const eventKey = `${merchantOid}:success:${String(data.paytr_total_amount || "")}`
-    if (merchantOid && sessionId && await hasVerifiedPaymentProviderEvent("paytr", eventKey, sessionId)) {
+    const eventStatus = merchantOid && sessionId
+      ? await getPaymentProviderEventStatus("paytr", eventKey, sessionId)
+      : null
+    if (eventStatus === "verified") {
       return {
         status: PaymentSessionStatus.AUTHORIZED,
         data: { ...data, paytr_webhook_verified: true, paytr_status: "success", status: "authorized" },
       }
+    }
+    if (eventStatus === "rejected") {
+      return { status: PaymentSessionStatus.ERROR, data: { ...data, paytr_status: "failed", status: "failed" } }
     }
     return { status: PaymentSessionStatus.REQUIRES_MORE, data }
   }
@@ -581,6 +604,15 @@ class PaytrPaymentProviderService extends AbstractPaymentProvider<ProviderOption
     const data = (input.data || {}) as ProviderData
     if (data.paytr_status === "success" || data.status === "captured") return { status: PaymentSessionStatus.CAPTURED, data }
     if (data.status === "canceled") return { status: PaymentSessionStatus.CANCELED, data }
+    const merchantOid = String(data.paytr_merchant_oid || "")
+    const sessionId = String(data.session_id || "")
+    const totalAmount = String(data.paytr_total_amount || "")
+    if (merchantOid && sessionId && totalAmount) {
+      const eventKey = `${merchantOid}:success:${totalAmount}`
+      const eventStatus = await getPaymentProviderEventStatus("paytr", eventKey, sessionId)
+      if (eventStatus === "verified") return { status: PaymentSessionStatus.CAPTURED, data: { ...data, paytr_status: "success" } }
+      if (eventStatus === "rejected") return { status: PaymentSessionStatus.ERROR, data: { ...data, paytr_status: "failed" } }
+    }
     return { status: PaymentSessionStatus.PENDING, data }
   }
 

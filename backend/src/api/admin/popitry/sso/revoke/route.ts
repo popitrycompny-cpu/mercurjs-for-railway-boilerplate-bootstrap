@@ -1,7 +1,7 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 
-const ADMINIUM_FUNCTION_URL =
-  "https://xakkmdhjsfajsgqbeqdt.supabase.co/functions/v1/adminium-api"
+const POPITRY_CORE_API_URL =
+  "https://xakkmdhjsfajsgqbeqdt.supabase.co/functions/v1/popitry-core-api"
 const SUPABASE_PUBLISHABLE_KEY =
   "sb_publishable_BOcuwjz6IVhXDnEozivW7g__3ef4xFw"
 
@@ -27,7 +27,7 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
     }
     const currentEmail = String(users[0].email).trim().toLowerCase()
 
-    const authResponse = await fetch(ADMINIUM_FUNCTION_URL + "/api/auth/me", {
+    const authResponse = await fetch(POPITRY_CORE_API_URL + "/api/auth/me", {
       headers: {
         apikey: SUPABASE_PUBLISHABLE_KEY,
         authorization: "Bearer " + token,
@@ -42,7 +42,7 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
       return res.status(403).json({ message: "Yalnızca kendi Popitry editör oturumunu kapatabilirsin." })
     }
 
-    const logout = await fetch(ADMINIUM_FUNCTION_URL + "/api/auth/logout", {
+    const logout = await fetch(POPITRY_CORE_API_URL + "/api/auth/logout", {
       method: "POST",
       headers: {
         apikey: SUPABASE_PUBLISHABLE_KEY,

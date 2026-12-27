@@ -10,6 +10,8 @@ export const PAYMENT_PROVIDER_SPECS: Record<PopitryPaymentProvider, {
   label: string
   credentialFields: Array<{ key: string; label: string; required: boolean }>
   adapterAvailable: boolean
+  liveAvailable: boolean
+  liveBlockReason: string | null
 }> = {
   iyzico: {
     label: "iyzico",
@@ -18,6 +20,8 @@ export const PAYMENT_PROVIDER_SPECS: Record<PopitryPaymentProvider, {
       { key: "secretKey", label: "Gizli anahtar", required: true },
     ],
     adapterAvailable: true,
+    liveAvailable: false,
+    liveBlockReason: "Satıcı alt üye işyeri ve hakediş aktarımı doğrulanmadan canlı ödeme açılamaz.",
   },
   paytr: {
     label: "PayTR",
@@ -27,6 +31,8 @@ export const PAYMENT_PROVIDER_SPECS: Record<PopitryPaymentProvider, {
       { key: "merchantSalt", label: "Mağaza salt", required: true },
     ],
     adapterAvailable: true,
+    liveAvailable: false,
+    liveBlockReason: "Satıcı transferleri ve hakediş mutabakatı tamamlanmadan canlı ödeme açılamaz.",
   },
   "stripe-connect": {
     label: "Stripe Connect",
@@ -38,6 +44,8 @@ export const PAYMENT_PROVIDER_SPECS: Record<PopitryPaymentProvider, {
     // The existing Mercur 1.5.3 payout plugin reads startup environment options.
     // It must be replaced by a database-backed adapter before this can be enabled here.
     adapterAvailable: false,
+    liveAvailable: false,
+    liveBlockReason: "Stripe Connect için veritabanından çalışan dinamik payout adaptörü henüz hazır değil.",
   },
 }
 
@@ -74,9 +82,13 @@ export async function getEnabledPaymentProviderConfig(provider: PopitryPaymentPr
     String(row.credentials_ciphertext),
     String(row.credentials_iv),
   )
+  const mode = String(row.mode) as PaymentMode
+  if (mode === "live" && row.public_config?.marketplaceSplitReady !== true) {
+    throw new Error("Canlı ödeme, satıcı alt hesap/transfer ve hakediş mutabakatı doğrulanana kadar kilitli.")
+  }
   return {
     provider,
-    mode: String(row.mode) as PaymentMode,
+    mode,
     baseUrl: String(row.base_url || providerBaseUrl(provider, String(row.mode) as PaymentMode)),
     credentials,
     publicConfig: (row.public_config || {}) as Record<string, unknown>,

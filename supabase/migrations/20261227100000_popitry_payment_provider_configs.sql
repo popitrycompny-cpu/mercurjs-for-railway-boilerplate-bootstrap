@@ -78,7 +78,6 @@ create table if not exists public.popitry_payment_provider_tests (
   currency text not null default 'TRY',
   status text not null default 'created',
   provider_token_hash text,
-  provider_token_hash text,
   customer_ip text,
   provider_payment_id text,
   failure_code text,

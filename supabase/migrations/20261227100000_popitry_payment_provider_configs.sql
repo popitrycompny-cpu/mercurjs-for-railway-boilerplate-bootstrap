@@ -63,3 +63,27 @@ revoke all on public.popitry_payment_provider_audit from anon, authenticated;
 -- Only the trusted backend database role can read/write payment credentials.
 grant all on public.popitry_payment_provider_configs to postgres, service_role;
 grant all on public.popitry_payment_provider_audit to postgres, service_role;
+
+
+create table if not exists public.popitry_payment_provider_events (
+  id uuid primary key default gen_random_uuid(),
+  provider text not null references public.popitry_payment_provider_configs(provider) on delete cascade,
+  event_key text not null,
+  payment_session_id text not null,
+  event_type text not null,
+  status text not null check (status in ('received', 'verified', 'rejected', 'processed')),
+  payload_hash text not null,
+  created_at timestamptz not null default now(),
+  processed_at timestamptz,
+  unique (provider, event_key)
+);
+
+create index if not exists popitry_payment_provider_events_session_idx
+  on public.popitry_payment_provider_events (payment_session_id, created_at desc);
+
+alter table public.popitry_payment_provider_events enable row level security;
+revoke all on table public.popitry_payment_provider_events from anon, authenticated;
+grant all on table public.popitry_payment_provider_events to service_role;
+
+comment on table public.popitry_payment_provider_events is
+  'Idempotent, server-verified payment-provider callback records. Never exposed through client PostgREST.';

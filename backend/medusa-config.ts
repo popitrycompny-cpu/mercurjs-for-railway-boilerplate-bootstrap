@@ -1,9 +1,11 @@
 
 import { defineConfig, loadEnv } from '@medusajs/framework/utils'
 import { resolveStorageConfig } from './src/config/storage'
+import { resolveRuntimeSecurityConfig } from './src/config/runtime-security'
 
 loadEnv(process.env.NODE_ENV || 'development', process.cwd())
 const storage = resolveStorageConfig()
+const runtimeSecurity = resolveRuntimeSecurityConfig()
 const renderRuntime = Boolean(process.env.RENDER_SERVICE_ID || process.env.RENDER_EXTERNAL_URL)
 
 if (renderRuntime && !process.env.REDIS_URL?.trim()) {
@@ -45,8 +47,8 @@ module.exports = defineConfig({
       // @ts-expect-error: vendorCors is not a valid config
       vendorCors: process.env.VENDOR_CORS!,
       authCors: process.env.AUTH_CORS!,
-      jwtSecret: process.env.JWT_SECRET || 'supersecret',
-      cookieSecret: process.env.COOKIE_SECRET || 'supersecret'
+      jwtSecret: runtimeSecurity.jwtSecret,
+      cookieSecret: runtimeSecurity.cookieSecret
     }
   },
   admin: {

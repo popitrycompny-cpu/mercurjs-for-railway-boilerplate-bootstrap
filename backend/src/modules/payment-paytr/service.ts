@@ -262,58 +262,29 @@ class PaytrPaymentProviderService extends PopitryPaymentProviderBase {
     }
     const amountMinor = this.amountMinor(input.amount)
     const idempotencyKey = textValue(input.context?.idempotency_key) || randomUUID()
-    const db = getPopitryDb()
-    const client = await db.connect()
-    let refundId: string
-    try {
-      await client.query("begin")
-      const locked = await client.query("select * from public.popitry_payment_transactions where id = $1 for update", [transaction.id])
-      const row = locked.rows[0]
-      if (!row || Number(row.refunded_amount_minor) + amountMinor > Number(row.amount_minor)) {
-        await client.query("rollback")
-        throw new Error("İade tutarı kalan tahsilat tutarını aşamaz.")
-      }
-      const existing = await client.query(
-        "select id, status from public.popitry_payment_refunds where provider = 'paytr' and idempotency_key = $1 limit 1",
-        [idempotencyKey],
-      )
-      if (existing.rows[0]?.status === "succeeded") {
-        await client.query("commit")
-        return { data: { ...(input.data || {}), refundId: existing.rows[0].id, status: "succeeded" } }
-      }
-      if (existing.rows[0]) {
-        await client.query("rollback")
-        throw new Error("Bu iade isteği daha önce başlatılmış; PayTR durumu uzlaştırılmadan tekrar gönderilmeyecek.")
-      }
-      const inserted = await client.query(
-        "insert into public.popitry_payment_refunds (provider, provider_reference, idempotency_key, amount_minor, status) values ('paytr', $1, $2, $3, 'pending') returning id",
-        [transaction.provider_reference, idempotencyKey, amountMinor],
-      )
-      refundId = String(inserted.rows[0].id)
-      await client.query("commit")
-    } catch (error) {
-      await client.query("rollback").catch(() => undefined)
-      throw error
-    } finally {
-      client.release()
+    const reservation = await this.reserveRefund(transaction, amountMinor, idempotencyKey)
+    if (reservation.alreadySucceeded) {
+      return { data: { ...(input.data || {}), refundId: reservation.refundId, status: "succeeded" } }
     }
 
-    const config = await this.loadConfig(transaction.mode, false)
-    const returnAmount = this.majorAmount(amountMinor)
-    const merchantId = config.credentials.merchantId
-    const merchantOid = transaction.provider_reference
-    const paytrToken = createHmac("sha256", config.credentials.merchantKey)
-      .update(merchantId + merchantOid + returnAmount + config.credentials.merchantSalt)
-      .digest("base64")
-    const form = new URLSearchParams({
-      merchant_id: merchantId,
-      merchant_oid: merchantOid,
-      return_amount: returnAmount,
-      paytr_token: paytrToken,
-      reference_no: idempotencyKey.slice(0, 64),
-    })
-
+    let providerCallStarted = false
     try {
+      const config = await this.loadConfig(transaction.mode, false)
+      const returnAmount = this.majorAmount(amountMinor)
+      const merchantId = config.credentials.merchantId
+      const merchantOid = transaction.provider_reference
+      const paytrToken = createHmac("sha256", config.credentials.merchantKey)
+        .update(merchantId + merchantOid + returnAmount + config.credentials.merchantSalt)
+        .digest("base64")
+      const referenceNo = idempotencyKey.replace(/[^a-z0-9]/gi, "").slice(0, 64)
+      const form = new URLSearchParams({
+        merchant_id: merchantId,
+        merchant_oid: merchantOid,
+        return_amount: returnAmount,
+        paytr_token: paytrToken,
+        reference_no: referenceNo,
+      })
+      providerCallStarted = true
       const response = await fetch("https://www.paytr.com/odeme/iade", {
         method: "POST",
         headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -322,27 +293,18 @@ class PaytrPaymentProviderService extends PopitryPaymentProviderBase {
       })
       const payload = await response.json().catch(() => ({})) as Record<string, unknown>
       if (!response.ok || payload.status !== "success") {
-        await db.query("update public.popitry_payment_refunds set status = 'failed', error_message = $2, updated_at = now() where id = $1", [refundId, textValue(payload.err_msg || payload.err_no || "PayTR refund failed").slice(0, 400)])
-        throw new Error(textValue(payload.err_msg || "PayTR iade işlemi başarısız."))
+        const message = textValue(payload.err_msg || payload.err_no || "PayTR refund failed")
+        await this.failRefund(transaction, reservation.refundId, amountMinor, message)
+        throw new Error(message)
       }
-      const client = await db.connect()
-      try {
-        await client.query("begin")
-        await client.query("update public.popitry_payment_refunds set status = 'succeeded', provider_refund_id = $2, updated_at = now() where id = $1", [refundId, textValue(payload.reference_no || payload.merchant_oid)])
-        await client.query(
-          "update public.popitry_payment_transactions set refunded_amount_minor = refunded_amount_minor + $2, status = case when refunded_amount_minor + $2 >= amount_minor then 'refunded' else 'partially_refunded' end, updated_at = now() where id = $1",
-          [transaction.id, amountMinor],
-        )
-        await client.query("commit")
-      } catch (error) {
-        await client.query("rollback").catch(() => undefined)
-        throw error
-      } finally {
-        client.release()
-      }
-      return { data: { ...(input.data || {}), refundId, providerRefundId: payload.reference_no || null, status: "succeeded" } }
+      await this.completeRefund(transaction, reservation.refundId, amountMinor, textValue(payload.reference_no || payload.merchant_oid))
+      return { data: { ...(input.data || {}), refundId: reservation.refundId, providerRefundId: payload.reference_no || null, status: "succeeded" } }
     } catch (error) {
-      await db.query("update public.popitry_payment_refunds set status = 'unknown', error_message = $2, updated_at = now() where id = $1 and status = 'pending'", [refundId, textValue(error instanceof Error ? error.message : "refund result unknown").slice(0, 400)]).catch(() => undefined)
+      if (providerCallStarted) {
+        await this.markRefundUnknown(reservation.refundId, textValue(error instanceof Error ? error.message : "PayTR refund result unknown")).catch(() => undefined)
+      } else {
+        await this.failRefund(transaction, reservation.refundId, amountMinor, textValue(error instanceof Error ? error.message : "PayTR refund could not be started")).catch(() => undefined)
+      }
       throw error
     }
   }

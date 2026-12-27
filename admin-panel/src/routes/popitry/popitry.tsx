@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query"
 import { useCallback, useEffect, useRef, useState } from "react"
 
 import { backendUrl, sdk } from "../../lib/client"
+import { canvasLaunchUrl } from "../../lib/popitry-canvas-session"
 import { readMercuryHealth } from "../../lib/mercury-health"
 import { layoutPayload, moveWidget, readWidgetLayout } from "../../lib/popitry-web-widget-layout"
 import { formatSaveVerification, readPublicSiteSettings, saveSiteSettings, saveThemeSettings } from "../../lib/popitry-settings-save"
@@ -18,7 +19,6 @@ const ADMINIUM_PUBLISHABLE_KEY =
   "sb_publishable_BOcuwjz6IVhXDnEozivW7g__3ef4xFw"
 const CUSTOMER_STORE_URL = "https://popitry-plus.popitrycompny.workers.dev/"
 const SELLER_PORTAL_URL = "https://popitry-seller-web.pages.dev"
-const CANVAS_URL = "https://fluttercanvas-studio.pages.dev"
 const PUBLIC_SETTINGS_URL = "https://xakkmdhjsfajsgqbeqdt.supabase.co/functions/v1/popitry-commerce-api/api/settings/public"
 
 const ORIGINAL_WEB_WIDGETS = [
@@ -485,6 +485,8 @@ const PopitryControlCenterPage = () => {
   const ssoAutoAttempted = useRef(false)
   const [ssoBusy, setSsoBusy] = useState(false)
   const [ssoError, setSsoError] = useState("")
+  const [canvasBusy, setCanvasBusy] = useState(false)
+  const [canvasError, setCanvasError] = useState("")
   const [twoFactorToken, setTwoFactorToken] = useState("")
   const [twoFactorCode, setTwoFactorCode] = useState("")
   const [revokeBusy, setRevokeBusy] = useState(false)
@@ -830,6 +832,26 @@ const PopitryControlCenterPage = () => {
       setSsoError(error instanceof Error ? error.message : "Doğrulama tamamlanamadı.")
     } finally {
       setSsoBusy(false)
+    }
+  }
+
+  const launchCanvas = async () => {
+    if (!adminToken || canvasBusy) return
+    // Open during the user's gesture; detach the opener before navigating.
+    const popup = window.open("about:blank", "_blank")
+    if (!popup) { setCanvasError("Tarayıcı yeni sekmeyi engelledi. Açılır pencerelere izin verip tekrar deneyin."); return }
+    popup.opener = null
+    setCanvasError("")
+    setCanvasBusy(true)
+    try {
+      const result = await adminRequest<{ token?: string; expiresIn?: number }>("/api/auth/canvas-session", "POST")
+      if (popup.closed) return
+      popup.location.replace(canvasLaunchUrl(result))
+    } catch (error) {
+      popup.close()
+      setCanvasError(error instanceof Error ? error.message : "Görsel düzenleyici oturumu açılamadı.")
+    } finally {
+      setCanvasBusy(false)
     }
   }
 
@@ -3579,12 +3601,13 @@ const PopitryControlCenterPage = () => {
       <Container className="flex flex-col gap-y-3">
         <Heading level="h2">Görsel düzenleyici bağlantısı</Heading>
         <Text size="small" className="text-ui-fg-subtle">
-          Harici FlutterCanvas ayrı bir servistir ve son kontrolde yanıt vermedi. Mevcut web ana sayfa widget’larını ve görünüm ayarlarını Mercury içindeki editörden düzenleyip kalıcı olarak kaydedebilirsin. Harici servis çalışmadıkça Flutter ekranlarını düzenlemek mümkün değil.
+          Web ana sayfa widget’larını Mercury içinden düzenleyin. Flutter ekranları için Mercury hesabınıza bağlı, süreli editör oturumunu açın.
         </Text>
         <div className="flex flex-wrap gap-2">
           <Button size="small" asChild><a href="#web-widget-editor">Mercury web widget editörünü aç</a></Button>
-          <Button size="small" variant="secondary" asChild><a href={CANVAS_URL} target="_blank" rel="noopener noreferrer">Harici FlutterCanvas durumunu kontrol et</a></Button>
+          <Button size="small" variant="secondary" disabled={!adminToken || canvasBusy} onClick={() => void launchCanvas()}>{canvasBusy ? "Bağlanıyor…" : "FlutterCanvas’ı Mercury ile aç"}</Button>
         </div>
+        {canvasError && <Text size="small" className="text-ui-fg-error">{canvasError}</Text>}
       </Container>
 
       <Container className="flex flex-col gap-y-2">

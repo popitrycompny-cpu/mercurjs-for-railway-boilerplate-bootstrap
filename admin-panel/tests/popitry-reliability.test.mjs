@@ -149,3 +149,14 @@ test("layout-only publish verifies hero/catalog visibility and preserves unrelat
   assert.equal(stale.publicReadback,false)
   assert.ok(stale.mismatches.includes("homeHeader.showHero"))
 })
+
+test("category and recent visibility must match administered and public readback", async t => {
+  const db = await isolatedSettings(t)
+  const payload = { homeHeader: { webWidgetOrder: [], showCategories: false, showRecentProducts: false } }
+  const result = await saveSiteSettings(db.request, db.publicRead, payload)
+  assert.equal(result.adminReadback,true)
+  assert.equal(result.publicReadback,true)
+  const stale=await saveSiteSettings(db.request,async()=>({...await db.publicRead(),homeHeader:{webWidgetOrder:[],showCategories:true,showRecentProducts:false}}),payload)
+  assert.equal(stale.publicReadback,false)
+  assert.ok(stale.mismatches.includes('homeHeader.showCategories'))
+})

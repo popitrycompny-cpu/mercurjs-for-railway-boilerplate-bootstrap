@@ -1,0 +1,80 @@
+import { createHmac, timingSafeEqual } from "node:crypto"
+
+export function signIyzicoRequest(apiKey: string, secretKey: string, randomKey: string, uriPath: string, exactBody: string) {
+  const signature = createHmac("sha256", secretKey).update(randomKey + uriPath + exactBody).digest("hex")
+  const authorizationPayload = "apiKey:" + apiKey + "&randomKey:" + randomKey + "&signature:" + signature
+  return {
+    authorization: "IYZWSv2 " + Buffer.from(authorizationPayload, "utf8").toString("base64"),
+    randomKey,
+  }
+}
+
+function normalizedAmount(value: unknown): string {
+  const amount = Number(value)
+  if (!Number.isFinite(amount)) return ""
+  return amount.toFixed(2).replace(/\.?0+$/, "")
+}
+
+export function verifyIyzicoCheckoutResponse(payload: Record<string, unknown>, secretKey: string, expectedConversationId: string, expectedAmountMinor: number): boolean {
+  if (
+    payload.status !== "success" ||
+    payload.paymentStatus !== "SUCCESS" ||
+    Number(payload.fraudStatus) !== 1 ||
+    String(payload.conversationId || "") !== expectedConversationId ||
+    String(payload.currency || "").toUpperCase() !== "TRY" ||
+    !Number.isFinite(Number(payload.paidPrice)) ||
+    Number(payload.paidPrice) < expectedAmountMinor / 100
+  ) return false
+
+  const signaturePayload = [
+    String(payload.paymentStatus || ""),
+    String(payload.paymentId || ""),
+    String(payload.currency || ""),
+    String(payload.basketId || ""),
+    String(payload.conversationId || ""),
+    normalizedAmount(payload.paidPrice),
+    normalizedAmount(payload.price),
+    String(payload.token || ""),
+  ].join(":")
+  const expected = createHmac("sha256", secretKey).update(signaturePayload).digest("hex")
+  const received = String(payload.signature || "")
+  const expectedBytes = Buffer.from(expected)
+  const receivedBytes = Buffer.from(received)
+  return expectedBytes.length === receivedBytes.length && timingSafeEqual(expectedBytes, receivedBytes)
+}
+
+export function createPaytrToken(input: {
+  merchantId: string
+  userIp: string
+  merchantOid: string
+  email: string
+  paymentAmount: string
+  userBasket: string
+  noInstallment: string
+  maxInstallment: string
+  currency: string
+  testMode: string
+  merchantKey: string
+  merchantSalt: string
+}) {
+  const hashText = input.merchantId + input.userIp + input.merchantOid + input.email +
+    input.paymentAmount + input.userBasket + input.noInstallment + input.maxInstallment +
+    input.currency + input.testMode
+  return createHmac("sha256", input.merchantKey).update(hashText + input.merchantSalt).digest("base64")
+}
+
+export function verifyPaytrCallback(input: {
+  merchantOid: string
+  merchantSalt: string
+  status: string
+  totalAmount: string
+  merchantKey: string
+  receivedHash: string
+}) {
+  const expected = createHmac("sha256", input.merchantKey)
+    .update(input.merchantOid + input.merchantSalt + input.status + input.totalAmount)
+    .digest("base64")
+  const expectedBytes = Buffer.from(expected)
+  const receivedBytes = Buffer.from(input.receivedHash)
+  return expectedBytes.length === receivedBytes.length && timingSafeEqual(expectedBytes, receivedBytes)
+}

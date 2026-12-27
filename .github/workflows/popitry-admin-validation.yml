@@ -16,6 +16,11 @@ on:
       - "admin-panel/**"
       - "backend/src/admin/**"
       - "backend/src/api/admin/popitry/**"
+      - "backend/src/config/**"
+      - "backend/medusa-config.ts"
+      - "backend/package.json"
+      - "backend/pnpm-lock.yaml"
+      - "backend/tsconfig.popitry-check.json"
       - ".github/workflows/popitry-admin-validation.yml"
   pull_request:
     branches:
@@ -24,6 +29,11 @@ on:
       - "admin-panel/**"
       - "backend/src/admin/**"
       - "backend/src/api/admin/popitry/**"
+      - "backend/src/config/**"
+      - "backend/medusa-config.ts"
+      - "backend/package.json"
+      - "backend/pnpm-lock.yaml"
+      - "backend/tsconfig.popitry-check.json"
       - ".github/workflows/popitry-admin-validation.yml"
 
 jobs:
@@ -48,13 +58,18 @@ jobs:
         run: |
           set +e
           pnpm exec tsc --noEmit --pretty false > /tmp/admin-tsc.log 2>&1
+          status=$?
           set -e
           if grep -q "src/routes/popitry/popitry.tsx" /tmp/admin-tsc.log; then
             grep "src/routes/popitry/popitry.tsx" /tmp/admin-tsc.log
             exit 1
           fi
-          echo "Popitry control center has no TypeScript diagnostics."
-          echo "Unrelated existing dashboard diagnostics ignored: $(grep -c 'error TS' /tmp/admin-tsc.log || true)"
+          echo "Popitry extension diagnostics passed."
+          echo "Existing upstream dashboard TypeScript diagnostics ignored: $(grep -c 'error TS' /tmp/admin-tsc.log || true)"
+          if [ "$status" -ne 0 ] && ! grep -q "error TS" /tmp/admin-tsc.log; then
+            cat /tmp/admin-tsc.log
+            exit "$status"
+          fi
       - name: Build Mercury admin with Popitry extension
         working-directory: admin-panel
         env:
@@ -71,6 +86,7 @@ jobs:
       - uses: pnpm/action-setup@v4
         with:
           version: 10.32.1
+          run_install: false
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -78,8 +94,7 @@ jobs:
           cache-dependency-path: backend/pnpm-lock.yaml
       - name: Install backend dependencies
         working-directory: backend
-        run: pnpm install --no-frozen-lockfile
+        run: pnpm install --frozen-lockfile
       - name: Type-check Medusa backend and Popitry routes
         working-directory: backend
         run: pnpm exec tsc --noEmit --pretty false --project tsconfig.popitry-check.json
-

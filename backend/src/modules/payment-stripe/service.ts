@@ -159,9 +159,9 @@ class StripePaymentProviderService extends PopitryPaymentProviderBase {
   }
 
   async getPaymentStatus(input: GetPaymentStatusInput): Promise<GetPaymentStatusOutput> {
-    const transaction = await this.findTransaction(input.data, input.context?.session_id)
+    const transaction = await this.findTransaction(input.data, input.data?.sessionId as string | undefined)
     if (!transaction || transaction.status !== "pending") {
-      return this.statusFromData(input.data, input.context?.session_id)
+      return this.statusFromData(input.data, input.data?.sessionId as string | undefined)
     }
     const config = await this.loadConfig(transaction.mode, false)
     const response = await fetch("https://api.stripe.com/v1/payment_intents/" + encodeURIComponent(transaction.provider_reference), {
@@ -185,7 +185,7 @@ class StripePaymentProviderService extends PopitryPaymentProviderBase {
     } else if (status === "requires_payment_method" && payment.last_payment_error) {
       // Keep the session retryable; the storefront may collect a new payment method.
     }
-    return this.statusFromData(input.data, input.context?.session_id)
+    return this.statusFromData(input.data, input.data?.sessionId as string | undefined)
   }
 
   async authorizePayment(input: AuthorizePaymentInput): Promise<AuthorizePaymentOutput> {
@@ -194,7 +194,7 @@ class StripePaymentProviderService extends PopitryPaymentProviderBase {
   }
 
   async cancelPayment(input: CancelPaymentInput): Promise<CancelPaymentOutput> {
-    const transaction = await this.findTransaction(input.data, input.context?.session_id)
+    const transaction = await this.findTransaction(input.data, input.data?.sessionId as string | undefined)
     if (!transaction || transaction.status === "canceled") return { data: input.data || {} }
     if (["paid", "partially_refunded", "refunded"].includes(transaction.status)) {
       throw new Error("Tahsil edilmiş Stripe ödemesi iptal edilemez; iade işlemi kullanılmalı.")
@@ -225,7 +225,7 @@ class StripePaymentProviderService extends PopitryPaymentProviderBase {
   }
 
   async refundPayment(input: RefundPaymentInput): Promise<RefundPaymentOutput> {
-    const transaction = await this.findTransaction(input.data, input.context?.session_id)
+    const transaction = await this.findTransaction(input.data, input.data?.sessionId as string | undefined)
     if (!transaction || !["paid", "partially_refunded", "refunded"].includes(transaction.status)) {
       throw new Error("Stripe iadesi için doğrulanmış ödeme kaydı bulunamadı.")
     }

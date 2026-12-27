@@ -25,26 +25,13 @@ function addressFrom(data: Record<string, unknown>, customer: Record<string, unk
   return { contactName, city, country, address, zipCode }
 }
 
-function basketItems(data: Record<string, unknown>, amount: string, sessionId: string) {
-  const input = Array.isArray(data.basketItems) ? data.basketItems : []
-  if (input.length) {
-    return input.map((item, index) => {
-      const row = item as Record<string, unknown>
-      const price = Number(row.price || 0)
-      if (!Number.isFinite(price) || price <= 0) throw new Error("iyzico sepet kaleminin fiyatı geçersiz.")
-      return {
-        id: asText(row.id || "item-" + index),
-        name: asText(row.name || row.title || "Popitry Product").slice(0, 120),
-        category1: asText(row.category1 || row.category || "General").slice(0, 50),
-        itemType: "PHYSICAL",
-        price: price.toFixed(2),
-      }
-    })
-  }
+function basketItems(_data: Record<string, unknown>, amount: string, sessionId: string) {
+  // Keep one provider-side basket item until Popitry seller sub-merchant allocation is configured.
+  // The complete itemized cart remains in the Mercury order; this one payment item keeps refunds deterministic.
   return [{
     id: sessionId,
-    name: "Popitry Order",
-    category1: "General",
+    name: "Popitry Marketplace Order",
+    category1: "Marketplace",
     itemType: "PHYSICAL",
     price: amount,
   }]
@@ -116,7 +103,7 @@ class IyzicoPaymentProviderService extends PopitryPaymentProviderBase {
       billingAddress: address,
       basketItems: basketItems(data, amount, sessionId),
     }
-    const path = "/payment/iyzipos/checkoutform/initialize/auth/ecom"
+    const path = "/payment/iyzipos/checkoutform/initialize/ecom"
     const bodyText = JSON.stringify(body)
     const signed = signIyzicoRequest(config.credentials.apiKey, config.credentials.secretKey, randomBytes(16).toString("hex"), path, bodyText)
     const response = await fetch(String(config.baseUrl || "https://sandbox-api.iyzipay.com") + path, {
@@ -181,7 +168,7 @@ class IyzicoPaymentProviderService extends PopitryPaymentProviderBase {
         await this.failRefund(transaction, reservation.refundId, amountMinor, "Customer IP missing for iyzico refund.")
         throw new Error("iyzico iadesi için kayıtlı müşteri IP adresi bulunamadı.")
       }
-      const path = "/payment/refund"
+      const path = "/payment/iyzipos/refund"
       const providerConversationId = createHash("sha256").update(idempotencyKey).digest("hex").slice(0, 32)
       const body = {
         locale: "tr",
@@ -334,7 +321,13 @@ class IyzicoPaymentProviderService extends PopitryPaymentProviderBase {
         await this.finishWebhookEvent(eventId, "failed", "iyzico payment was not fully authorized")
         return { action: "failed", data: { session_id: transaction.medusa_session_id, amount: new BigNumber(Number(transaction.amount_minor) / 100) } }
       }
-      const paid = await this.markTransactionPaid(transaction, asText(detail.paymentId), asText(detail.paymentTransactionId))
+      const itemTransactions = Array.isArray(detail.itemTransactions) ? detail.itemTransactions as Array<Record<string, unknown>> : []
+      const paymentTransactionId = asText(itemTransactions[0]?.paymentTransactionId)
+      if (!paymentTransactionId) {
+        await this.finishWebhookEvent(eventId, "failed", "iyzico item transaction ID missing")
+        throw new Error("iyzico yanıtında iade için ödeme işlem numarası bulunamadı.")
+      }
+      const paid = await this.markTransactionPaid(transaction, asText(detail.paymentId), paymentTransactionId)
       await this.finishWebhookEvent(eventId, "processed")
       return this.webhookResult(paid)
     } catch (error) {

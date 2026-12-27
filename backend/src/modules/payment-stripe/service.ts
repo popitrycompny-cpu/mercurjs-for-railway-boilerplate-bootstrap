@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import { BigNumber, ModuleProvider, Modules } from "@medusajs/framework/utils"
 import type {
   InitiatePaymentInput, InitiatePaymentOutput, ProviderWebhookPayload,
@@ -8,26 +8,13 @@ import type {
 } from "@medusajs/framework/types"
 import { getPopitryDb } from "../../lib/popitry-db"
 import { parsePopitryWebhookBody } from "../../lib/popitry-webhook-body"
-import { PopitryPaymentProviderBase, PopitryPaymentTransaction } from "../popitry-payment-providers/base"
+import { PopitryPaymentProviderBase } from "../popitry-payment-providers/base"
+import { verifyStripeWebhookSignature } from "../../lib/popitry-payment-signatures"
 
 function textValue(value: unknown) {
   return String(value ?? "").trim()
 }
 
-function verifyStripeSignature(rawBody: Buffer, header: string, secret: string) {
-  const parts = header.split(",").map((part) => part.trim())
-  const timestamp = parts.find((part) => part.startsWith("t="))?.slice(2)
-  const signatures = parts.filter((part) => part.startsWith("v1=")).map((part) => part.slice(3))
-  if (!timestamp || !signatures.length) return false
-  const timestampNumber = Number(timestamp)
-  if (!Number.isFinite(timestampNumber) || Math.abs(Date.now() / 1000 - timestampNumber) > 300) return false
-  const expected = createHmac("sha256", secret).update(timestamp + "." + rawBody.toString("utf8")).digest("hex")
-  const expectedBytes = Buffer.from(expected)
-  return signatures.some((signature) => {
-    const received = Buffer.from(signature)
-    return expectedBytes.length === received.length && timingSafeEqual(expectedBytes, received)
-  })
-}
 
 class StripePaymentProviderService extends PopitryPaymentProviderBase {
   static identifier = "stripe"
@@ -108,7 +95,7 @@ class StripePaymentProviderService extends PopitryPaymentProviderBase {
     const event = parsePopitryWebhookBody(payload.data, payload.rawData, payload.headers)
     const mode = Boolean(event.livemode) ? "live" : "test"
     const config = await this.loadConfig(mode, false)
-    if (!verifyStripeSignature(rawBody, signatureHeader, config.credentials.webhookSecret)) {
+    if (!verifyStripeWebhookSignature(rawBody, signatureHeader, config.credentials.webhookSecret)) {
       throw new Error("Stripe webhook signature is invalid.")
     }
 

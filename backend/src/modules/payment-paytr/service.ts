@@ -168,6 +168,55 @@ class PaytrPaymentProviderService extends PopitryPaymentProviderBase {
     const receivedHash = textValue(body.hash)
     if (!merchantOid || !status || !totalAmount || !receivedHash) return { action: "not_supported" }
 
+    const db = getPopitryDb()
+    const testResult = await db.query(
+      "select * from public.popitry_payment_provider_tests where provider = 'paytr' and provider_reference = $1 limit 1",
+      [merchantOid],
+    )
+    const test = testResult.rows[0]
+    if (test) {
+      if (test.status === "test_payment_verified") return { action: "not_supported" }
+      const testConfig = await this.loadConfig(String(test.mode), false)
+      const testValid = verifyPaytrCallback({
+        merchantOid,
+        merchantSalt: testConfig.credentials.merchantSalt,
+        status,
+        totalAmount,
+        merchantKey: testConfig.credentials.merchantKey,
+        receivedHash,
+      })
+      if (!testValid) throw new Error("PayTR test callback signature is invalid.")
+      const testEventId = createHash("sha256").update(["paytr-test", merchantOid, status, totalAmount, receivedHash].join(":")).digest("hex")
+      const testRaw = Buffer.isBuffer(payload.rawData) ? payload.rawData : Buffer.from(String(payload.rawData || ""))
+      await this.recordWebhookEvent(testEventId, merchantOid, createHash("sha256").update(testRaw).digest("hex"))
+      if (status === "success" && Number(totalAmount) === Number(test.amount_minor)) {
+        await db.query(
+          "update public.popitry_payment_provider_tests set status = 'test_payment_verified', updated_at = now(), completed_at = now() where id = $1 and status = 'pending'",
+          [test.id],
+        )
+        await db.query(
+          "update public.popitry_payment_provider_configs set last_test_status = 'test_payment_verified', last_test_message = 'PayTR test ödemesi ve imzalı callback doğrulandı.', last_tested_at = now(), updated_at = now(), version = version + 1 where provider = 'paytr' and mode = $1",
+          [test.mode],
+        )
+        await db.query(
+          "insert into public.popitry_payment_provider_audit (provider, actor_id, action, mode, enabled, credential_changed) values ('paytr', 'provider:webhook', 'test_succeeded', $1, false, false)",
+          [test.mode],
+        )
+        await this.finishWebhookEvent(testEventId, "processed")
+      } else {
+        await db.query(
+          "update public.popitry_payment_provider_tests set status = 'failed', failure_code = 'PAYMENT_FAILED', failure_message = 'PayTR test payment failed or amount mismatched', updated_at = now(), completed_at = now() where id = $1 and status = 'pending'",
+          [test.id],
+        )
+        await db.query(
+          "update public.popitry_payment_provider_configs set last_test_status = 'failed', last_test_message = 'PayTR test ödemesi başarısız veya tutar uyuşmadı.', last_tested_at = now(), updated_at = now(), version = version + 1 where provider = 'paytr' and mode = $1",
+          [test.mode],
+        )
+        await this.finishWebhookEvent(testEventId, "failed", "PayTR test payment failed or amount mismatched")
+      }
+      return { action: "not_supported" }
+    }
+
     const transaction = await this.findTransaction({ providerReference: merchantOid })
     if (!transaction) return { action: "not_supported" }
     if (transaction.status === "paid") return this.webhookResult(transaction)

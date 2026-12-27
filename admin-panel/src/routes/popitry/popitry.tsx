@@ -10,6 +10,7 @@ import { readPublicHeroCatalog } from "../../lib/popitry-hero-products"
 import { appendMerchandiseId, MAX_FEATURED_PRODUCTS, MAX_HOME_CATEGORIES, readPublicHomeCategories } from "../../lib/popitry-home-merchandising"
 import type { MerchandiseOption } from "../../lib/popitry-home-merchandising"
 import { formatSaveVerification, readPublicSiteSettings, saveSiteSettings, saveThemeSettings } from "../../lib/popitry-settings-save"
+import { AUTOMATION_TRIGGER_LABELS, automationTriggerLabel, supportsAutomaticNotification, readAutomationFlows, readAutomationRuns, summarizeAutomationRegistry, describeManualAutomationResult } from "../../lib/popitry-automation-contract"
 import {
   clearPopitryAdminToken,
   getPopitryAdminToken,
@@ -755,6 +756,7 @@ const PopitryControlCenterPage = () => {
   const [automationMessage, setAutomationMessage] = useState("")
   const [automationRuns, setAutomationRuns] = useState<AutomationRun[]>([])
   const [automationRunsFor, setAutomationRunsFor] = useState("")
+  const [automationRunsError, setAutomationRunsError] = useState("")
 
   async function adminRequest<T>(
     endpoint: string,
@@ -1006,7 +1008,10 @@ const PopitryControlCenterPage = () => {
   } = useQuery({
     queryKey: ["popitry-control-center", "automations", adminToken],
     enabled: Boolean(adminToken),
-    queryFn: () => adminRequest<AutomationsResponse>("/api/admin-v2/automations"),
+    queryFn: async () => {
+      const response = await adminRequest<AutomationsResponse>("/api/admin-v2/automations")
+      return { success: true, data: readAutomationFlows<AutomationInfo>(response) }
+    },
     staleTime: 30_000,
     refetchInterval: 60_000,
     retry: 1,
@@ -1962,24 +1967,40 @@ const PopitryControlCenterPage = () => {
     }
   }
 
+  const fetchAutomationRuns = async (flow: AutomationInfo) => {
+    setAutomationRunsFor(flow.id)
+    setAutomationRuns([])
+    setAutomationRunsError("")
+    try {
+      const result = await adminRequest<{ success: boolean; data: AutomationRun[] }>(
+        "/api/admin-v2/automations/" + encodeURIComponent(flow.id) + "/runs",
+      )
+      setAutomationRuns(readAutomationRuns<AutomationRun>(result))
+    } catch (error) {
+      setAutomationRunsError(error instanceof Error ? error.message : "Çalışma geçmişi alınamadı.")
+    }
+  }
+
   const runAutomation = async (flow: AutomationInfo) => {
+    if (!window.confirm("Bu manuel işlem deneme verisi değildir; etkin akış gerçek yönetici bildirimi oluşturabilir. Çalıştırmak istiyor musun?")) return
     setAutomationActionBusyId(flow.id)
     setAutomationMessage("")
     try {
-      const result = await adminRequest<{ success: boolean; message?: string; data?: { status?: string; error?: string } }>(
-        "/api/admin-v2/automations/" + encodeURIComponent(flow.id) + "/run",
-        "POST",
-        {},
-      )
-      setAutomationMessage(result.message || "Otomasyon çalıştırıldı.")
-      const runs = await adminRequest<{ success: boolean; data: AutomationRun[] }>(
-        "/api/admin-v2/automations/" + encodeURIComponent(flow.id) + "/runs",
-      )
-      setAutomationRuns(runs.data || [])
-      setAutomationRunsFor(flow.id)
+      try {
+        const result = await adminRequest<unknown>(
+          "/api/admin-v2/automations/" + encodeURIComponent(flow.id) + "/run",
+          "POST",
+          {},
+        )
+        setAutomationMessage(describeManualAutomationResult(result))
+      } catch (error) {
+        setAutomationMessage((error instanceof Error ? error.message : "Otomasyon sonucu alınamadı.") +
+          " Tekrar çalıştırmadan önce geçmişi kontrol et.")
+      }
+      // Never retry a possibly completed notification. Read its history
+      // even if the response was an error, and keep a history failure separate.
+      await fetchAutomationRuns(flow)
       await refetchAutomations()
-    } catch (error) {
-      setAutomationMessage(error instanceof Error ? error.message : "Otomasyon çalıştırılamadı.")
     } finally {
       setAutomationActionBusyId("")
     }
@@ -1989,13 +2010,7 @@ const PopitryControlCenterPage = () => {
     setAutomationActionBusyId(flow.id)
     setAutomationMessage("")
     try {
-      const result = await adminRequest<{ success: boolean; data: AutomationRun[] }>(
-        "/api/admin-v2/automations/" + encodeURIComponent(flow.id) + "/runs",
-      )
-      setAutomationRuns(result.data || [])
-      setAutomationRunsFor(flow.id)
-    } catch (error) {
-      setAutomationMessage(error instanceof Error ? error.message : "Çalışma geçmişi alınamadı.")
+      await fetchAutomationRuns(flow)
     } finally {
       setAutomationActionBusyId("")
     }
@@ -2010,6 +2025,7 @@ const PopitryControlCenterPage = () => {
       if (automationRunsFor === flow.id) {
         setAutomationRuns([])
         setAutomationRunsFor("")
+        setAutomationRunsError("")
       }
       await refetchAutomations()
       setAutomationMessage("Otomasyon silindi.")
@@ -3604,10 +3620,21 @@ const PopitryControlCenterPage = () => {
           <div className="flex flex-col gap-y-1">
             <Heading level="h2">Otomasyonlar</Heading>
             <Text size="small" className="text-ui-fg-subtle">
-              Sipariş oluşturulduğunda veya durumu değiştiğinde otomatik çalışan ve manuel test edilebilen gerçek akışlar. Şimdilik yalnızca yönetici bildirimi eylemi etkin.
+              Commerce üzerinden yeni sipariş oluşturma ve Mercury Admin üzerinden yapılan sipariş durum değişiklikleri otomatik tetikleyiciye bağlıdır. Şimdilik yalnızca uygulama içi yönetici bildirimi eylemi çalıştırılabilir.
             </Text>
           </div>
-          {automationsError ? <Badge color="red">API hatası</Badge> : <Badge color="grey">{automations?.data?.length ?? 0} kayıtlı akış</Badge>}
+          {!adminToken ? <Badge color="grey">Yönetici bağlantısı gerekli</Badge>
+            : automationsLoading ? <Badge color="grey">Kayıtlar okunuyor</Badge>
+            : automationsError || !automations ? <Badge color="red">Kayıtlar doğrulanamadı</Badge>
+            : <Badge color="grey">{summarizeAutomationRegistry(automations.data).configured} kayıtlı · {summarizeAutomationRegistry(automations.data).enabled} etkin ayar</Badge>}
+        </div>
+        <div className="rounded-lg border p-3 flex flex-col gap-y-2">
+          <Heading level="h3">Otomasyon kapsamı</Heading>
+          <Text size="small">Bağlı olaylar: Commerce yeni sipariş ve Mercury Admin sipariş durum değişiklikleri.</Text>
+          <Text size="small">Bu akışlara henüz bağlı olmayanlar: satıcı paneli sipariş durum değişiklikleri, ödeme onayı/webhook, iade/geri ödeme, stok veya fiyat değişiklikleri, satıcı başvuru/onayı. Mevcut stok ve fiyat kayıt işlemleri ayrı çalışır; otomatik bildirim teslimatı değildir.</Text>
+          <Text size="small">n8n bu panele bağlı veya çalışır durumda doğrulanmadı. 27.12.2026 denetiminde Render derlemesi kota nedeniyle başarısızdı. Bu panel canlı n8n sağlık kontrolü yapmaz.</Text>
+          <Text size="xsmall" className="text-ui-fg-muted">Etkin ayar, bir akışın gerçekten çalıştığını veya bildirimin okunduğunu kanıtlamaz. Sunucunun çalışma geçmişini kontrol et. E-posta, SMS, harici webhook ve ödeme eylemleri burada bağlı değil.</Text>
+          {automations && !automationsError ? <Text size="xsmall" color="secondary">Bağlı tetikleyici ve bildirim eylemi olan etkin kayıt: {summarizeAutomationRegistry(automations.data).enabledWired}</Text> : null}
         </div>
         <div className="rounded-lg border p-3 flex flex-col gap-y-3">
           <Heading level="h3">Yeni otomasyon oluştur</Heading>
@@ -3619,13 +3646,7 @@ const PopitryControlCenterPage = () => {
             <div className="flex flex-col gap-y-1">
               <Text size="small" weight="plus">Tetikleyici</Text>
               <select value={automationTrigger} onChange={(event) => setAutomationTrigger(event.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none">
-                <option value="order.created">Yeni sipariş oluşturulduğunda</option>
-                <option value="order.status_changed">Her sipariş durum değişikliği</option>
-                <option value="order.status.pending">Sipariş beklemeye alındığında</option>
-                <option value="order.status.processing">Sipariş hazırlanırken</option>
-                <option value="order.status.shipped">Sipariş kargoya verildiğinde</option>
-                <option value="order.status.delivered">Sipariş teslim edildiğinde</option>
-                <option value="order.status.cancelled">Sipariş iptal edildiğinde</option>
+                {Object.entries(AUTOMATION_TRIGGER_LABELS).map(([trigger, label]) => <option key={trigger} value={trigger}>{label}</option>)}
               </select>
             </div>
             <div className="flex flex-col gap-y-1 md:col-span-2">
@@ -3639,40 +3660,52 @@ const PopitryControlCenterPage = () => {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button size="small" onClick={createAutomation} isLoading={automationSaveBusy}>Otomasyonu kaydet</Button>
-            <Text size="xsmall" className="text-ui-fg-muted">Akışlar Supabase'e kaydedilir; tetikleyici gerçek sipariş durum güncellemesine bağlıdır.</Text>
+            <Text size="xsmall" className="text-ui-fg-muted">Akış Supabase'e etkin ayar olarak kaydedilir. Yalnızca seçilen bağlı olay gerçekleştiğinde tetiklenir.</Text>
           </div>
         </div>
-        {automationsLoading ? <Skeleton className="h-8 w-full" /> : (
+        {!adminToken ? <Text size="small" className="text-ui-fg-subtle">Otomasyon kayıtlarını okumak için yönetici hesabına bağlan.</Text>
+          : automationsLoading ? <Skeleton className="h-8 w-full" />
+          : automationsError || !automations ? (
+            <div className="rounded-lg border p-3 flex flex-col gap-y-2">
+              <Text size="small">Kayıtlar okunamadı; bu, hiç otomasyon olmadığı anlamına gelmez.</Text>
+              <Button size="small" variant="secondary" onClick={() => void refetchAutomations()}>Tekrar kontrol et</Button>
+            </div>
+          ) : (
           <div className="flex flex-col gap-y-3">
-            {automations?.data?.map((flow) => (
+            {automations.data.map((flow) => (
               <div key={flow.id} className="rounded-lg border p-3 flex flex-col gap-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="min-w-0 flex-1 flex flex-col">
                     <Text size="small" weight="plus">{flow.name}</Text>
-                    <Text size="xsmall" color="secondary">{flow.trigger} → {flow.action} · {flow.executionCount} çalıştırma · Son: {formatDate(flow.last_executed_at || undefined)}</Text>
+                    <Text size="xsmall" color="secondary">{automationTriggerLabel(flow.trigger) || flow.trigger} → {flow.action} · Sunucudaki başarılı çalışma sayacı: {flow.executionCount} · Son başarı: {formatDate(flow.last_executed_at || undefined)}</Text>
+                    {!supportsAutomaticNotification(flow) ? <Text size="xsmall" color="danger">Bu tetikleyici veya eylem otomatik olarak bağlı değil.</Text> : null}
                   </div>
-                  <Badge color={flow.isActive ? "green" : "grey"}>{flow.isActive ? "Etkin" : "Pasif"}</Badge>
+                  <Badge color={flow.isActive ? "green" : "grey"}>{flow.isActive ? "Etkin ayar" : "Pasif"}</Badge>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <Button size="small" variant="secondary" onClick={() => toggleAutomation(flow)} isLoading={automationActionBusyId === flow.id}>{flow.isActive ? "Duraklat" : "Etkinleştir"}</Button>
-                  <Button size="small" variant="secondary" onClick={() => runAutomation(flow)} disabled={!flow.isActive} isLoading={automationActionBusyId === flow.id}>Şimdi çalıştır</Button>
+                  <Button size="small" variant="secondary" onClick={() => runAutomation(flow)} disabled={!flow.isActive} isLoading={automationActionBusyId === flow.id}>Elle çalıştır (gerçek bildirim)</Button>
                   <Button size="small" variant="secondary" onClick={() => loadAutomationRuns(flow)} isLoading={automationActionBusyId === flow.id}>Çalışma geçmişi</Button>
                   <Button size="small" variant="danger" onClick={() => deleteAutomation(flow)} isLoading={automationActionBusyId === flow.id}>Sil</Button>
                 </div>
                 {automationRunsFor === flow.id ? (
                   <div className="rounded-md bg-ui-bg-subtle p-2 flex flex-col gap-y-2">
                     <Text size="xsmall" weight="plus">Son çalışmalar</Text>
-                    {automationRuns.length ? automationRuns.slice(0, 10).map((run) => (
+                    {automationActionBusyId === flow.id ? <Skeleton className="h-6 w-full" /> : automationRunsError ? (
+                      <Text size="xsmall" color="danger">Geçmiş doğrulanamadı: {automationRunsError}</Text>
+                    ) : automationRuns.length ? automationRuns.slice(0, 10).map((run) => (
                       <div key={run.id} className="flex flex-wrap items-center justify-between gap-2 border-b pb-1">
                         <Text size="xsmall">{formatDate(run.started_at)} · {run.status}</Text>
-                        {run.error ? <Text size="xsmall" color="danger">{run.error}</Text> : <Text size="xsmall" color="secondary">{run.trigger}</Text>}
+                        {run.error ? <Text size="xsmall" color="danger">{run.error}</Text> : (
+                          <Text size="xsmall" color="secondary">{run.trigger}{typeof run.output?.notifiedAdmins === "number" ? " · Kaydedildiği bildirilen yönetici bildirimi: " + run.output.notifiedAdmins : ""}</Text>
+                        )}
                       </div>
                     )) : <Text size="xsmall" className="text-ui-fg-muted">Henüz çalışma kaydı yok.</Text>}
                   </div>
                 ) : null}
               </div>
             ))}
-            {!automations?.data?.length ? <Text size="small" className="text-ui-fg-subtle">Henüz tanımlı otomasyon yok.</Text> : null}
+            {!automations.data.length ? <Text size="small" className="text-ui-fg-subtle">API doğrulandı; henüz tanımlı otomasyon yok.</Text> : null}
           </div>
         )}
         {automationMessage ? <Text size="small" className="text-ui-fg-subtle">{automationMessage}</Text> : null}

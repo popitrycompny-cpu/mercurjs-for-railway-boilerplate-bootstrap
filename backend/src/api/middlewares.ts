@@ -15,10 +15,5 @@ export default defineMiddlewares({
       method: ["POST"],
       middlewares: [attachTrustedPaymentIp],
     },
-    {
-      matcher: "/hooks/popitry/payment-test/stripe",
-      method: ["POST"],
-      bodyParser: { preserveRawBody: true },
-    },
   ],
 })

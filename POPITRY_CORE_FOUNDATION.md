@@ -34,11 +34,12 @@ The one-time import is not implemented or run yet. It must be a separate, restar
 
 Required mapping work:
 
-- `users` and seller owners → Medusa customer/admin/seller identities with preserved source IDs and ownership links.
+- `users` and seller owners → Medusa customer/admin/seller identities with preserved source IDs and ownership links. Current roles are 3 customers, 2 sellers and 1 super-admin; all 7 stores have valid owners.
+- The 6 legacy `users.password_hash` values are bcrypt. Medusa's default `emailpass` provider uses scrypt, so these hashes must NOT be copied directly. Choose either a reviewed one-time bcrypt compatibility provider that rehashes after successful login, or a forced password-reset flow before cutover. The default Medusa provider's scrypt behavior is documented at <Link url="https://docs.medusajs.com/resources/commerce-modules/auth/auth-providers/emailpass" title="Medusa Emailpass documentation"/>.
 - `stores` → MercurJS seller/store records and seller profile/KYC metadata.
-- `products`, variants, categories, brands and media → Medusa products, options, variants, categories, inventory and media references.
-- `orders` and `order_items` → Medusa orders, line items, payment/fulfillment state and seller allocation.
-- `reviews`, coupons, returns, shipping, and support records → supported Medusa modules or explicit Popitry custom modules.
+- `products`, variants, categories, brands and media → Medusa products, options, variants, categories, inventory and media references. Current source has 34 active products, 13 variants and 30 categories; all 34 products have valid store and seller references.
+- `orders` and `order_items` → Medusa orders, line items, payment/fulfillment state and seller allocation. Current source has 3 orders and 4 line items (2 paid/delivered, 1 processing/pending); all order-item product/store references are valid.
+- `reviews`, coupons, returns, shipping, and support records → supported Medusa modules or explicit Popitry custom modules. Current source has 14 reviews with no orphaned product/user references. Payment transactions/events/refunds, ledger entries, wallets, wallet transactions and payout requests currently have zero rows; preserve the commission values already stored on order items.
 - `ledger_entries`, commission and payout data → a dedicated seller ledger/settlement module with immutable source references.
 
 The server-only `popitry_core_migration_state` table tracks the migration key `legacy-popitry-to-medusa-v1`, row counts, checksums, status and verification time. Only set `status='verified'` after source/target row counts, stable IDs, order totals, tax/discount/shipping amounts, stock quantities, commission totals and seller ledger balances reconcile. The marker is a gate, not proof by itself.

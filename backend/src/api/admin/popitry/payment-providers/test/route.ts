@@ -184,7 +184,7 @@ async function testStripe(mode: string, credentials: Record<string, string>) {
     status: "connection_verified" as const,
     message: "Stripe API anahtarı doğrulandı. Canlı modu açmak için aşağıdaki adrese Stripe panelinden test webhook gönder; imza doğrulanınca etkinleştirebilirsin.",
     checkoutUrl: null,
-    callbackUrl: (process.env.BACKEND_URL || "").replace(/\\/$/, "") + "/hooks/payment/stripe",
+    callbackUrl: (process.env.BACKEND_URL || "").replace(/\/$/, "") + "/hooks/payment/stripe",
   }
 }
 

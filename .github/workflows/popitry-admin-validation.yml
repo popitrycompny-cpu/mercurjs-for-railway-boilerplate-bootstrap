@@ -12,10 +12,20 @@ on:
       - feat/popitry-admin-analytics-link-20261219
       - feat/admin-cod-payment-controls-20261219
       - feat/admin-order-created-automation-trigger-20261219
+      - feat/mercury-payment-provider-admin-20261227
     paths:
       - "admin-panel/**"
       - "backend/src/admin/**"
       - "backend/src/api/admin/popitry/**"
+      - "backend/src/api/hooks/iyzico/**"
+      - "backend/src/api/middlewares.ts"
+      - "backend/src/admin/routes/payment-providers/**"
+      - "backend/src/lib/popitry-*.ts"
+      - "backend/src/lib/__tests__/**"
+      - "backend/src/modules/popitry-payment/**"
+      - "backend/medusa-config.ts"
+      - "backend/tsconfig.popitry-check.json"
+      - "supabase/**"
       - ".github/workflows/popitry-admin-validation.yml"
   pull_request:
     branches:
@@ -24,6 +34,15 @@ on:
       - "admin-panel/**"
       - "backend/src/admin/**"
       - "backend/src/api/admin/popitry/**"
+      - "backend/src/api/hooks/iyzico/**"
+      - "backend/src/api/middlewares.ts"
+      - "backend/src/admin/routes/payment-providers/**"
+      - "backend/src/lib/popitry-*.ts"
+      - "backend/src/lib/__tests__/**"
+      - "backend/src/modules/popitry-payment/**"
+      - "backend/medusa-config.ts"
+      - "backend/tsconfig.popitry-check.json"
+      - "supabase/**"
       - ".github/workflows/popitry-admin-validation.yml"
 
 jobs:
@@ -82,4 +101,7 @@ jobs:
       - name: Type-check Medusa backend and Popitry routes
         working-directory: backend
         run: pnpm exec tsc --noEmit --pretty false --project tsconfig.popitry-check.json
+      - name: Run Popitry payment provider unit tests
+        working-directory: backend
+        run: pnpm test:unit
 

@@ -70,7 +70,7 @@ export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse) 
       paymentSettingsMigrationApplied,
       paymentProviderEncryptionKeyConfigured,
       readyForMercuryCore: canonicalSupabaseDatabase && schema.readyForCommerce,
-      readyForPaymentSettings: canonicalSupabaseDatabase && paymentSettingsMigrationApplied && paymentProviderEncryptionKeyConfigured,
+      readyForPaymentSettings: canonicalSupabaseDatabase && schema.paymentModuleReady && paymentSettingsMigrationApplied && paymentProviderEncryptionKeyConfigured,
       database: row?.database_name,
       postgresVersion: row?.postgres_version,
       timestamp: new Date().toISOString(),

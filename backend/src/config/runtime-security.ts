@@ -1,11 +1,11 @@
+import { isCanonicalSupabaseDatabase } from "../lib/popitry-schema-readiness"
+
 type Environment = Record<string, string | undefined>
 
 export type RuntimeSecurityConfig = {
   jwtSecret: string
   cookieSecret: string
 }
-
-import { isCanonicalSupabaseDatabase } from "../lib/popitry-schema-readiness"
 
 const MIN_SECRET_LENGTH = 32
 const INSECURE_DEFAULTS = new Set(["supersecret", "password", "changeme", "development", "secret"])

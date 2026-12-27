@@ -30,13 +30,13 @@ describe("Mercury payment settings access control", () => {
   test("fails closed when the owner email allowlist is not configured", async () => {
     delete process.env.POPITRY_PAYMENT_ADMIN_EMAILS
     const result = await requirePaymentAdmin(request("admin_1", "owner@example.com"))
-    expect(result.status).toBe(503)
+    expect("status" in result ? result.status : undefined).toBe(503)
   })
 
   test("rejects an authenticated admin who is not on the payment allowlist", async () => {
     process.env.POPITRY_PAYMENT_ADMIN_EMAILS = "owner@example.com, finance@example.com"
     const result = await requirePaymentAdmin(request("admin_2", "staff@example.com"))
-    expect(result.status).toBe(403)
+    expect("status" in result ? result.status : undefined).toBe(403)
   })
 
   test("allows only the configured Mercury Admin owner email", async () => {

@@ -113,6 +113,11 @@ module.exports = defineConfig({
       resolve: '@medusajs/medusa/payment',
       options: {
         providers: [
+          {
+            resolve: "./src/modules/popitry-payment",
+            id: "popitry",
+            options: {},
+          },
           ...(stripePaymentsEnabled ? [{
             resolve:
               '@mercurjs/payment-stripe-connect/providers/stripe-connect',

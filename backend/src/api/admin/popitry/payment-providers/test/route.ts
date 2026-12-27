@@ -4,7 +4,7 @@ import { getPopitryDb } from "../../../../../lib/popitry-db"
 import { decryptIntegrationCredentials } from "../../../../../lib/popitry-integration-secrets"
 import { createPaytrToken, signIyzicoRequest } from "../../../../../lib/popitry-payment-signatures"
 
-type Provider = "iyzico" | "paytr" | "stripe-connect"
+type Provider = "iyzico" | "paytr" | "stripe"
 
 function actorId(req: AuthenticatedMedusaRequest) {
   return String(req.auth_context?.actor_id || "").trim()
@@ -167,6 +167,7 @@ async function testStripe(mode: string, credentials: Record<string, string>) {
   if (!secretKey.startsWith(expectedPrefix)) {
     throw new Error(mode === "test" ? "Test modu için sk_test_ anahtarı gir." : "Canlı modu için sk_live_ anahtarı gir.")
   }
+  if (!credentials.publishableKey.startsWith(mode === "test" ? "pk_test_" : "pk_live_")) throw new Error(mode === "test" ? "Test modu için pk_test_ anahtarı gir." : "Canlı modu için pk_live_ anahtarı gir.")
   if (!credentials.webhookSecret.startsWith("whsec_")) {
     throw new Error("Stripe webhook signing secret whsec_ ile başlamalı.")
   }
@@ -183,7 +184,7 @@ async function testStripe(mode: string, credentials: Record<string, string>) {
     status: "connection_verified" as const,
     message: "Stripe API anahtarı doğrulandı. Canlı modu açmak için aşağıdaki adrese Stripe panelinden test webhook gönder; imza doğrulanınca etkinleştirebilirsin.",
     checkoutUrl: null,
-    callbackUrl: (process.env.BACKEND_URL || "").replace(/\\/$/, "") + "/hooks/popitry/payment-test/stripe",
+    callbackUrl: (process.env.BACKEND_URL || "").replace(/\\/$/, "") + "/hooks/payment/stripe",
   }
 }
 
@@ -194,7 +195,7 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
   const provider = String(body.provider || "") as Provider
   const mode = String(body.mode || "test")
   if (mode !== "test" && mode !== "live") return res.status(400).json({ message: "Mode must be test or live." })
-  if (!["iyzico", "paytr", "stripe-connect"].includes(provider)) {
+  if (!["iyzico", "paytr", "stripe"].includes(provider)) {
     return res.status(400).json({ message: "Desteklenmeyen ödeme sağlayıcısı." })
   }
 

@@ -18,6 +18,9 @@ export function getPopitryDbSslConfig(env: PopitryDatabaseEnvironment = process.
     throw new Error("TLS cannot be disabled for the canonical Supabase database.")
   }
   if (explicitlyDisabled) return false
+  if (!canonicalSupabase && env.NODE_ENV !== "production" && env.DATABASE_SSL !== "true") {
+    return false
+  }
 
   const ca = env.DATABASE_SSL_CA?.replace(/\\n/g, "\n")
   return {

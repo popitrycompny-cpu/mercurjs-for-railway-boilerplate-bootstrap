@@ -3,21 +3,13 @@ import { getPopitryDb } from "../../../../lib/popitry-db"
 import { encryptIntegrationCredentials, hasIntegrationEncryptionKey } from "../../../../lib/popitry-integration-secrets"
 
 const PROVIDERS = {
-  iyzico: {
-    name: "iyzico",
-    requiredCredentials: ["apiKey", "secretKey"],
-  },
-  paytr: {
-    name: "PayTR",
-    requiredCredentials: ["merchantId", "merchantKey", "merchantSalt"],
-  },
-  "stripe-connect": {
-    name: "Stripe Connect",
-    requiredCredentials: ["secretKey", "webhookSecret"],
-  },
+  iyzico: { name: "iyzico", requiredCredentials: ["apiKey", "secretKey"] },
+  paytr: { name: "PayTR", requiredCredentials: ["merchantId", "merchantKey", "merchantSalt"] },
+  "stripe-connect": { name: "Stripe Connect", requiredCredentials: ["secretKey", "webhookSecret"] },
 } as const
 
 type ProviderKey = keyof typeof PROVIDERS
+type Mode = "test" | "live"
 
 function actorId(req: AuthenticatedMedusaRequest): string {
   return String(req.auth_context?.actor_id || "").trim()
@@ -39,6 +31,22 @@ function safeProvider(row: Record<string, unknown>) {
   }
 }
 
+function defaultProvider(provider: ProviderKey, mode: Mode) {
+  return {
+    provider,
+    name: PROVIDERS[provider].name,
+    enabled: false,
+    mode,
+    baseUrl: null,
+    publicConfig: {},
+    hasSecret: false,
+    lastTestStatus: "not_tested",
+    lastTestMessage: null,
+    lastTestedAt: null,
+    version: 0,
+  }
+}
+
 export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse) {
   if (!actorId(req)) return res.status(401).json({ message: "Mercury yönetici oturumu gerekli." })
   try {
@@ -48,27 +56,15 @@ export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse) 
               credentials_ciphertext, credentials_iv,
               last_test_status, last_test_message, last_tested_at, version
          from public.popitry_payment_provider_configs
-        order by provider asc`,
+        order by provider asc, mode asc`,
     )
-    const stored = new Map(result.rows.map((row) => [String(row.provider), row]))
-    const providers = Object.entries(PROVIDERS).map(([provider, meta]) => {
-      const row = stored.get(provider)
-      return row
-        ? safeProvider(row)
-        : {
-            provider,
-            name: meta.name,
-            enabled: false,
-            mode: "test",
-            baseUrl: null,
-            publicConfig: {},
-            hasSecret: false,
-            lastTestStatus: "not_tested",
-            lastTestMessage: null,
-            lastTestedAt: null,
-            version: 0,
-          }
-    })
+    const stored = new Map(result.rows.map((row) => [String(row.provider) + ":" + String(row.mode), row]))
+    const providers = (Object.keys(PROVIDERS) as ProviderKey[]).flatMap((provider) =>
+      (["test", "live"] as Mode[]).map((mode) => {
+        const row = stored.get(provider + ":" + mode)
+        return row ? safeProvider(row) : defaultProvider(provider, mode)
+      }),
+    )
     return res.status(200).json({ providers })
   } catch (error) {
     console.error("Popitry payment settings read failed:", error instanceof Error ? error.message : "unknown")
@@ -85,7 +81,7 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
   const meta = PROVIDERS[provider]
   if (!meta) return res.status(400).json({ message: "Desteklenmeyen ödeme sağlayıcısı." })
 
-  const mode = String(body.mode || "test")
+  const mode = String(body.mode || "test") as Mode
   if (mode !== "test" && mode !== "live") {
     return res.status(400).json({ message: "Ödeme modu test veya live olmalıdır." })
   }
@@ -101,28 +97,34 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
     return res.status(400).json({ message: "Kimlik bilgisi alanı çok uzun." })
   }
 
+  const db = getPopitryDb()
+  const client = await db.connect()
   try {
-    const db = getPopitryDb()
-    const existingResult = await db.query(
-      `select id, credentials_ciphertext, credentials_iv, last_test_status, version
+    await client.query("begin")
+    const existingResult = await client.query(
+      `select id, mode, credentials_ciphertext, credentials_iv, last_test_status, version
          from public.popitry_payment_provider_configs
-        where provider = $1
-        limit 1`,
-      [provider],
+        where provider = $1 and mode = $2
+        limit 1
+        for update`,
+      [provider, mode],
     )
     const existing = existingResult.rows[0]
     const hasExistingSecret = Boolean(existing?.credentials_ciphertext && existing?.credentials_iv)
     const suppliedCredentials = Object.values(credentials).some(Boolean)
 
     if (!hasExistingSecret && !suppliedCredentials) {
-      return res.status(400).json({ message: "İlk kayıt için sağlayıcının zorunlu API bilgilerini gir." })
+      await client.query("rollback")
+      return res.status(400).json({ message: "Bu mod için ilk kayıtta sağlayıcının zorunlu API bilgilerini gir." })
     }
     if (suppliedCredentials) {
       const missing = meta.requiredCredentials.filter((key) => !credentials[key])
       if (missing.length) {
+        await client.query("rollback")
         return res.status(400).json({ message: `Eksik kimlik bilgileri: ${missing.join(", ")}` })
       }
       if (!hasIntegrationEncryptionKey()) {
+        await client.query("rollback")
         return res.status(503).json({ message: "Gizli anahtar kasası yapılandırılmamış. POPITRY_INTEGRATION_ENCRYPTION_KEY sunucuya eklenmeli." })
       }
     }
@@ -130,12 +132,15 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
     const allowedTestStatuses = mode === "live"
       ? (provider === "stripe-connect" ? ["webhook_verified"] : ["test_payment_verified"])
       : ["connection_verified", "test_payment_verified", "webhook_verified"]
-    if (enabled && (!allowedTestStatuses.includes(String(existing?.last_test_status || "")) || suppliedCredentials || mode !== String(existing?.mode || ""))) {
-      return res.status(409).json({ message: mode === "live" && provider === "stripe-connect"
-        ? "Stripe Connect canlı modunu etkinleştirmeden önce Stripe panelinden test webhook gönder ve imzasını doğrula."
-        : mode === "live"
-          ? "Canlı ödeme sağlayıcısını etkinleştirmeden önce bu canlı kimlik bilgileriyle 1,00 TL test ödemesi tamamlanmalı."
-        : "Sağlayıcıyı etkinleştirmeden önce mevcut mod ve kayıtlı kimlik bilgileriyle bağlantı testi başarılı olmalı. Önce kaydet, sonra test et, en son etkinleştir." })
+    if (enabled && (!allowedTestStatuses.includes(String(existing?.last_test_status || "")) || suppliedCredentials)) {
+      await client.query("rollback")
+      return res.status(409).json({
+        message: mode === "live" && provider !== "stripe-connect"
+          ? "Canlı sağlayıcıyı etkinleştirmeden önce bu canlı kimlik bilgileriyle 1,00 TL test ödemesi tamamlanmalı."
+          : mode === "live"
+            ? "Stripe Connect canlı modunu etkinleştirmeden önce canlı Stripe webhook imzası doğrulanmalı."
+            : "Sağlayıcıyı etkinleştirmeden önce bu modun kayıtlı kimlik bilgileriyle bağlantı testi başarılı olmalı.",
+      })
     }
 
     const encrypted = suppliedCredentials ? encryptIntegrationCredentials(credentials) : null
@@ -145,75 +150,59 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
         ? "https://www.paytr.com"
         : "https://api.stripe.com"
 
-    const publicConfig = "{}"
+    if (enabled) {
+      await client.query(
+        `update public.popitry_payment_provider_configs
+            set enabled = false, updated_at = now(), version = version + 1
+          where provider = $1 and mode <> $2 and enabled = true`,
+        [provider, mode],
+      )
+    }
 
-    const result = await db.query(
+    const savedResult = await client.query(
       `insert into public.popitry_payment_provider_configs
         (provider, enabled, mode, base_url, credentials_ciphertext, credentials_iv,
          public_config, last_test_status, last_test_message, last_tested_at,
          created_by, updated_by, version)
-       values ($1, $2, $3, $4, $5, $6, $7::jsonb, 'not_tested', null, null, $8, $8, 1)
-       on conflict (provider) do update set
-         enabled = case
-           when excluded.credentials_ciphertext is not null or excluded.mode <> popitry_payment_provider_configs.mode then false
-           else excluded.enabled
-         end,
-         mode = excluded.mode,
+       values ($1, $2, $3, $4, $5, $6, '{}'::jsonb, 'not_tested', null, null, $7, $7, 1)
+       on conflict (provider, mode) do update set
+         enabled = case when excluded.credentials_ciphertext is not null then false else excluded.enabled end,
          base_url = excluded.base_url,
          credentials_ciphertext = coalesce(excluded.credentials_ciphertext, popitry_payment_provider_configs.credentials_ciphertext),
          credentials_iv = coalesce(excluded.credentials_iv, popitry_payment_provider_configs.credentials_iv),
-         public_config = excluded.public_config,
-         last_test_status = case
-           when excluded.credentials_ciphertext is not null or excluded.mode <> popitry_payment_provider_configs.mode
-             then 'not_tested'
-           else popitry_payment_provider_configs.last_test_status
-         end,
-         last_test_message = case
-           when excluded.credentials_ciphertext is not null or excluded.mode <> popitry_payment_provider_configs.mode
-             then null
-           else popitry_payment_provider_configs.last_test_message
-         end,
-         last_tested_at = case
-           when excluded.credentials_ciphertext is not null or excluded.mode <> popitry_payment_provider_configs.mode
-             then null
-           else popitry_payment_provider_configs.last_tested_at
-         end,
+         last_test_status = case when excluded.credentials_ciphertext is not null then 'not_tested' else popitry_payment_provider_configs.last_test_status end,
+         last_test_message = case when excluded.credentials_ciphertext is not null then null else popitry_payment_provider_configs.last_test_message end,
+         last_tested_at = case when excluded.credentials_ciphertext is not null then null else popitry_payment_provider_configs.last_tested_at end,
          updated_by = excluded.updated_by,
          updated_at = now(),
          version = popitry_payment_provider_configs.version + 1
        returning provider, enabled, mode, base_url, public_config,
                  credentials_ciphertext, credentials_iv,
                  last_test_status, last_test_message, last_tested_at, version`,
-      [
-        provider,
-        enabled,
-        mode,
-        baseUrl,
-        encrypted?.ciphertext || null,
-        encrypted?.iv || null,
-        publicConfig,
-        actor,
-      ],
+      [provider, enabled, mode, baseUrl, encrypted?.ciphertext || null, encrypted?.iv || null, actor],
     )
-
-    const saved = result.rows[0]
-    await db.query(
+    const saved = savedResult.rows[0]
+    await client.query(
       `insert into public.popitry_payment_provider_audit
         (provider, actor_id, action, mode, enabled, credential_changed, request_id)
        values ($1, $2, $3, $4, $5, $6, $7)`,
       [
         provider,
         actor,
-        existing ? (enabled ? "updated" : "disabled") : "created",
+        existing ? (enabled ? "enabled" : "updated") : "created",
         mode,
-        enabled,
+        saved.enabled,
         Boolean(encrypted),
         String(req.headers["x-request-id"] || "").slice(0, 128) || null,
       ],
     )
+    await client.query("commit")
     return res.status(200).json({ provider: safeProvider(saved), message: "Ödeme sağlayıcısı ayarları güvenli biçimde kaydedildi." })
   } catch (error) {
+    await client.query("rollback").catch(() => undefined)
     console.error("Popitry payment settings save failed:", error instanceof Error ? error.message : "unknown")
     return res.status(503).json({ message: "Ödeme sağlayıcısı kaydedilemedi. Şema migration'ı, veritabanı bağlantısı ve şifreleme anahtarını kontrol et." })
+  } finally {
+    client.release()
   }
 }

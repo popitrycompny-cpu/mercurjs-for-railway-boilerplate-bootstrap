@@ -35,21 +35,23 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
 
   const db = getPopitryDb()
   try {
+    const event = JSON.parse(rawBody.toString("utf8")) as Record<string, unknown>
+    const mode = Boolean(event.livemode) ? "live" : "test"
     const result = await db.query(
       `select mode, credentials_ciphertext, credentials_iv
          from public.popitry_payment_provider_configs
-        where provider = 'stripe-connect' limit 1`,
+        where provider = 'stripe-connect' and mode = $1 limit 1`,
+      [mode],
     )
     const config = result.rows[0]
     if (!config?.credentials_ciphertext || !config?.credentials_iv) {
-      return res.status(404).json({ message: "Stripe Connect is not configured." })
+      return res.status(404).json({ message: "Stripe Connect is not configured for this mode." })
     }
     const credentials = decryptIntegrationCredentials(String(config.credentials_ciphertext), String(config.credentials_iv))
     if (!verifyStripeSignature(rawBody, signatureHeader, credentials.webhookSecret)) {
       return res.status(401).json({ message: "Stripe webhook signature is invalid." })
     }
 
-    const event = JSON.parse(rawBody.toString("utf8")) as Record<string, unknown>
     const expectedLiveMode = String(config.mode) === "live"
     if (Boolean(event.livemode) !== expectedLiveMode) {
       return res.status(409).json({ message: "Stripe event mode does not match the configured provider mode." })
@@ -62,15 +64,16 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
               last_tested_at = now(),
               updated_at = now(),
               version = version + 1
-        where provider = 'stripe-connect'`,
-      [String(event.type || "stripe.event").slice(0, 120) + " webhook imzası doğrulandı."],
+        where provider = 'stripe-connect' and mode = $1`,
+      [mode, String(event.type || "stripe.event").slice(0, 120) + " webhook imzası doğrulandı."],
     )
     await db.query(
       `insert into public.popitry_payment_provider_audit
         (provider, actor_id, action, mode, enabled, credential_changed)
        select provider, 'provider:webhook', 'test_succeeded', mode, enabled, false
          from public.popitry_payment_provider_configs
-        where provider = 'stripe-connect'`,
+        where provider = 'stripe-connect' and mode = $1`,
+      [mode],
     )
     return res.status(200).json({ received: true })
   } catch (error) {

@@ -71,6 +71,7 @@ const PopitryControlCenterPage = () => {
     queryKey: ["popitry-mercury-payment-providers"],
     queryFn: () => sdk.client.fetch<ProviderResponse>("/admin/popitry/payment-providers"),
     staleTime: 15_000,
+    refetchInterval: 10_000,
     retry: 1,
   })
 
@@ -78,7 +79,7 @@ const PopitryControlCenterPage = () => {
     queryKey: ["popitry-mercury-overview"],
     queryFn: () => sdk.client.fetch<{ data: Overview }>("/admin/popitry/overview"),
     staleTime: 30_000,
-    refetchInterval: 10_000,
+    refetchInterval: 60_000,
     retry: 1,
   })
 
@@ -115,6 +116,7 @@ const PopitryControlCenterPage = () => {
     setBusy("save")
     setMessage("")
     setTestCheckoutUrl("")
+    setTestCallbackUrl("")
     try {
       await sdk.client.fetch("/admin/popitry/payment-providers", {
         method: "POST",
@@ -139,6 +141,7 @@ const PopitryControlCenterPage = () => {
     setBusy("test")
     setMessage("")
     setTestCheckoutUrl("")
+    setTestCallbackUrl("")
     try {
       const result = await sdk.client.fetch<TestResponse>("/admin/popitry/payment-providers/test", {
         method: "POST",

@@ -88,6 +88,13 @@ const PopitryControlCenterPage = () => {
   const anyCredentialsPresent = fields.some((field) => Boolean(credentials[field.key]?.trim()))
   const requiresNewCredentials = Boolean(selected?.hasSecret && selected.mode !== mode && !allCredentialsPresent)
 
+  useEffect(() => {
+    if (selected) {
+      setMode(selected.mode)
+      setEnabled(selected.enabled)
+    }
+  }, [selected?.provider, selected?.mode, selected?.enabled])
+
   const statusLabel = (status: string) => {
     if (status === "connection_verified") return "Bağlantı doğrulandı"
     if (status === "test_payment_verified") return "Test ödemesi doğrulandı"

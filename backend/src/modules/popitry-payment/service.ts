@@ -156,14 +156,14 @@ async function iyzicoRequest(
   return result
 }
 
-async function getPaymentSession(sessionId: string) {
+async function getIyzicoPaymentSessionByToken(token: string) {
   const db = getPopitryDb()
   const result = await db.query(
     `select id, amount, currency_code, data
        from public.payment_session
-      where id = $1
+      where data->>'token' = $1
       limit 1`,
-    [sessionId],
+    [token],
   )
   return result.rows[0] as { id: string; amount: string | number; currency_code: string; data: ProviderData } | undefined
 }
@@ -417,10 +417,9 @@ class IyzicoPaymentProviderService extends AbstractPaymentProvider<ProviderOptio
         conversationId: String(body.conversationId || `popitry-webhook-${token}`),
         token,
       })
-      const sessionId = String(detail.conversationId || body.conversationId || "")
-      if (!sessionId) return webhookResult("not_supported", "", 0)
-      const session = await getPaymentSession(sessionId)
-      if (!session) return webhookResult("not_supported", sessionId, 0)
+      const session = await getIyzicoPaymentSessionByToken(token)
+      if (!session) return webhookResult("not_supported", "", 0)
+      const sessionId = String(session.id)
       const amount = new BigNumber(session.amount)
       const valid =
         String(detail.status || "").toLowerCase() === "success" &&

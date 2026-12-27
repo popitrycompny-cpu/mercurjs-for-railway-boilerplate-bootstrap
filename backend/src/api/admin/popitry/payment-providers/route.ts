@@ -127,8 +127,8 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
       }
     }
 
-    if (enabled && mode === "live" && existing?.last_test_status !== "verified") {
-      return res.status(409).json({ message: "Canlı moda geçmeden önce test modunda gerçek bir test ödemesi başarıyla tamamlanmalı." })
+    if (enabled && (existing?.last_test_status !== "connection_verified" || suppliedCredentials || mode !== String(existing?.mode || ""))) {
+      return res.status(409).json({ message: "Sağlayıcıyı etkinleştirmeden önce mevcut mod ve kayıtlı kimlik bilgileriyle bağlantı testi başarılı olmalı. Önce kaydet, sonra test et, en son etkinleştir." })
     }
 
     const encrypted = suppliedCredentials ? encryptIntegrationCredentials(credentials) : null
@@ -149,7 +149,10 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
          created_by, updated_by, version)
        values ($1, $2, $3, $4, $5, $6, $7::jsonb, 'not_tested', null, null, $8, $8, 1)
        on conflict (provider) do update set
-         enabled = excluded.enabled,
+         enabled = case
+           when excluded.credentials_ciphertext is not null or excluded.mode <> popitry_payment_provider_configs.mode then false
+           else excluded.enabled
+         end,
          mode = excluded.mode,
          base_url = excluded.base_url,
          credentials_ciphertext = coalesce(excluded.credentials_ciphertext, popitry_payment_provider_configs.credentials_ciphertext),

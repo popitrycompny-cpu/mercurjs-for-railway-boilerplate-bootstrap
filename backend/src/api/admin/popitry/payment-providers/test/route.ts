@@ -11,15 +11,16 @@ function actorId(req: AuthenticatedMedusaRequest) {
 
 function safeMessage(value: unknown) {
   const message = String(value || "Sağlayıcı testi başarısız.")
-  return message.replace(/(?:apiKey|secretKey|merchantKey|merchantSalt|Authorization)\s*[:=]\s*[^\s,;]+/gi, "$1=[gizlendi]").slice(0, 500)
+  return message.replace(/(apiKey|secretKey|merchantKey|merchantSalt|Authorization)\s*[:=]\s*[^\s,;]+/gi, "$1=[gizlendi]").slice(0, 500)
 }
 
-async function testIyzico(mode: string, credentials: Record<string, string>) {
+async function testIyzico(db: ReturnType<typeof getPopitryDb>, mode: string, credentials: Record<string, string>, actor: string) {
   const path = "/payment/iyzipos/checkoutform/initialize/auth/ecom"
   const baseUrl = mode === "test" ? "https://sandbox-api.iyzipay.com" : "https://api.iyzipay.com"
   const now = new Date().toISOString()
-  const conversationId = "popitry-test-" + randomUUID()
-  const callbackUrl = process.env.POPITRY_PAYMENT_TEST_CALLBACK_URL || (process.env.BACKEND_URL || "").replace(/\/$/, "") + "/hooks/popitry/payment-test/iyzico"
+  const testRef = randomUUID()
+  const callbackBase = (process.env.POPITRY_PAYMENT_TEST_CALLBACK_URL || "").replace(/\/$/, "")
+  const callbackUrl = callbackBase || (process.env.BACKEND_URL || "").replace(/\/$/, "") + "/hooks/popitry/payment-test/iyzico"
   if (!callbackUrl.startsWith("https://")) throw new Error("POPITRY_PAYMENT_TEST_CALLBACK_URL must be a public HTTPS callback URL.")
 
   const address = {
@@ -31,13 +32,13 @@ async function testIyzico(mode: string, credentials: Record<string, string>) {
   }
   const body = {
     locale: "tr",
-    conversationId,
+    conversationId: testRef,
     price: "1.00",
     paidPrice: "1.00",
     currency: "TRY",
-    basketId: conversationId,
+    basketId: testRef,
     paymentGroup: "PRODUCT",
-    callbackUrl,
+    callbackUrl: callbackUrl + "?ref=" + encodeURIComponent(testRef),
     enabledInstallments: [1],
     buyer: {
       id: "POPITRY-TEST",
@@ -71,31 +72,35 @@ async function testIyzico(mode: string, credentials: Record<string, string>) {
     .update(randomKey + path + bodyText)
     .digest("hex")
   const authorization = "IYZWSv2 " + Buffer.from(
-    "apiKey:" + credentials.apiKey + ":" + randomKey + ":" + signature,
+    "apiKey:" + randomKey + ":" + signature,
   ).toString("base64")
 
   const response = await fetch(baseUrl + path, {
     method: "POST",
-    headers: {
-      authorization,
-      "content-type": "application/json",
-    },
+    headers: { authorization, "content-type": "application/json" },
     body: bodyText,
     signal: AbortSignal.timeout(15_000),
   })
   const payload = await response.json().catch(() => ({})) as Record<string, unknown>
-  if (!response.ok || payload.status !== "success" || typeof payload.paymentPageUrl !== "string") {
-    throw new Error(String(payload.errorMessage || payload.errorMessage || "iyzico test oturumu oluşturulamadı. API anahtarı, gizli anahtar ve mod kontrol edilmeli."))
+  if (!response.ok || payload.status !== "success" || typeof payload.paymentPageUrl !== "string" || typeof payload.token !== "string") {
+    throw new Error(String(payload.errorMessage || "iyzico test oturumu oluşturulamadı. API anahtarı, gizli anahtar ve mod kontrol edilmeli."))
   }
+
+  await db.query(
+    `insert into public.popitry_payment_provider_tests
+      (provider, provider_reference, mode, amount_minor, currency, status, provider_token, created_by)
+     values ('iyzico', $1, $2, 100, 'TRY', 'pending', $3, $4)`,
+    [testRef, mode, String(payload.token), actor],
+  )
   return {
     status: "connection_verified" as const,
-    message: "iyzico API kimlik bilgileri doğrulandı; 1,00 TL test ödeme oturumu oluşturuldu. Ödeme tamamlanmadan tam ödeme akışı doğrulanmış sayılmaz.",
+    message: "iyzico API kimlik bilgileri doğrulandı ve 1,00 TL ödeme oturumu oluşturuldu. Ödeme tamamlanınca imzalı callback tam test sonucunu kaydeder.",
     checkoutUrl: payload.paymentPageUrl,
-    conversationId,
+    callbackUrl: callbackUrl + "?ref=" + encodeURIComponent(testRef),
   }
 }
 
-async function testPaytr(mode: string, credentials: Record<string, string>, requestIp: string) {
+async function testPaytr(db: ReturnType<typeof getPopitryDb>, mode: string, credentials: Record<string, string>, actor: string, requestIp: string) {
   const merchantId = credentials.merchantId
   const merchantKey = credentials.merchantKey
   const merchantSalt = credentials.merchantSalt
@@ -108,16 +113,7 @@ async function testPaytr(mode: string, credentials: Record<string, string>, requ
   const currency = "TL"
   const testMode = mode === "test" ? "1" : "0"
   const hashText = merchantId + requestIp + merchantOid + email + paymentAmount + userBasket + noInstallment + maxInstallment + currency + testMode
-  const token = createHmac("sha256", merchantKey)
-    .update(hashText + merchantSalt)
-    .digest("base64")
-
-  const backendUrl = (process.env.BACKEND_URL || "").replace(/\/$/, "")
-  const okUrl = process.env.POPITRY_PAYMENT_TEST_SUCCESS_URL || backendUrl + "/admin/popitry-control"
-  const failUrl = process.env.POPITRY_PAYMENT_TEST_FAILURE_URL || backendUrl + "/admin/popitry-control"
-  if (!okUrl.startsWith("https://") || !failUrl.startsWith("https://")) {
-    throw new Error("PayTR test yönlendirme adresleri HTTPS olmalıdır.")
-  }
+  const token = createHmac("sha256", merchantKey).update(hashText + merchantSalt).digest("base64")
 
   const form = new URLSearchParams({
     merchant_id: merchantId,
@@ -133,8 +129,8 @@ async function testPaytr(mode: string, credentials: Record<string, string>, requ
     user_name: "Popitry Test",
     user_address: "Popitry sandbox payment test",
     user_phone: "05555555555",
-    merchant_ok_url: okUrl,
-    merchant_fail_url: failUrl,
+    merchant_ok_url: "https://popitry.com/payment-test/success",
+    merchant_fail_url: "https://popitry.com/payment-test/failure",
     timeout_limit: "30",
     currency,
     test_mode: testMode,
@@ -151,11 +147,18 @@ async function testPaytr(mode: string, credentials: Record<string, string>, requ
   if (!response.ok || payload.status !== "success" || typeof payload.token !== "string") {
     throw new Error(String(payload.reason || payload.msg || "PayTR test oturumu oluşturulamadı. Mağaza bilgileri ve mod kontrol edilmeli."))
   }
+
+  await db.query(
+    `insert into public.popitry_payment_provider_tests
+      (provider, provider_reference, mode, amount_minor, currency, status, provider_token, created_by)
+     values ('paytr', $1, $2, 100, 'TRY', 'pending', $3, $4)`,
+    [merchantOid, mode, String(payload.token), actor],
+  )
   return {
     status: "connection_verified" as const,
-    message: "PayTR API kimlik bilgileri doğrulandı; 1,00 TL test iframe oturumu oluşturuldu. Ödeme tamamlanmadan tam ödeme akışı doğrulanmış sayılmaz.",
+    message: "PayTR API kimlik bilgileri doğrulandı ve 1,00 TL iFrame oturumu oluşturuldu. Tam test için PayTR Mağaza Paneli Bildirim URL alanına aşağıdaki callback adresini kaydet.",
     checkoutUrl: "https://www.paytr.com/odeme/guvenli/" + payload.token,
-    merchantOid,
+    callbackUrl: (process.env.BACKEND_URL || "").replace(/\/$/, "") + "/hooks/popitry/payment-test/paytr",
   }
 }
 
@@ -179,8 +182,9 @@ async function testStripe(mode: string, credentials: Record<string, string>) {
   }
   return {
     status: "connection_verified" as const,
-    message: "Stripe API anahtarı doğrulandı. Webhook imzası, ayrı bir gerçek webhook teslimatıyla doğrulanmalıdır.",
+    message: "Stripe API anahtarı doğrulandı. Webhook imzası ve gerçek ödeme akışı ayrıca test edilmelidir.",
     checkoutUrl: null,
+    callbackUrl: null,
   }
 }
 
@@ -214,8 +218,8 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
     }
 
     let result
-    if (provider === "iyzico") result = await testIyzico(mode, credentials)
-    else if (provider === "paytr") result = await testPaytr(mode, credentials, requestIp)
+    if (provider === "iyzico") result = await testIyzico(db, mode, credentials, actor)
+    else if (provider === "paytr") result = await testPaytr(db, mode, credentials, actor, requestIp)
     else result = await testStripe(mode, credentials)
 
     await db.query(

@@ -58,3 +58,18 @@ Important compatibility issue:
 5. Prove whether Medusa can safely use a dedicated schema in the existing Supabase project; otherwise present a single-database alternative without cutting traffic.
 6. Prepare n8n host decision. Do not promise always-on free hosting until a persistent host and storage are verified.
 7. Build and test in feature branches; keep existing production endpoints and Railway volumes intact until full acceptance.
+
+
+### Render and active-service cross-check
+- The Render workspace contains 21 Popitry/Mercur-related services.
+- The service `popitry-mercur-api` is suspended, even though the current Cloudflare Pages production environment points its `MEDUSA_BACKEND_ORIGIN` at `https://popitry-mercur-api.onrender.com`.
+- The associated Mercur storefront/vendor/admin Render services and several legacy Popitry services are also suspended.
+- `popitry-production-mongo` and `popitry-kernelcms` are suspended. Do not assume their data or runtime is available.
+- This is a concrete dependency mismatch: a successful Cloudflare Pages deployment does not prove that the configured backend is available. Verify the actual API path before accepting the admin as operational.
+- No n8n runtime/service was found in the inspected Cloudflare Pages/Workers, Render service inventory, or Railway Popitry environments. The GitHub workflow registry is prepared, but n8n has not been deployed or activated.
+
+## Immediate blockers before any traffic cutover
+1. Reconcile the Cloudflare Admin Pages API origin with the currently active Supabase Edge Function / intended MercurJS backend. Do not point the Medusa dashboard at a Supabase endpoint until its required Medusa API contract is implemented or an adapter is verified.
+2. Confirm which of the two commerce models is authoritative: the existing Supabase-backed Popitry commerce API or the MercurJS/Medusa backend. Avoid dual writes and competing order/product records.
+3. Verify customer and seller host ownership: the Cloudflare account listing currently exposes only the admin Pages project, while the configured customer/seller Pages hostnames are not listed there.
+4. Restore or replace only the required backend service after data/secret/config verification; do not resume every legacy service indiscriminately.

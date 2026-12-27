@@ -1,7 +1,8 @@
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto"
+import { randomBytes } from "node:crypto"
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { getPopitryDb } from "../../../../../lib/popitry-db"
 import { decryptIntegrationCredentials } from "../../../../../lib/popitry-integration-secrets"
+import { signIyzicoRequest, verifyIyzicoCheckoutResponse } from "../../../../../lib/popitry-payment-signatures"
 
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
   const ref = String(req.query.ref || "").trim()
@@ -39,52 +40,16 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
     const path = "/payment/iyzipos/checkoutform/auth/ecom/detail"
     const baseUrl = test.mode === "test" ? "https://sandbox-api.iyzipay.com" : "https://api.iyzipay.com"
     const requestBody = JSON.stringify({ locale: "tr", conversationId: ref, token })
-    const randomKey = randomBytes(16).toString("hex")
-    const signature = createHmac("sha256", credentials.secretKey)
-      .update(randomKey + path + requestBody)
-      .digest("hex")
-    const authorization = "IYZWSv2 " + Buffer.from(
-      "apiKey:" + credentials.apiKey + "&randomKey:" + randomKey + "&signature:" + signature,
-    ).toString("base64")
+    const signed = signIyzicoRequest(credentials.apiKey, credentials.secretKey, randomBytes(16).toString("hex"), path, requestBody)
 
     const response = await fetch(baseUrl + path, {
       method: "POST",
-      headers: { authorization, "x-iyzi-rnd": randomKey, "content-type": "application/json" },
+      headers: { authorization: signed.authorization, "x-iyzi-rnd": signed.randomKey, "content-type": "application/json" },
       body: requestBody,
       signal: AbortSignal.timeout(15_000),
     })
     const payload = await response.json().catch(() => ({})) as Record<string, unknown>
-    const paidPrice = Number(payload.paidPrice)
-    const formatAmount = (value: unknown) => {
-      const amount = Number(value)
-      if (!Number.isFinite(amount)) return ""
-      return amount.toFixed(2).replace(/\.?0+$/, "")
-    }
-    const signaturePayload = [
-      String(payload.paymentStatus || ""),
-      String(payload.paymentId || ""),
-      String(payload.currency || ""),
-      String(payload.basketId || ""),
-      String(payload.conversationId || ""),
-      formatAmount(payload.paidPrice),
-      formatAmount(payload.price),
-      String(payload.token || ""),
-    ].join(":")
-    const expectedResponseSignature = createHmac("sha256", credentials.secretKey)
-      .update(signaturePayload)
-      .digest("hex")
-    const receivedResponseSignature = String(payload.signature || "")
-    const signatureMatches = expectedResponseSignature.length === receivedResponseSignature.length &&
-      timingSafeEqual(Buffer.from(expectedResponseSignature), Buffer.from(receivedResponseSignature))
-    const valid = response.ok &&
-      payload.status === "success" &&
-      payload.paymentStatus === "SUCCESS" &&
-      Number(payload.fraudStatus) === 1 &&
-      String(payload.conversationId || "") === ref &&
-      String(payload.currency || "").toUpperCase() === "TRY" &&
-      Number.isFinite(paidPrice) &&
-      paidPrice >= Number(test.amount_minor) / 100 &&
-      signatureMatches
+    const valid = response.ok && verifyIyzicoCheckoutResponse(payload, credentials.secretKey, ref, Number(test.amount_minor))
 
     if (!valid) {
       await db.query(

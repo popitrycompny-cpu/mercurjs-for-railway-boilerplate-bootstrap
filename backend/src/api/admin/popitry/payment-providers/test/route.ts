@@ -181,9 +181,9 @@ async function testStripe(mode: string, credentials: Record<string, string>) {
   }
   return {
     status: "connection_verified" as const,
-    message: "Stripe API anahtarı doğrulandı. Webhook imzası ve gerçek ödeme akışı ayrıca test edilmelidir.",
+    message: "Stripe API anahtarı doğrulandı. Canlı modu açmak için aşağıdaki adrese Stripe panelinden test webhook gönder; imza doğrulanınca etkinleştirebilirsin.",
     checkoutUrl: null,
-    callbackUrl: null,
+    callbackUrl: (process.env.BACKEND_URL || "").replace(/\\/$/, "") + "/hooks/popitry/payment-test/stripe",
   }
 }
 

@@ -94,12 +94,12 @@ export const PopitryEditorPage = () => {
         <div className="flex flex-col gap-y-1">
           <Heading level="h1">Popitry Görsel Düzenleyici</Heading>
           <Text size="small" className="text-ui-fg-subtle">
-            Gerçek Popitry müşteri ekranlarını düzenle; telefon, tablet ve web önizlemesi yap; taslak kaydet ve yayınla.
+            Harici FlutterCanvas bağlantısı açılamazsa Mercury web widget editörünü kullan. Orijinal HTML taslaklarını güvenli önizleme ile düzenleyebilirsin.
           </Text>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button size="small" variant="secondary" asChild>
-            <Link to="/popitry">Yönetim merkezine dön</Link>
+            <Link to="/popitry#web-widget-editor">Mercury web widget editörüne dön</Link>
           </Button>
           <Button size="small" variant="secondary" onClick={() => { setToken(null); void connect() }} isLoading={busy}>
             Güvenli bağlantıyı yenile

@@ -188,3 +188,47 @@ test("ordered merchandising values require matching admin and customer readback;
   assert.equal(reset.adminReadback,true)
   assert.equal(reset.publicReadback,true)
 })
+
+test("splash values require individual public and admin persistence checks without comparing unrelated slides", async t => {
+  const db = await isolatedSettings(t)
+  const splashScreen = { enabled: true, title: "Saved splash", badge: "", subtitle: "Welcome", image: "", backgroundColor: "#101010", gradientColor: "#202020", accentColor: "#303030", durationSeconds: 4 }
+  const payload = { splashScreen, appIconUrl: "https://isolated.test/icon.png" }
+  const success = await saveSiteSettings(db.request, async () => {
+    const saved = await db.publicRead()
+    return {...saved, splashScreen:{...saved.splashScreen, slides:[]}}
+  }, payload)
+  assert.equal(success.adminReadback,true)
+  assert.equal(success.publicReadback,true)
+  assert.match(formatSaveVerification(success),/arayüzde/i)
+  const stale = await saveSiteSettings(db.request, async()=>({
+    ...await db.publicRead(), splashScreen:{...splashScreen, durationSeconds: 3}
+  }), payload)
+  assert.equal(stale.publicReadback,false)
+  assert.ok(stale.mismatches.includes("splashScreen.durationSeconds"))
+  const missingAdmin = async (path,method,body) => method === "PUT" ? db.request(path,method,body) : {success:true,settings:{...await db.publicRead(),splashScreen:undefined}}
+  const missing = await saveSiteSettings(missingAdmin,db.publicRead,payload)
+  assert.equal(missing.adminReadback,false)
+  assert.ok(missing.mismatches.includes("splashScreen.enabled"))
+})
+
+test("kill switch verifies public effective maintenance even when sent alone", async t => {
+  const db=await isolatedSettings(t)
+  const result=await saveSiteSettings(db.request,async()=>({...await db.publicRead(),maintenanceMode:false}),{appKillSwitch:true})
+  assert.equal(result.publicReadback,false)
+  assert.ok(result.mismatches.includes("maintenanceMode"))
+})
+
+test("banner creation proof uses returned ID and exact public fields, never title alone", async () => {
+  const { verifyPublicBanner } = await import("../src/lib/popitry-settings-save.ts")
+  const submitted = {title:"New banner",image_url:"https://isolated.test/new.png",target_url:"/deals",placement:"home"}
+  const row = {id:"banner-new",title:submitted.title,imageUrl:submitted.image_url,linkUrl:submitted.target_url,type:"home"}
+  assert.equal(await verifyPublicBanner({success:true,data:{id:"banner-new"}}, submitted, async()=>[row]),true)
+  assert.equal(await verifyPublicBanner({success:true},submitted,async()=>[row]),false)
+  assert.equal(await verifyPublicBanner({success:true,data:{id:"banner-new"}},submitted,async()=>[{...row,id:"old"}]),false)
+  assert.equal(await verifyPublicBanner({success:true,data:{id:"banner-new"}},submitted,async()=>[{...row,linkUrl:"/wrong"}]),false)
+  assert.equal(await verifyPublicBanner({success:true,data:{id:"banner-new"}},submitted,async()=>{throw new Error("offline")}),false)
+})
+
+test("explicit theme failure is not treated as a successful save even if current readback matches", async () => {
+  await assert.rejects(saveThemeSettings(async()=>({success:false,message:"Theme failed"}),async()=>({theme:{primaryColor:"#112233"}}),{primaryColor:"#112233"}),/Theme failed/)
+})

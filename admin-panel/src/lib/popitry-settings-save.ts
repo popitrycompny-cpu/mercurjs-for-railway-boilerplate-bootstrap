@@ -37,6 +37,7 @@ async function verify(
   }
 }
 
+const SPLASH_FIELDS = ["enabled", "title", "badge", "subtitle", "image", "backgroundColor", "gradientColor", "accentColor", "durationSeconds"]
 const HOME_HEADER_FIELDS = ["brandName", "searchPlaceholder", "showFavorites", "showNotifications", "showCart", "webWidgetOrder", "showHero", "showFeaturedProducts", "showCategories", "showRecentProducts", "heroProductId", "heroSideProductId", "featuredProductIds", "homeCategoryIds", "webAnnouncementText", "webLogoUrl", "webFaviconUrl"]
 
 // Persist through the real Adminium API, then independently read its saved
@@ -50,15 +51,17 @@ export async function saveSiteSettings(
   if (response.success !== true) throw new Error(typeof response.message === "string" ? response.message : "Site ayarları kaydedilemedi.")
 
   const header = object(payload.homeHeader)
+  const splash = object(payload.splashScreen)
   const fields: Field[] = [
     ...["siteName", "siteDescription", "logoUrl", "appIconUrl", "maintenanceTitle", "maintenanceMessage", "appKillSwitch"]
       .filter((key) => key in payload).map((key) => ({ name: key, expected: payload[key], path: [key] })),
+    ...SPLASH_FIELDS.filter((key) => key in splash).map((key) => ({ name: "splashScreen." + key, expected: splash[key], path: ["splashScreen", key] })),
     ...HOME_HEADER_FIELDS.filter((key) => key in header).map((key) => ({ name: "homeHeader." + key, expected: header[key], path: ["homeHeader", key] })),
   ]
   const adminFields = [...fields, ...["maintenanceMode", "announcementText", "faviconUrl"]
     .filter((key) => key in payload).map((key) => ({ name: key, expected: payload[key], path: [key] }))]
   const publicFields = [...fields]
-  if ("maintenanceMode" in payload) publicFields.push({
+  if ("maintenanceMode" in payload || payload.appKillSwitch === true) publicFields.push({
     name: "maintenanceMode", expected: payload.maintenanceMode === true || payload.appKillSwitch === true, path: ["maintenanceMode"],
   })
   return verify(
@@ -76,7 +79,8 @@ export async function saveThemeSettings(
   readPublic: PublicReader,
   payload: Values,
 ): Promise<SaveVerification> {
-  await request("/api/ui/theme", "PUT", payload)
+  const response = object(await request("/api/ui/theme", "PUT", payload))
+  if (response.success === false) throw new Error(typeof response.message === "string" ? response.message : "Tema ayarları kaydedilemedi.")
   const adminFields = Object.keys(payload).map((key) => ({ name: key, expected: payload[key], path: [key] }))
   // Adminium writes radii to design, not raw theme.cardRadius/buttonRadius.
   const publicFields = Object.keys(payload).map((key) => ({
@@ -97,7 +101,32 @@ export async function readPublicSiteSettings(url: string, request: typeof fetch 
 
 export function formatSaveVerification(result: SaveVerification): string {
   if (result.adminReadback && result.publicReadback) {
-    return "Ayarlar kaydedildi; yönetim ve müşteri API'lerinden yeniden okunarak doğrulandı. Açık müşteri sayfasını yenile."
+    return "Ayarlar kaydedildi; yönetim ve müşteri API'lerinden yeniden okunarak doğrulandı. Bu, verinin doğrulanmasıdır; ilgili arayüzde uygulanmasını tek başına kanıtlamaz."
   }
   return "Kaydetme isteği kabul edildi; kalıcı kayıt/yayın okuması tam doğrulanamadı: " + [...new Set(result.mismatches)].join(", ") + ". Tekrar kaydetmeden önce ayarları yenile."
+}
+
+type BannerFields = {
+  title: string
+  image_url: string
+  target_url: string
+  placement: string
+}
+
+// POST success alone is not evidence that the active public CMS includes the record.
+// Require its newly assigned identifier; matching a pre-existing title is insufficient.
+export async function verifyPublicBanner(created: unknown, submitted: BannerFields, readPublic: PublicReader): Promise<boolean> {
+  const response = object(created)
+  const candidates = [response, object(response.data), object(response.banner), object(object(response.data).banner)]
+  const id = candidates.map(candidate => candidate.id ?? candidate._id).find(value => typeof value === "string" && value)
+  if (!id) return false
+  try {
+    const value = await readPublic()
+    if (!Array.isArray(value)) return false
+    const row = value.map(object).find(record => (record.id ?? record._id) === id)
+    return Boolean(row && row.title === submitted.title && row.imageUrl === submitted.image_url &&
+      row.linkUrl === submitted.target_url && row.type === (submitted.placement === "home-hero" ? "main" : submitted.placement))
+  } catch {
+    return false
+  }
 }

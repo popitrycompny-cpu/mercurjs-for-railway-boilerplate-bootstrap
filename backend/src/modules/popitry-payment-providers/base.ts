@@ -14,7 +14,7 @@ import { randomUUID } from "node:crypto"
 import { getPopitryDb } from "../../lib/popitry-db"
 import { decryptIntegrationCredentials } from "../../lib/popitry-integration-secrets"
 
-export type PopitryProviderKey = "iyzico" | "paytr"
+export type PopitryProviderKey = "iyzico" | "paytr" | "stripe"
 export type PopitryProviderConfig = {
   provider: PopitryProviderKey
   mode: "test" | "live"

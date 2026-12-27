@@ -25,6 +25,7 @@ type PaymentProvider = {
   adapterAvailable: boolean
   liveAvailable: boolean
   liveBlockReason: string | null
+  webhookUrl: string | null
   credentialFields: CredentialField[]
 }
 
@@ -158,6 +159,24 @@ function ProviderCard({ provider }: { provider: PaymentProvider }) {
           </Text>
         </div>
       </div>
+
+      {provider.webhookUrl ? (
+        <div className="flex flex-col gap-2 rounded-md border border-ui-border-base bg-ui-bg-subtle p-3">
+          <Text size="small" weight="plus">
+            {provider.provider === "paytr" ? "PayTR paneline girilecek bildirim URL'si" : "iyzico callback URL'si (otomatik gönderilir)"}
+          </Text>
+          <div className="flex flex-wrap items-center gap-2">
+            <code className="min-w-0 flex-1 break-all text-xs">{provider.webhookUrl}</code>
+            <Button
+              variant="secondary"
+              size="small"
+              onClick={() => navigator.clipboard.writeText(provider.webhookUrl || "")}
+            >
+              Kopyala
+            </Button>
+          </div>
+        </div>
+      ) : null}
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {provider.credentialFields.map((field) => (

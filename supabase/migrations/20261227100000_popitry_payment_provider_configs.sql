@@ -63,3 +63,38 @@ revoke all on public.popitry_payment_provider_audit from anon, authenticated;
 -- Only the trusted backend database role can read/write payment credentials.
 grant all on public.popitry_payment_provider_configs to postgres, service_role;
 grant all on public.popitry_payment_provider_audit to postgres, service_role;
+
+-- Correlates low-value provider test checkouts and makes callback handling idempotent.
+create table if not exists public.popitry_payment_provider_tests (
+  id uuid primary key default gen_random_uuid(),
+  provider text not null,
+  provider_reference text not null,
+  mode text not null,
+  amount_minor bigint not null default 100,
+  currency text not null default 'TRY',
+  status text not null default 'created',
+  provider_token text,
+  provider_payment_id text,
+  failure_code text,
+  failure_message text,
+  created_by text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  completed_at timestamptz,
+  constraint popitry_payment_provider_tests_provider_check
+    check (provider in ('iyzico', 'paytr')),
+  constraint popitry_payment_provider_tests_mode_check
+    check (mode in ('test', 'live')),
+  constraint popitry_payment_provider_tests_status_check
+    check (status in ('created', 'pending', 'test_payment_verified', 'failed', 'expired'))
+);
+
+create unique index if not exists popitry_payment_provider_tests_reference_uidx
+  on public.popitry_payment_provider_tests(provider, provider_reference);
+
+create index if not exists popitry_payment_provider_tests_status_created_idx
+  on public.popitry_payment_provider_tests(status, created_at desc);
+
+alter table public.popitry_payment_provider_tests enable row level security;
+revoke all on public.popitry_payment_provider_tests from anon, authenticated;
+grant all on public.popitry_payment_provider_tests to postgres, service_role;

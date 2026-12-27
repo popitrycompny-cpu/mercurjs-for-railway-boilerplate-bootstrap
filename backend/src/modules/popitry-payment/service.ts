@@ -386,7 +386,7 @@ class IyzicoPaymentProviderService extends AbstractPaymentProvider<ProviderOptio
         Math.abs(Number(detail.paidPrice) - Number(session.amount)) < 0.01
       await recordPaymentProviderEvent(
         "iyzico",
-        `${token}:${String(detail.paymentStatus || "").toUpperCase()}:${String(detail.fraudStatus || "")}:${amountText(detail.paidPrice || 0)}`,
+        `${token}:${String(detail.paymentStatus || "").toUpperCase()}:${String(detail.fraudStatus || "")}:${Number(detail.paidPrice || 0).toFixed(2)}`,
         sessionId,
         "payment",
         valid ? "verified" : "rejected",

@@ -107,6 +107,6 @@ describe("Popitry payment provider configuration tests", () => {
   test("Stripe Connect cannot be tested or activated through this dynamic settings path yet", async () => {
     await expect(testPaymentProvider("stripe-connect", "test", {
       secretKey: "sk_test_example",
-    }, "8.8.8.8")).rejects.toThrow("dinamik payout adaptörü")
+    }, "8.8.8.8")).rejects.toThrow("veritabanından çalışan ödeme adaptörü")
   })
 })

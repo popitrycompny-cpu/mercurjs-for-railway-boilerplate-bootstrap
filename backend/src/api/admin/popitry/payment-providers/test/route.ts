@@ -72,12 +72,12 @@ async function testIyzico(db: ReturnType<typeof getPopitryDb>, mode: string, cre
     .update(randomKey + path + bodyText)
     .digest("hex")
   const authorization = "IYZWSv2 " + Buffer.from(
-    "apiKey:" + randomKey + ":" + signature,
+    "apiKey:" + credentials.apiKey + "&randomKey:" + randomKey + "&signature:" + signature,
   ).toString("base64")
 
   const response = await fetch(baseUrl + path, {
     method: "POST",
-    headers: { authorization, "content-type": "application/json" },
+    headers: { authorization, "x-iyzi-rnd": randomKey, "content-type": "application/json" },
     body: bodyText,
     signal: AbortSignal.timeout(15_000),
   })

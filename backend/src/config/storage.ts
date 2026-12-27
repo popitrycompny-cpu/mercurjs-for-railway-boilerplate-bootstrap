@@ -32,6 +32,14 @@ const absoluteHttpUrl = (value: string, name: string) => {
   return url.toString().replace(/\/$/, "")
 }
 
+const absoluteHttpsUrl = (value: string, name: string) => {
+  const normalized = absoluteHttpUrl(value, name)
+  if (new URL(normalized).protocol !== "https:") {
+    throw new Error(`${name} must use HTTPS for production object storage`)
+  }
+  return normalized
+}
+
 const booleanValue = (value: string | undefined, name: string) => {
   if (value === undefined || value === "") return undefined
   if (value === "true") return true
@@ -77,7 +85,7 @@ export function resolveStorageConfig(
     const aclValue = env.S3_ACL?.trim()
     if (aclValue && aclValue.toLowerCase() !== "false") {
       throw new Error(
-        'S3_ACL must be "false" for Railway Bucket (ACL headers are unsupported)',
+        'S3_ACL must be "false" for S3-compatible storage (ACL headers may be unsupported)',
       )
     }
     const forcePathStyle = booleanValue(
@@ -87,12 +95,12 @@ export function resolveStorageConfig(
     return {
       kind: "s3",
       options: {
-        file_url: absoluteHttpUrl(env.S3_FILE_URL!, "S3_FILE_URL"),
+        file_url: absoluteHttpsUrl(env.S3_FILE_URL!, "S3_FILE_URL"),
         access_key_id: env.S3_ACCESS_KEY_ID!,
         secret_access_key: env.S3_SECRET_ACCESS_KEY!,
         region: env.S3_REGION!,
         bucket: env.S3_BUCKET!,
-        endpoint: absoluteHttpUrl(env.S3_ENDPOINT!, "S3_ENDPOINT"),
+        endpoint: absoluteHttpsUrl(env.S3_ENDPOINT!, "S3_ENDPOINT"),
         acl: false,
         ...(forcePathStyle === undefined
           ? {}

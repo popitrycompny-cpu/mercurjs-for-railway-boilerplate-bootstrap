@@ -171,3 +171,20 @@ test("hero product selections persist by real ID and stale customer readback is 
   assert.equal(stale.publicReadback,false)
   assert.ok(stale.mismatches.includes('homeHeader.heroProductId'))
 })
+
+test("ordered merchandising values require matching admin and customer readback; reset is explicit", async t => {
+  const db=await isolatedSettings(t)
+  const payload={homeHeader:{featuredProductIds:["p2","p1"],homeCategoryIds:["c2","c1"]}}
+  const verified=await saveSiteSettings(db.request,db.publicRead,payload)
+  assert.equal(verified.adminReadback,true)
+  assert.equal(verified.publicReadback,true)
+  const saved=await db.publicRead()
+  assert.equal(saved.homeHeader.brandName,"Old")
+  assert.equal(saved.homeHeader.unknownExistingField,"preserve")
+  const stale=await saveSiteSettings(db.request,async()=>({...saved,homeHeader:{...saved.homeHeader,featuredProductIds:["p1","p2"]}}),payload)
+  assert.equal(stale.publicReadback,false)
+  assert.ok(stale.mismatches.includes("homeHeader.featuredProductIds"))
+  const reset=await saveSiteSettings(db.request,db.publicRead,{homeHeader:{featuredProductIds:[],homeCategoryIds:[]}})
+  assert.equal(reset.adminReadback,true)
+  assert.equal(reset.publicReadback,true)
+})

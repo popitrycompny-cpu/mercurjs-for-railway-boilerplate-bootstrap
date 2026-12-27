@@ -9,7 +9,7 @@ import { layoutPayload, moveWidget, readWidgetLayout } from "../../lib/popitry-w
 import { readPublicHeroCatalog } from "../../lib/popitry-hero-products"
 import { appendMerchandiseId, MAX_FEATURED_PRODUCTS, MAX_HOME_CATEGORIES, readPublicHomeCategories } from "../../lib/popitry-home-merchandising"
 import type { MerchandiseOption } from "../../lib/popitry-home-merchandising"
-import { formatSaveVerification, readPublicSiteSettings, saveSiteSettings, saveThemeSettings } from "../../lib/popitry-settings-save"
+import { formatSaveVerification, readPublicSiteSettings, saveSiteSettings, saveThemeSettings, verifyPublicBanner } from "../../lib/popitry-settings-save"
 import { AUTOMATION_TRIGGER_LABELS, automationTriggerLabel, supportsAutomaticNotification, readAutomationFlows, readAutomationRuns, summarizeAutomationRegistry, describeManualAutomationResult } from "../../lib/popitry-automation-contract"
 import {
   clearPopitryAdminToken,
@@ -26,6 +26,7 @@ const SELLER_PORTAL_URL = "https://popitry-seller-web.pages.dev"
 const CANVAS_URL = "https://fluttercanvas-studio.pages.dev"
 const PUBLIC_SETTINGS_URL = "https://xakkmdhjsfajsgqbeqdt.supabase.co/functions/v1/popitry-commerce-api/api/settings/public"
 const PUBLIC_PRODUCTS_URL = new URL("../products/public", PUBLIC_SETTINGS_URL).href
+const PUBLIC_BANNERS_URL = new URL("../banners/active", PUBLIC_SETTINGS_URL).href
 const PUBLIC_CATEGORIES_URL = new URL("../categories/home", PUBLIC_SETTINGS_URL).href
 
 const ORIGINAL_WEB_WIDGETS = [
@@ -2232,19 +2233,24 @@ const PopitryControlCenterPage = () => {
     try {
       setBannerSaveBusy(true)
       setBannerMessage("")
-      await adminRequest("/api/banners", "POST", {
+      const submitted = {
         title: bannerTitle.trim(),
         image_url: bannerImage.trim(),
         target_url: bannerTarget.trim(),
         placement: bannerPlacement,
+      }
+      const created = await adminRequest<{ success?: boolean; message?: string }>("/api/banners", "POST", {
+        ...submitted,
         sort_order: (liveBanners?.data?.length || 0) + 1,
         is_active: true,
         _status: "active",
       })
+      if (created?.success === false) throw new Error(created.message || "Banner kaydedilemedi.")
+      const published = await verifyPublicBanner(created, submitted, () => readPublicSiteSettings(PUBLIC_BANNERS_URL))
       setBannerTitle("")
       setBannerImage("")
       setBannerTarget("")
-      setBannerMessage("Banner canlı CMS kaydına eklendi.")
+      setBannerMessage(published ? "Banner kaydı herkese açık aktif CMS API’sinden doğrulandı; mağazada gösterimi ayrıca kontrol edilmelidir." : "Banner ekleme isteği kabul edildi; herkese açık CMS kaydı tam doğrulanamadı. Yeniden eklemeden önce listeyi yenile.")
       await refetchLiveBanners()
     } catch (error) {
       setBannerMessage(error instanceof Error ? error.message : "Banner kaydedilemedi.")
@@ -2544,7 +2550,7 @@ const PopitryControlCenterPage = () => {
         <div id="site-settings" className="flex flex-col gap-y-1">
           <Heading level="h2">Site ve uygulama kontrolü</Heading>
           <Text size="small" className="text-ui-fg-subtle">
-            Bu ayarlar doğrudan popitry-production veritabanına kaydedilir ve müşteri uygulamasının herkese açık ayar API'sinden okunur.
+            Ayarlar Popitry üretim API’sine yazılır ve sunucudan yeniden okunarak doğrulanır. Uygulamada görünmesi ayrıca ilgili web veya mobil istemcinin desteğine bağlıdır.
           </Text>
         </div>
         {siteSettingsLoading ? <Skeleton className="h-10 w-full" /> : null}
@@ -2555,7 +2561,7 @@ const PopitryControlCenterPage = () => {
         ) : null}
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           <div className="flex flex-col gap-y-1">
-            <Text size="small" weight="plus">Site adı</Text>
+            <Text size="small" weight="plus">Site adı (API metadata)</Text>
             <input value={siteName} onChange={(event) => setSiteName(event.target.value)} maxLength={120}
               className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
           </div>
@@ -2573,7 +2579,7 @@ const PopitryControlCenterPage = () => {
           <label className="flex flex-col gap-y-1 text-sm">Favicon URL
             <input type="url" value={faviconUrl} onChange={(event) => setFaviconUrl(event.target.value)} maxLength={500} placeholder="https://.../favicon.ico" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3" />
           </label>
-          <label className="flex flex-col gap-y-1 text-sm">Uygulama simgesi URL
+          <label className="flex flex-col gap-y-1 text-sm">Mobil uygulama simgesi URL (web’de uygulanmaz)
             <input type="url" value={appIconUrl} onChange={(event) => setAppIconUrl(event.target.value)} maxLength={500} placeholder="https://.../app-icon.png" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3" />
           </label>
         </div>
@@ -2683,14 +2689,14 @@ const PopitryControlCenterPage = () => {
             <input type="checkbox" checked={maintenanceMode} onChange={(event) => setMaintenanceMode(event.target.checked)} className="mt-1" />
             <span className="flex flex-col gap-y-1">
               <span className="text-sm font-medium">Bakım modunu aç</span>
-              <span className="text-xs text-ui-fg-subtle">Müşteri uygulamasını bakım ekranına alır. Sunucuyu kapatmaz.</span>
+              <span className="text-xs text-ui-fg-subtle">Web istemcisi ayarı okuduğunda bakım ekranı gösterir. Sunucuyu veya API erişimini kapatmaz; mobil uygulama davranışı ayrıca doğrulanmalıdır.</span>
             </span>
           </label>
           <label className="flex items-start gap-3">
             <input type="checkbox" checked={appKillSwitch} onChange={(event) => setAppKillSwitch(event.target.checked)} className="mt-1" />
             <span className="flex flex-col gap-y-1">
               <span className="text-sm font-medium">Acil uygulama durdurma</span>
-              <span className="text-xs text-ui-fg-subtle">Uygulama başlangıcında bakım ekranını zorlar. Bu bir sunucu kapatma komutu değildir.</span>
+              <span className="text-xs text-ui-fg-subtle">Herkese açık ayar API’sinde bakım durumunu zorlar. Bu bir sunucu kapatma veya API erişim engeli değildir.</span>
             </span>
           </label>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -2709,12 +2715,13 @@ const PopitryControlCenterPage = () => {
 
         <div className="rounded-lg border p-3 flex flex-col gap-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <Heading level="h3">Açılış ekranı</Heading>
+            <Heading level="h3">Mobil uygulama açılış ekranı ayarları</Heading>
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={splashEnabled} onChange={(event) => setSplashEnabled(event.target.checked)} />
               Açılış ekranını etkinleştir
             </label>
           </div>
+          <Text size="small" className="text-ui-fg-subtle">Bu ayarlar mobil uygulama yapılandırmasına kaydedilir; mevcut web mağazası açılış ekranını kullanmaz. Mobil istemcide gösterim ayrıca doğrulanmalıdır.</Text>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <div className="flex flex-col gap-y-1">
               <Text size="small" weight="plus">Başlık</Text>
@@ -2837,7 +2844,7 @@ const PopitryControlCenterPage = () => {
       <Container className="flex flex-col gap-y-4">
         <div className="flex flex-col gap-y-1">
           <Heading level="h2">Mağaza görünümü ve tema</Heading>
-          <Text size="small" className="text-ui-fg-subtle">Müşteri uygulamasının genel renklerini, yazı tipini, buton ve kart biçimini gerçek tema API'si üzerinden yönet.</Text>
+          <Text size="small" className="text-ui-fg-subtle">Tema verilerini gerçek API üzerinden yönet. Aşağıdaki örnek bir önizlemedir; web ve mobil uygulamada alan bazında destek farklı olabilir.</Text>
         </div>
         {uiThemeLoading ? <Skeleton className="h-10 w-full" /> : null}
         {uiThemeError ? <Text size="small" className="text-ui-fg-error">Tema ayarları okunamadı.</Text> : null}
@@ -3229,7 +3236,7 @@ const PopitryControlCenterPage = () => {
 
       <Container className="flex flex-col gap-y-3">
         <Heading level="h2">Ana sayfa banner yönetimi</Heading>
-        <Text size="small" className="text-ui-fg-subtle">Bu banner kayıtları Popitry üretim CMS tablosuna kaydedilir. Görüntü, hedef bağlantısı ve yerleşim bilgisi tutulur.</Text>
+        <Text size="small" className="text-ui-fg-subtle">CMS; başlık, görsel, hedef bağlantısı ve yerleşimi saklar. Mevcut web ana vitrini kampanya metni ve gerçek ürünleri kullanır; CMS görseli, hedef bağlantısı ve yerleşiminin web’de birebir uygulanması henüz doğrulanmış değildir.</Text>
         <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
           <input value={bannerTitle} onChange={(event) => setBannerTitle(event.target.value)} maxLength={180} placeholder="Banner başlığı" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
           <div className="flex flex-col gap-1">

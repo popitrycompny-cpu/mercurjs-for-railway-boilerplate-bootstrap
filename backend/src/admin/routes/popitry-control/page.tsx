@@ -8,6 +8,7 @@ type ProviderKey = "iyzico" | "paytr" | "stripe"
 type ProviderInfo = {
   provider: ProviderKey
   name: string
+  medusaProviderId: string
   enabled: boolean
   mode: "test" | "live"
   baseUrl: string | null
@@ -337,6 +338,7 @@ const PopitryControlCenterPage = () => {
           ) : null}
           {selected?.lastTestedAt ? (
             <Text size="xsmall" className="text-ui-fg-muted">Son test: {formatDate(selected.lastTestedAt)}</Text>
+            <Text size="xsmall" className="text-ui-fg-muted">Storefront provider ID: {selected.medusaProviderId}</Text>
           ) : null}
           {message ? <Text size="small" className="text-ui-fg-subtle">{message}</Text> : null}
           {testCheckoutUrl ? (

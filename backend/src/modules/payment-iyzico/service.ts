@@ -5,6 +5,7 @@ import type {
   RefundPaymentInput, RefundPaymentOutput, WebhookActionResult,
 } from "@medusajs/framework/types"
 import { getPopitryDb } from "../../lib/popitry-db"
+import { parsePopitryWebhookBody } from "../../lib/popitry-webhook-body"
 import { signIyzicoRequest, verifyIyzicoCheckoutResponse, verifyIyzicoResponseSignature } from "../../lib/popitry-payment-signatures"
 import { PopitryPaymentProviderBase, PopitryPaymentTransaction } from "../popitry-payment-providers/base"
 
@@ -207,7 +208,7 @@ class IyzicoPaymentProviderService extends PopitryPaymentProviderBase {
 
 
   async getWebhookActionAndData(payload: ProviderWebhookPayload["payload"]): Promise<WebhookActionResult> {
-    const body = (payload.data || {}) as Record<string, unknown>
+    const body = parsePopitryWebhookBody(payload.data, payload.rawData, payload.headers)
     const token = asText(body.token)
     if (!token) return { action: "not_supported" }
     const tokenHash = createHash("sha256").update(token).digest("hex")

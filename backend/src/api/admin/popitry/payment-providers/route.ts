@@ -100,7 +100,7 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
     const normalized = String(value ?? "").trim()
     if (normalized) credentials[key] = normalized
   }
-  if (Object.values(credentials).some((value) => value.length > 4096))
+  if (Object.values(credentials).some((value) => value.length > 4096)) {
     return res.status(400).json({ message: "Kimlik bilgisi alanı çok uzun." })
   }
 

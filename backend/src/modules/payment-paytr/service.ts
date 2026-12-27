@@ -40,7 +40,7 @@ function buildBasket(data: Record<string, unknown>, amount: string) {
 class PaytrPaymentProviderService extends PopitryPaymentProviderBase {
   static identifier = "paytr"
 
-  constructor(container: Record<string, unknown>) {
+  constructor(container: Record<string, unknown>, _options: Record<string, unknown> = {}) {
     super(container, "paytr")
   }
 

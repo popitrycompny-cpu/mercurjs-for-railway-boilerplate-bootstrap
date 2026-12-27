@@ -5,6 +5,7 @@ import type {
   RefundPaymentInput, RefundPaymentOutput, WebhookActionResult,
 } from "@medusajs/framework/types"
 import { getPopitryDb } from "../../lib/popitry-db"
+import { parsePopitryWebhookBody } from "../../lib/popitry-webhook-body"
 import { createPaytrToken, verifyPaytrCallback } from "../../lib/popitry-payment-signatures"
 import { PopitryPaymentProviderBase, PopitryPaymentTransaction } from "../popitry-payment-providers/base"
 
@@ -162,7 +163,7 @@ class PaytrPaymentProviderService extends PopitryPaymentProviderBase {
   }
 
   async getWebhookActionAndData(payload: ProviderWebhookPayload["payload"]): Promise<WebhookActionResult> {
-    const body = (payload.data || {}) as Record<string, unknown>
+    const body = parsePopitryWebhookBody(payload.data, payload.rawData, payload.headers)
     const merchantOid = textValue(body.merchant_oid)
     const status = textValue(body.status).toLowerCase()
     const totalAmount = textValue(body.total_amount)

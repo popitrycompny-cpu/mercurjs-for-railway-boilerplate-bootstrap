@@ -112,7 +112,7 @@ async function testPaytr(db: ReturnType<typeof getPopitryDb>, mode: string, cred
     noInstallment, maxInstallment, currency, testMode, merchantKey, merchantSalt,
   })
 
-  const backendUrl = (process.env.BACKEND_URL || "").replace(/\\/$/, "")
+  const backendUrl = (process.env.BACKEND_URL || "").replace(/\/$/, "")
   if (!backendUrl.startsWith("https://")) throw new Error("BACKEND_URL must be a public HTTPS URL.")
   const form = new URLSearchParams({
     merchant_id: merchantId,

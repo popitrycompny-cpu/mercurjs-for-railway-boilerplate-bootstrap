@@ -115,6 +115,8 @@ async function testPaytr(db: ReturnType<typeof getPopitryDb>, mode: string, cred
   const hashText = merchantId + requestIp + merchantOid + email + paymentAmount + userBasket + noInstallment + maxInstallment + currency + testMode
   const token = createHmac("sha256", merchantKey).update(hashText + merchantSalt).digest("base64")
 
+  const backendUrl = (process.env.BACKEND_URL || "").replace(/\\/$/, "")
+  if (!backendUrl.startsWith("https://")) throw new Error("BACKEND_URL must be a public HTTPS URL.")
   const form = new URLSearchParams({
     merchant_id: merchantId,
     user_ip: requestIp,
@@ -129,8 +131,8 @@ async function testPaytr(db: ReturnType<typeof getPopitryDb>, mode: string, cred
     user_name: "Popitry Test",
     user_address: "Popitry sandbox payment test",
     user_phone: "05555555555",
-    merchant_ok_url: "https://popitry.com/payment-test/success",
-    merchant_fail_url: "https://popitry.com/payment-test/failure",
+    merchant_ok_url: backendUrl + "/payment-test/result?status=success",
+    merchant_fail_url: backendUrl + "/payment-test/result?status=failure",
     timeout_limit: "30",
     currency,
     test_mode: testMode,

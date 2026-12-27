@@ -35,7 +35,7 @@ export function assessPopitrySchemaReadiness(snapshot: PopitrySchemaSnapshot) {
   const sellerModuleReady = snapshot.medusaSeller
   const paymentModuleReady = snapshot.medusaPaymentCollection
   const legacyPopitrySchemaPresent =
-    snapshot.legacyProducts && snapshot.legacyOrders && snapshot.legacyUsers && snapshot.legacyStores
+    snapshot.legacyProducts || snapshot.legacyOrders || snapshot.legacyUsers || snapshot.legacyStores
   const legacyDataMigrationVerified = snapshot.migrationState === "verified"
   const dataMigrationRequired = legacyPopitrySchemaPresent && !legacyDataMigrationVerified
 

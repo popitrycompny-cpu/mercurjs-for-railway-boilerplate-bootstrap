@@ -213,7 +213,7 @@ function ProviderCard({ provider }: { provider: PaymentProvider }) {
             variant="secondary"
             size="small"
             isLoading={testMutation.isPending}
-            disabled={!provider.hasSecret || saveMutation.isPending || !provider.adapterAvailable}
+            disabled={!provider.hasSecret || saveMutation.isPending || !provider.adapterAvailable || (mode === "live" && !provider.liveAvailable)}
             onClick={() => testMutation.mutate()}
           >
             Bağlantıyı test et

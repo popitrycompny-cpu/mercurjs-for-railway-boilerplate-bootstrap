@@ -3,6 +3,29 @@ import { defineConfig, loadEnv } from '@medusajs/framework/utils'
 import { resolveStorageConfig } from './src/config/storage'
 
 loadEnv(process.env.NODE_ENV || 'development', process.cwd())
+
+const isProduction = process.env.NODE_ENV === 'production'
+const jwtSecret = process.env.JWT_SECRET?.trim()
+const cookieSecret = process.env.COOKIE_SECRET?.trim()
+
+// Never let a production deployment start with the public example secrets
+// or without the durable database and queue services required by commerce.
+if (isProduction) {
+  const missing = [
+    !process.env.DATABASE_URL?.trim() && 'DATABASE_URL',
+    !process.env.REDIS_URL?.trim() && 'REDIS_URL',
+    !jwtSecret && 'JWT_SECRET',
+    !cookieSecret && 'COOKIE_SECRET',
+  ].filter(Boolean)
+
+  if (missing.length) {
+    throw new Error(`Production configuration is incomplete. Missing: ${missing.join(', ')}`)
+  }
+  if (jwtSecret!.length < 32 || cookieSecret!.length < 32) {
+    throw new Error('Production JWT_SECRET and COOKIE_SECRET must each contain at least 32 characters.')
+  }
+}
+
 const storage = resolveStorageConfig()
 const stripeSecretKey = process.env.STRIPE_SECRET_API_KEY?.trim()
 const stripeWebhookSecret = process.env.STRIPE_WEBHOOK_SECRET?.trim()
@@ -34,8 +57,8 @@ module.exports = defineConfig({
       // @ts-expect-error: vendorCors is not a valid config
       vendorCors: process.env.VENDOR_CORS!,
       authCors: process.env.AUTH_CORS!,
-      jwtSecret: process.env.JWT_SECRET || 'supersecret',
-      cookieSecret: process.env.COOKIE_SECRET || 'supersecret'
+      jwtSecret: jwtSecret || 'supersecret',
+      cookieSecret: cookieSecret || 'supersecret'
     }
   },
   admin: {

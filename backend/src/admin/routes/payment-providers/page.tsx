@@ -182,7 +182,7 @@ function ProviderCard({ provider }: { provider: PaymentProvider }) {
             <input
               type="checkbox"
               checked={enabled}
-              disabled={!provider.adapterAvailable || !provider.hasSecret || (mode === "live" && !provider.liveAvailable) || saveMutation.isPending}
+              disabled={!provider.adapterAvailable || !provider.hasSecret || (mode === "live" && !provider.liveAvailable && !enabled) || saveMutation.isPending}
               onChange={(event) => setEnabled(event.target.checked)}
             />
             Bu sağlayıcıyı etkinleştir

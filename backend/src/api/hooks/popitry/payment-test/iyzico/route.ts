@@ -1,4 +1,4 @@
-import { createHmac, randomBytes } from "node:crypto"
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto"
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { getPopitryDb } from "../../../../../lib/popitry-db"
 import { decryptIntegrationCredentials } from "../../../../../lib/popitry-integration-secrets"
@@ -44,24 +44,47 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
       .update(randomKey + path + requestBody)
       .digest("hex")
     const authorization = "IYZWSv2 " + Buffer.from(
-      "apiKey:" + randomKey + ":" + signature,
+      "apiKey:" + credentials.apiKey + "&randomKey:" + randomKey + "&signature:" + signature,
     ).toString("base64")
 
     const response = await fetch(baseUrl + path, {
       method: "POST",
-      headers: { authorization, "content-type": "application/json" },
+      headers: { authorization, "x-iyzi-rnd": randomKey, "content-type": "application/json" },
       body: requestBody,
       signal: AbortSignal.timeout(15_000),
     })
     const payload = await response.json().catch(() => ({})) as Record<string, unknown>
     const paidPrice = Number(payload.paidPrice)
+    const formatAmount = (value: unknown) => {
+      const amount = Number(value)
+      if (!Number.isFinite(amount)) return ""
+      return amount.toFixed(2).replace(/\\.?0+$/, "")
+    }
+    const signaturePayload = [
+      String(payload.paymentStatus || ""),
+      String(payload.paymentId || ""),
+      String(payload.currency || ""),
+      String(payload.basketId || ""),
+      String(payload.conversationId || ""),
+      formatAmount(payload.paidPrice),
+      formatAmount(payload.price),
+      String(payload.token || ""),
+    ].join(":")
+    const expectedResponseSignature = createHmac("sha256", credentials.secretKey)
+      .update(signaturePayload)
+      .digest("hex")
+    const receivedResponseSignature = String(payload.signature || "")
+    const signatureMatches = expectedResponseSignature.length === receivedResponseSignature.length &&
+      timingSafeEqual(Buffer.from(expectedResponseSignature), Buffer.from(receivedResponseSignature))
     const valid = response.ok &&
       payload.status === "success" &&
       payload.paymentStatus === "SUCCESS" &&
+      Number(payload.fraudStatus) === 1 &&
       String(payload.conversationId || "") === ref &&
-      String(payload.currency || "TRY").toUpperCase() === "TRY" &&
+      String(payload.currency || "").toUpperCase() === "TRY" &&
       Number.isFinite(paidPrice) &&
-      paidPrice >= Number(test.amount_minor) / 100
+      paidPrice >= Number(test.amount_minor) / 100 &&
+      signatureMatches
 
     if (!valid) {
       await db.query(

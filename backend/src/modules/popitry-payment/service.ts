@@ -35,7 +35,7 @@ import {
   recordPaymentProviderEvent,
 } from "../../lib/popitry-payment-provider-config"
 
-type ProviderOptions = Record<string, never>
+type ProviderOptions = Record<string, unknown>
 type ProviderData = Record<string, any>
 
 function amountText(value: unknown): string {

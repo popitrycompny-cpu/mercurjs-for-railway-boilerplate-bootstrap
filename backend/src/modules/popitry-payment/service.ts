@@ -411,16 +411,16 @@ class IyzicoPaymentProviderService extends AbstractPaymentProvider<ProviderOptio
     const token = String(body.token || new URLSearchParams(raw).get("token") || "")
     if (!token) return webhookResult("not_supported", "", 0)
     try {
-      const config = await getEnabledPaymentProviderConfig("iyzico")
-      const detail = await iyzicoRequest(config.mode, config.credentials, "/payment/iyzipos/checkoutform/auth/ecom/detail", {
-        locale: "tr",
-        conversationId: String(body.conversationId || `popitry-webhook-${token}`),
-        token,
-      })
       const session = await getIyzicoPaymentSessionByToken(token)
       if (!session) return webhookResult("not_supported", "", 0)
       const sessionId = String(session.id)
       const amount = new BigNumber(session.amount)
+      const config = await getEnabledPaymentProviderConfig("iyzico")
+      const detail = await iyzicoRequest(config.mode, config.credentials, "/payment/iyzipos/checkoutform/auth/ecom/detail", {
+        locale: "tr",
+        conversationId: sessionId,
+        token,
+      })
       const valid =
         String(detail.status || "").toLowerCase() === "success" &&
         String(detail.paymentStatus || "").toUpperCase() === "SUCCESS" &&

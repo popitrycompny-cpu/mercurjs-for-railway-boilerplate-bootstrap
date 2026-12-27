@@ -1,4 +1,4 @@
-import { resolveRuntimeSecurityConfig } from "./runtime-security"
+import { resolveRuntimeSecurityConfig } from "../runtime-security"
 
 describe("resolveRuntimeSecurityConfig", () => {
   it("keeps simple defaults for local development only", () => {

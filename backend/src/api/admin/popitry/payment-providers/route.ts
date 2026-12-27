@@ -5,7 +5,7 @@ import { encryptIntegrationCredentials, hasIntegrationEncryptionKey } from "../.
 const PROVIDERS = {
   iyzico: { name: "iyzico", requiredCredentials: ["apiKey", "secretKey"] },
   paytr: { name: "PayTR", requiredCredentials: ["merchantId", "merchantKey", "merchantSalt"] },
-  "stripe-connect": { name: "Stripe Connect", requiredCredentials: ["secretKey", "webhookSecret"] },
+  "stripe": { name: "Stripe", requiredCredentials: ["secretKey", "publishableKey", "webhookSecret"] },
 } as const
 
 type ProviderKey = keyof typeof PROVIDERS
@@ -130,7 +130,7 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
     }
 
     const allowedTestStatuses = mode === "live"
-      ? (provider === "stripe-connect" ? ["webhook_verified"] : ["test_payment_verified"])
+      ? (provider === "stripe" ? ["webhook_verified"] : ["test_payment_verified"])
       : ["connection_verified", "test_payment_verified", "webhook_verified"]
     if (enabled && (!allowedTestStatuses.includes(String(existing?.last_test_status || "")) || suppliedCredentials)) {
       await client.query("rollback")

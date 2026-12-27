@@ -39,6 +39,8 @@ function safeProvider(row: Record<string, unknown>) {
     version: Number(row.version || 1),
     adapterAvailable: PAYMENT_PROVIDER_SPECS[String(row.provider) as ProviderKey]?.adapterAvailable === true,
     credentialFields: PAYMENT_PROVIDER_SPECS[String(row.provider) as ProviderKey]?.credentialFields || [],
+    liveAvailable: PAYMENT_PROVIDER_SPECS[String(row.provider) as ProviderKey]?.liveAvailable === true,
+    liveBlockReason: PAYMENT_PROVIDER_SPECS[String(row.provider) as ProviderKey]?.liveBlockReason || null,
   }
 }
 
@@ -72,6 +74,8 @@ export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse) 
             version: 0,
             adapterAvailable: PAYMENT_PROVIDER_SPECS[provider as ProviderKey]?.adapterAvailable === true,
             credentialFields: PAYMENT_PROVIDER_SPECS[provider as ProviderKey]?.credentialFields || [],
+            liveAvailable: PAYMENT_PROVIDER_SPECS[provider as ProviderKey]?.liveAvailable === true,
+            liveBlockReason: PAYMENT_PROVIDER_SPECS[provider as ProviderKey]?.liveBlockReason || null,
           }
     })
     return res.status(200).json({ providers })
@@ -135,6 +139,9 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
     const providerSpec = PAYMENT_PROVIDER_SPECS[provider]
     if (enabled && !providerSpec.adapterAvailable) {
       return res.status(409).json({ message: "Bu sağlayıcının dinamik Mercury ödeme adaptörü henüz hazır değil. Ayarlar kaydedilebilir ancak checkout için etkinleştirilemez." })
+    }
+    if (enabled && mode === "live" && !providerSpec.liveAvailable) {
+      return res.status(409).json({ message: providerSpec.liveBlockReason || "Canlı ödeme henüz güvenlik kontrolünden geçmedi." })
     }
     const acceptedTestStatuses = mode === "test"
       ? ["sandbox_ready", "connection_verified", "test_payment_verified"]

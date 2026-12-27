@@ -106,6 +106,9 @@ jobs:
           grep -Fq 'if (env.NODE_ENV === "production")' src/config/storage.ts
           grep -Fq 'Production storage is not configured.' src/config/storage.ts
           echo "Production mode, durable database/Redis, strong secrets, Redis Event Bus/Workflow Engine and durable object storage fail-closed checks are configured."
+      - name: Unit-test durable storage configuration
+        working-directory: backend
+        run: TEST_TYPE=unit pnpm exec jest src/config/__tests__/storage.unit.spec.ts --runInBand --forceExit
       - name: Type-check Medusa backend and Popitry routes
         working-directory: backend
         run: pnpm exec tsc --noEmit --pretty false --project tsconfig.popitry-check.json

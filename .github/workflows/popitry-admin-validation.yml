@@ -20,6 +20,7 @@ on:
       - "backend/src/api/middlewares.ts"
       - "backend/src/admin/routes/payment-providers/**"
       - "backend/src/lib/popitry-*.ts"
+      - "backend/src/lib/__tests__/**"
       - "backend/src/modules/popitry-payment/**"
       - "backend/medusa-config.ts"
       - "backend/tsconfig.popitry-check.json"

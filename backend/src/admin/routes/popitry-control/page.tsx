@@ -336,7 +336,6 @@ const PopitryControlCenterPage = () => {
   const [ssoError, setSsoError] = useState("")
   const [twoFactorToken, setTwoFactorToken] = useState("")
   const [twoFactorCode, setTwoFactorCode] = useState("")
-  const [canvasOpen, setCanvasOpen] = useState(false)
   const [revokeBusy, setRevokeBusy] = useState(false)
   const [maintenanceMode, setMaintenanceMode] = useState(false)
   const [maintenanceTitle, setMaintenanceTitle] = useState("Sistem Bakımda")
@@ -486,14 +485,22 @@ const PopitryControlCenterPage = () => {
     refetch: refetchMercuryHealth,
   } = useQuery({
     queryKey: ["popitry-control-center", "mercury-api-health"],
-    queryFn: async () => {
-      const response = await fetch("https://popitry-mercur-api.onrender.com/health", {
+    queryFn: async ({ signal }) => {
+      // Use the deployed, existing reverse proxy in Cloudflare Pages; a
+      // backend-served Medusa extension can use its same-origin health route.
+      const url = window.location.origin === "https://popitry-mercur-admin.pages.dev" ? "/api/health" : "/health"
+      const response = await fetch(url, {
         method: "GET",
         headers: { accept: "application/json" },
         cache: "no-store",
+        signal,
       })
       if (!response.ok) throw new Error("Mercury API sağlık kontrolü başarısız.")
-      return (await response.json()) as MercuryHealth
+      const payload = await response.json() as MercuryHealth
+      if (payload?.status !== "ok" || typeof payload.service !== "string" || typeof payload.timestamp !== "string") {
+        throw new Error("Mercury API geçerli bir sağlık yanıtı vermedi.")
+      }
+      return payload
     },
     staleTime: 15_000,
     refetchInterval: 30_000,
@@ -593,7 +600,6 @@ const PopitryControlCenterPage = () => {
     }
     try { window.sessionStorage.removeItem(SSO_STORAGE_KEY) } catch {}
     setAdminToken(null)
-    setCanvasOpen(false)
     setRevokeBusy(false)
     await refetchDashboard()
   }
@@ -1959,38 +1965,14 @@ const PopitryControlCenterPage = () => {
       </div>
 
       <Container className="flex flex-col gap-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-col gap-y-1">
-            <Heading level="h2">Gerçek ekran düzenleyici</Heading>
-            <Text size="small" className="text-ui-fg-subtle">
-              FlutterCanvas gerçek Popitry ekran taslaklarını ve yayınlanmış düzenleri düzenler. Tek oturum Mercury üzerinden güvenli SSO ile açılır.
-            </Text>
-          </div>
-          {adminToken ? (
-            <Button size="small" onClick={() => setCanvasOpen((open) => !open)}>
-              {canvasOpen ? "Düzenleyiciyi gizle" : "Düzenleyiciyi aç"}
-            </Button>
-          ) : (
-            <Button size="small" variant="secondary" onClick={connectPopitry} isLoading={ssoBusy}>
-              Önce güvenli bağlantı kur
-            </Button>
-          )}
+        <Heading level="h2">Görsel düzenleyici bağlantısı</Heading>
+        <Text size="small" className="text-ui-fg-subtle">
+          Harici FlutterCanvas ayrı bir servistir ve son kontrolde yanıt vermedi. Web widget sırası ve görünüm ayarları için mevcut Mercury editörünü kullan; harici Flutter ekranlarını düzenleme bağlantısı doğrulanmış değil.
+        </Text>
+        <div className="flex flex-wrap gap-2">
+          <Button size="small" asChild><a href="https://popitry-mercur-admin.pages.dev/popitry#web-widget-editor">Mercury web widget editörünü aç</a></Button>
+          <Button size="small" variant="secondary" asChild><a href={CANVAS_URL} target="_blank" rel="noopener noreferrer">Harici FlutterCanvas durumunu kontrol et</a></Button>
         </div>
-        {canvasOpen && adminToken ? (
-          <div className="overflow-hidden rounded-lg border">
-            <iframe
-              title="Popitry FlutterCanvas gerçek ekran düzenleyici"
-              src={CANVAS_URL + "/#token=" + encodeURIComponent(adminToken)}
-              className="h-[900px] w-full bg-white"
-              allow="clipboard-read; clipboard-write"
-              referrerPolicy="strict-origin"
-            />
-          </div>
-        ) : (
-          <Text size="xsmall" className="text-ui-fg-muted">
-            Düzenleyici açıldığında masaüstü, tablet ve telefon önizlemeleri; blok ekleme, silme, sıralama, taslak kaydetme ve yayınlama araçları görüntülenir.
-          </Text>
-        )}
       </Container>
 
       <Container className="flex flex-col gap-y-2">

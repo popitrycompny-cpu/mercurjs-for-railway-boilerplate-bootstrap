@@ -2,7 +2,9 @@ import { Badge, Button, Container, Heading, Skeleton, Text } from "@medusajs/ui"
 import { useQuery } from "@tanstack/react-query"
 import { useCallback, useEffect, useRef, useState } from "react"
 
-import { sdk } from "../../lib/client"
+import { backendUrl, sdk } from "../../lib/client"
+import { readMercuryHealth } from "../../lib/mercury-health"
+import { formatSaveVerification, readPublicSiteSettings, saveSiteSettings, saveThemeSettings } from "../../lib/popitry-settings-save"
 import {
   clearPopitryAdminToken,
   getPopitryAdminToken,
@@ -16,6 +18,7 @@ const ADMINIUM_PUBLISHABLE_KEY =
 const CUSTOMER_STORE_URL = "https://popitry-plus.popitrycompny.workers.dev/"
 const SELLER_PORTAL_URL = "https://popitry-seller-web.pages.dev"
 const CANVAS_URL = "https://fluttercanvas-studio.pages.dev"
+const PUBLIC_SETTINGS_URL = "https://xakkmdhjsfajsgqbeqdt.supabase.co/functions/v1/popitry-commerce-api/api/settings/public"
 
 const ORIGINAL_WEB_WIDGETS = [
   ["mosaic-1", "Ürün mozaiği 1"], ["store", "Mağaza vitrini"], ["duo-1", "İkili ürün kartı 1"],
@@ -135,12 +138,6 @@ type SalesAnalytics = {
 type SalesAnalyticsResponse = {
   success?: boolean
   analytics: SalesAnalytics
-}
-
-type MercuryHealth = {
-  status: string
-  service: string
-  timestamp: string
 }
 
 type UiThemeSettings = {
@@ -491,7 +488,6 @@ const PopitryControlCenterPage = () => {
   const [ssoError, setSsoError] = useState("")
   const [twoFactorToken, setTwoFactorToken] = useState("")
   const [twoFactorCode, setTwoFactorCode] = useState("")
-  const [canvasOpen, setCanvasOpen] = useState(false)
   const [revokeBusy, setRevokeBusy] = useState(false)
   const [maintenanceMode, setMaintenanceMode] = useState(false)
   const [maintenanceTitle, setMaintenanceTitle] = useState("Sistem Bakımda")
@@ -510,6 +506,7 @@ const PopitryControlCenterPage = () => {
   const [webOrderTouched, setWebOrderTouched] = useState(false)
   const [webOrderConfigured, setWebOrderConfigured] = useState(false)
   const [webPreviewOpen, setWebPreviewOpen] = useState(false)
+  const [webPreviewConnected, setWebPreviewConnected] = useState(false)
   const [webPreviewWidth, setWebPreviewWidth] = useState(390)
   const webPreviewRef = useRef<HTMLIFrameElement>(null)
   const [siteDescription, setSiteDescription] = useState("")
@@ -548,11 +545,19 @@ const PopitryControlCenterPage = () => {
     webWidgetOrder, announcementText, logoUrl, faviconUrl, themePrimaryColor, themeSecondaryColor,
     themeAccentColor, themeFontFamily, themeButtonRadius, themeCardRadius, themeDarkMode])
   useEffect(() => {
+    if (window.location.hash === "#web-widget-editor") {
+      requestAnimationFrame(() => document.getElementById("web-widget-editor")?.scrollIntoView({ block: "start" }))
+    }
+  }, [])
+  useEffect(() => {
     if (!webPreviewOpen) return
     sendWebPreview()
     const onReady = (event: MessageEvent) => {
       if (event.origin === new URL(CUSTOMER_STORE_URL).origin &&
-        event.source === webPreviewRef.current?.contentWindow && event.data?.type === "popitry-preview-ready") sendWebPreview()
+        event.source === webPreviewRef.current?.contentWindow && event.data?.type === "popitry-preview-ready") {
+        setWebPreviewConnected(true)
+        sendWebPreview()
+      }
     }
     window.addEventListener("message", onReady)
     return () => window.removeEventListener("message", onReady)
@@ -759,15 +764,7 @@ const PopitryControlCenterPage = () => {
     refetch: refetchMercuryHealth,
   } = useQuery({
     queryKey: ["popitry-control-center", "mercury-api-health"],
-    queryFn: async () => {
-      const response = await fetch("https://popitry-mercur-api.onrender.com/health", {
-        method: "GET",
-        headers: { accept: "application/json" },
-        cache: "no-store",
-      })
-      if (!response.ok) throw new Error("Mercury API sağlık kontrolü başarısız.")
-      return (await response.json()) as MercuryHealth
-    },
+    queryFn: ({ signal }) => readMercuryHealth(window.location.origin, backendUrl, signal),
     staleTime: 15_000,
     refetchInterval: 30_000,
     retry: 1,
@@ -849,7 +846,8 @@ const PopitryControlCenterPage = () => {
     }
     try { clearPopitryAdminToken() } catch {}
     setAdminToken(null)
-    setCanvasOpen(false)
+    setWebPreviewOpen(false)
+    setWebPreviewConnected(false)
     setRevokeBusy(false)
     await refetchDashboard()
   }
@@ -1384,7 +1382,7 @@ const PopitryControlCenterPage = () => {
   }
 
   const saveSiteControls = async () => {
-    if (!adminToken) return
+    if (!adminToken || !siteSettings?.settings || siteSettingsError) return
     if ((maintenanceMode || appKillSwitch) && !window.confirm(
       appKillSwitch
         ? "ACİL DURDURMA: Müşteri uygulamasını bakım ekranına alacaksın. Devam etmek istiyor musun?"
@@ -1394,20 +1392,15 @@ const PopitryControlCenterPage = () => {
     setSiteSaveBusy(true)
     setSiteSaveMessage("")
     try {
-      const response = await fetch(ADMINIUM_FUNCTION_URL + "/api/settings", {
-        method: "PUT",
-        headers: {
-          apikey: ADMINIUM_PUBLISHABLE_KEY,
-          authorization: "Bearer " + adminToken,
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({
+      const result = await saveSiteSettings(
+        (path, method, body) => adminRequest(path, method, body),
+        () => readPublicSiteSettings(PUBLIC_SETTINGS_URL),
+        {
           siteName,
           logoUrl,
           faviconUrl,
           appIconUrl,
           homeHeader: {
-            ...siteSettings?.settings?.homeHeader,
             ...(webOrderTouched || webOrderConfigured ? { webWidgetOrder } : {}),
             webAnnouncementText: announcementText,
             webLogoUrl: logoUrl,
@@ -1435,19 +1428,9 @@ const PopitryControlCenterPage = () => {
             accentColor: splashAccentColor,
             durationSeconds: splashDurationSeconds,
           },
-        }),
-      })
-      const payload = await response.json()
-      if (response.status === 401) {
-        try { clearPopitryAdminToken() } catch {}
-        ssoAutoAttempted.current = false
-      setAdminToken(null)
-        throw new Error("Yönetici oturumu sona erdi. Tekrar bağlan.")
-      }
-      if (!response.ok || payload?.success !== true) {
-        throw new Error(payload?.message || "Site ayarları kaydedilemedi.")
-      }
-      setSiteSaveMessage("Site ayarları üretim veritabanına kaydedildi.")
+        },
+      )
+      setSiteSaveMessage(formatSaveVerification(result))
       await refetchSiteSettings()
     } catch (error) {
       setSiteSaveMessage(error instanceof Error ? error.message : "Site ayarları kaydedilemedi.")
@@ -1457,6 +1440,7 @@ const PopitryControlCenterPage = () => {
   }
 
   const saveUiTheme = async () => {
+    if (!adminToken || !uiTheme || uiThemeError) return
     const buttonRadius = Number(themeButtonRadius)
     const cardRadius = Number(themeCardRadius)
     if (!Number.isFinite(buttonRadius) || buttonRadius < 0 || buttonRadius > 80 || !Number.isFinite(cardRadius) || cardRadius < 0 || cardRadius > 80) {
@@ -1466,17 +1450,21 @@ const PopitryControlCenterPage = () => {
     setThemeSaveBusy(true)
     setThemeSaveMessage("")
     try {
-      await adminRequest("/api/ui/theme", "PUT", {
-        primaryColor: themePrimaryColor,
-        secondaryColor: themeSecondaryColor,
-        accentColor: themeAccentColor,
-        fontFamily: themeFontFamily,
-        buttonRadius,
-        cardRadius,
-        darkMode: themeDarkMode,
-      })
+      const result = await saveThemeSettings(
+        (path, method, body) => adminRequest(path, method, body),
+        () => readPublicSiteSettings(PUBLIC_SETTINGS_URL),
+        {
+          primaryColor: themePrimaryColor,
+          secondaryColor: themeSecondaryColor,
+          accentColor: themeAccentColor,
+          fontFamily: themeFontFamily,
+          buttonRadius,
+          cardRadius,
+          darkMode: themeDarkMode,
+        },
+      )
       await refetchUiTheme()
-      setThemeSaveMessage("Görünüm ayarları üretim veritabanına kaydedildi.")
+      setThemeSaveMessage(formatSaveVerification(result))
     } catch (error) {
       setThemeSaveMessage(error instanceof Error ? error.message : "Görünüm ayarları kaydedilemedi.")
     } finally {
@@ -2462,7 +2450,7 @@ const PopitryControlCenterPage = () => {
         </div>
         <div id="web-widget-editor" className="rounded-lg border p-3 flex flex-col gap-y-3">
           <Heading level="h3">Orijinal Popitry web ve mobil ana sayfa widget’ları</Heading>
-          <Text size="small" className="text-ui-fg-subtle">Orijinal tasarımı koruyarak widget sıralamasını ve görünürlüğünü ayarla. Kaydetmeden değişiklikler yayınlanmaz. Bu özel sıralama web ana sayfası için Canvas düzeninden önceliklidir.</Text>
+          <Text size="small" className="text-ui-fg-subtle">Orijinal tasarımı koruyarak widget sıralamasını ve görünürlüğünü ayarla. Taslak önizleme kalıcı kayıt değildir; kaydettiğinde ayarlar yönetim ve müşteri API’lerinden yeniden okunur.</Text>
           <div className="flex flex-col gap-2">
             {webWidgetOrder.map((id, index) => (
               <div key={id} className="flex items-center justify-between gap-2 rounded-md border p-2">
@@ -2482,16 +2470,21 @@ const PopitryControlCenterPage = () => {
             <Button size="small" variant="secondary" onClick={() => { setWebWidgetOrder([...ORIGINAL_WEB_ORDER]); setWebOrderTouched(true) }}>Orijinal sıralamayı geri getir</Button>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button size="small" variant="secondary" onClick={() => setWebPreviewOpen((open) => !open)}>{webPreviewOpen ? "Önizlemeyi kapat" : "Taslağı gerçek arayüzde önizle"}</Button>
+            <Button size="small" variant="secondary" onClick={() => { setWebPreviewConnected(false); setWebPreviewOpen((open) => !open) }}>{webPreviewOpen ? "Önizlemeyi kapat" : "Taslağı gerçek arayüzde önizle"}</Button>
             {[390, 768, 1440].map((width) => <Button key={width} size="small" variant="secondary" onClick={() => setWebPreviewWidth(width)}>{width === 390 ? "Telefon" : width === 768 ? "Tablet" : "Masaüstü"}</Button>)}
           </div>
           {webPreviewOpen ? <div className="overflow-x-auto rounded-lg border bg-ui-bg-subtle p-2">
-            <Text size="xsmall" className="text-ui-fg-subtle">Önizleme yalnızca taslağı gösterir, sipariş veya kayıt oluşturmaz; canlı ayarları kaydetmez.</Text>
+            <Text size="xsmall" className="text-ui-fg-subtle">Önizleme yalnızca taslağı gösterir; canlı ayarları kaydetmez. {webPreviewConnected ? "Müşteri önizleme bağlantısı hazır." : "Müşteri önizlemesinden bağlantı onayı bekleniyor; henüz doğrulanmadı."}</Text>
             <iframe ref={webPreviewRef} title="Popitry güvenli taslak önizlemesi" src={CUSTOMER_STORE_URL + "?preview=mercury"}
               onLoad={sendWebPreview} sandbox="allow-scripts allow-same-origin" referrerPolicy="no-referrer"
               style={{ width: webPreviewWidth, height: 850, pointerEvents: "none" }} className="border bg-white" />
           </div> : null}
-
+          <div className="flex items-center flex-wrap gap-2">
+            <Button size="small" onClick={saveSiteControls} isLoading={siteSaveBusy} disabled={siteSettingsLoading || siteSettingsError || !siteSettings?.settings || !adminToken}>
+              Widget ve site ayarlarını kaydet
+            </Button>
+            {siteSaveMessage ? <Text size="small" className="text-ui-fg-subtle">{siteSaveMessage}</Text> : null}
+          </div>
         </div>
         <div className="flex flex-col gap-y-1">
           <Text size="small" weight="plus">Site açıklaması</Text>
@@ -2646,7 +2639,7 @@ const PopitryControlCenterPage = () => {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <Button size="small" onClick={saveSiteControls} isLoading={siteSaveBusy} disabled={siteSettingsLoading || !adminToken}>
+          <Button size="small" onClick={saveSiteControls} isLoading={siteSaveBusy} disabled={siteSettingsLoading || siteSettingsError || !siteSettings?.settings || !adminToken}>
             Site ayarlarını kaydet
           </Button>
           <Button size="small" variant="secondary" onClick={() => refetchSiteSettings()}>
@@ -2687,7 +2680,7 @@ const PopitryControlCenterPage = () => {
         </div>
         <label className="flex items-center gap-3 text-sm"><input type="checkbox" checked={themeDarkMode} onChange={(event) => setThemeDarkMode(event.target.checked)} />Koyu görünüm</label>
         <div className="flex flex-wrap items-center gap-3">
-          <Button size="small" onClick={saveUiTheme} isLoading={themeSaveBusy} disabled={!adminToken || uiThemeLoading}>Tema ayarlarını kaydet</Button>
+          <Button size="small" onClick={saveUiTheme} isLoading={themeSaveBusy} disabled={!adminToken || !uiTheme || uiThemeError || uiThemeLoading}>Tema ayarlarını kaydet</Button>
           <Button size="small" variant="secondary" onClick={() => refetchUiTheme()}>Sunucudan yeniden yükle</Button>
           {themeSaveMessage ? <Text size="small" className="text-ui-fg-subtle">{themeSaveMessage}</Text> : null}
         </div>
@@ -3540,38 +3533,14 @@ const PopitryControlCenterPage = () => {
       </div>
 
       <Container className="flex flex-col gap-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-col gap-y-1">
-            <Heading level="h2">Gerçek ekran düzenleyici</Heading>
-            <Text size="small" className="text-ui-fg-subtle">
-              FlutterCanvas ayrı bir bağlantı kullanır. Bağlantı açılmazsa orijinal web widget’larını yukarıdaki Mercury taslak önizlemesinden düzenle.
-            </Text>
-          </div>
-          {adminToken ? (
-            <Button size="small" onClick={() => setCanvasOpen((open) => !open)}>
-              {canvasOpen ? "Düzenleyiciyi gizle" : "Düzenleyiciyi aç"}
-            </Button>
-          ) : (
-            <Button size="small" variant="secondary" onClick={connectPopitry} isLoading={ssoBusy}>
-              Önce güvenli bağlantı kur
-            </Button>
-          )}
+        <Heading level="h2">Görsel düzenleyici bağlantısı</Heading>
+        <Text size="small" className="text-ui-fg-subtle">
+          Harici FlutterCanvas ayrı bir servistir ve son kontrolde yanıt vermedi. Mevcut web ana sayfa widget’larını ve görünüm ayarlarını Mercury içindeki editörden düzenleyip kalıcı olarak kaydedebilirsin. Harici servis çalışmadıkça Flutter ekranlarını düzenlemek mümkün değil.
+        </Text>
+        <div className="flex flex-wrap gap-2">
+          <Button size="small" asChild><a href="#web-widget-editor">Mercury web widget editörünü aç</a></Button>
+          <Button size="small" variant="secondary" asChild><a href={CANVAS_URL} target="_blank" rel="noopener noreferrer">Harici FlutterCanvas durumunu kontrol et</a></Button>
         </div>
-        {canvasOpen && adminToken ? (
-          <div className="overflow-hidden rounded-lg border">
-            <iframe
-              title="Popitry FlutterCanvas gerçek ekran düzenleyici"
-              src={CANVAS_URL + "/#token=" + encodeURIComponent(adminToken)}
-              className="h-[900px] w-full bg-white"
-              allow="clipboard-read; clipboard-write"
-              referrerPolicy="strict-origin"
-            />
-          </div>
-        ) : (
-          <Text size="xsmall" className="text-ui-fg-muted">
-            Düzenleyici açıldığında masaüstü, tablet ve telefon önizlemeleri; blok ekleme, silme, sıralama, taslak kaydetme ve yayınlama araçları görüntülenir.
-          </Text>
-        )}
       </Container>
 
       <Container className="flex flex-col gap-y-2">

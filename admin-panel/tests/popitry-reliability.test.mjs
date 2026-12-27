@@ -1,0 +1,135 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { mercuryHealthUrl, readMercuryHealth } from "../src/lib/mercury-health.ts"
+import { talkJsAppId } from "../src/lib/talkjs-configuration.ts"
+import { saveSiteSettings, saveThemeSettings, readPublicSiteSettings, formatSaveVerification } from "../src/lib/popitry-settings-save.ts"
+
+test("Pages health uses the existing same-origin API proxy even when the build points to Render", async () => {
+  const pages = "https://popitry-mercur-admin.pages.dev"
+  assert.equal(mercuryHealthUrl(pages, "https://popitry-mercur-api.onrender.com"), pages + "/api/health")
+  assert.equal(mercuryHealthUrl("https://backend.example.test", "/"), "https://backend.example.test/health")
+  const payload = await readMercuryHealth(pages, "https://popitry-mercur-api.onrender.com", undefined, async (url, init) => {
+    assert.equal(url, pages + "/api/health")
+    assert.equal(init.method, "GET")
+    return Response.json({ status: "ok", service: "popitry-mercur-api", timestamp: "2026-12-27T10:00:00Z" })
+  })
+  assert.equal(payload.status, "ok")
+})
+
+test("health cannot report success for HTML, non-ok JSON or HTTP 503", async () => {
+  for (const response of [new Response("<html>SPA</html>"), Response.json({status:"down"}), new Response("down", {status:503})]) {
+    await assert.rejects(readMercuryHealth("https://popitry-mercur-admin.pages.dev", "/", undefined, async () => response))
+  }
+})
+
+test("TalkJS configuration distinguishes wrong route, unavailable provider and configured ID", () => {
+  assert.throws(() => talkJsAppId("<html>SPA</html>"))
+  assert.throws(() => talkJsAppId({ message: "Unauthorized" }))
+  assert.throws(() => talkJsAppId({app_id:"https://example.test"}))
+  assert.equal(talkJsAppId({}), null)
+  assert.equal(talkJsAppId({app_id:""}), null)
+  assert.equal(talkJsAppId({app_id:"EXISTING_APP_ID"}), "EXISTING_APP_ID")
+})
+
+async function isolatedSettings(t) {
+  const folder = await mkdtemp(join(tmpdir(), "popitry-settings-contract-"))
+  t.after(() => rm(folder,{recursive:true,force:true}))
+  const file = join(folder, "isolated.json")
+  await writeFile(file, JSON.stringify({
+    siteName: "Popitry",
+    homeHeader: {brandName:"Old",showFavorites:true,unknownExistingField:"preserve"},
+    theme:{primaryColor:"#000000",cardRadius:1,buttonRadius:2},
+    design:{general:{borderRadius:16},buttons:{radius:16}},
+    flutterCanvas:{draft:"private draft"},
+  }))
+  const calls=[]
+  const request = async(path, method="GET", payload={})=>{
+    calls.push([method,path])
+    const data=JSON.parse(await readFile(file,"utf8"))
+    if(path==="/api/settings" && method==="PUT"){
+      const next={...data,...payload,homeHeader:{...data.homeHeader,...payload.homeHeader}}
+      await writeFile(file, JSON.stringify(next))
+      return {success:true,settings:next}
+    }
+    if(path==="/api/settings") return {success:true,settings:data}
+    if(path==="/api/ui/theme" && method==="PUT"){
+      const {buttonRadius,cardRadius,darkMode,...theme}=payload
+      const next={...data,theme:{...data.theme,...theme,darkModeEnabled:darkMode},
+        design:{general:{...data.design.general,borderRadius:cardRadius},buttons:{...data.design.buttons,radius:buttonRadius}}}
+      await writeFile(file,JSON.stringify(next))
+      return payload
+    }
+    if(path==="/api/ui/theme") return {
+      primaryColor:data.theme.primaryColor,secondaryColor:data.theme.secondaryColor,accentColor:data.theme.accentColor,fontFamily:data.theme.fontFamily,darkMode:data.theme.darkModeEnabled,
+      cardRadius:data.design.general.borderRadius,buttonRadius:data.design.buttons.radius
+    }
+    throw new Error("unexpected API call")
+  }
+  // Simulate a separate browser/request reading the persisted file from disk.
+  // Only public fields normally delivered by the Commerce public settings endpoint are returned.
+  const publicRead = async()=>{
+    calls.push(["GET","commerce:/api/settings/public"])
+    const value=JSON.parse(await readFile(file,"utf8"))
+    const {flutterCanvas,...publicSettings}=value
+    return {...publicSettings,flutterCanvas:{published:flutterCanvas.published||""},
+      maintenanceMode:value.maintenanceMode===true||value.appKillSwitch===true}
+  }
+  return {request,publicRead,file,calls}
+}
+
+test("actual save client persists widget order/visibility and header in isolated state then reads both APIs; unrelated fields survive",async t=>{
+  const db=await isolatedSettings(t)
+  const fields={siteName:"Saved store",homeHeader:{brandName:"Saved brand",showFavorites:false,webWidgetOrder:["rail","cart"],webAnnouncementText:"Saved"}}
+  const result=await saveSiteSettings(db.request,db.publicRead,fields)
+  assert.equal(result.adminReadback,true)
+  assert.equal(result.publicReadback,true)
+  assert.deepEqual(db.calls[0],["PUT","/api/settings"])
+  assert.ok(db.calls.some(c=>c[0]==="GET"&&c[1]==="/api/settings"))
+  assert.ok(db.calls.some(c=>c[1]==="commerce:/api/settings/public"))
+  const saved=await db.publicRead()
+  assert.deepEqual(saved.homeHeader.webWidgetOrder,["rail","cart"])
+  assert.equal(saved.homeHeader.showFavorites,false)
+  assert.equal(saved.homeHeader.unknownExistingField,"preserve")
+  assert.equal(saved.flutterCanvas.draft,undefined)
+  assert.equal(JSON.parse(await readFile(db.file,"utf8")).flutterCanvas.draft,"private draft")
+})
+
+test("theme save follows actual backend design radius mapping rather than stale theme radii",async t=>{
+  const db=await isolatedSettings(t)
+  const payload={primaryColor:"#112233",secondaryColor:"#224466",accentColor:"#abcdef",fontFamily:"Inter",buttonRadius:14,cardRadius:24,darkMode:true}
+  const result=await saveThemeSettings(db.request,db.publicRead,payload)
+  assert.equal(result.adminReadback,true)
+  assert.equal(result.publicReadback,true)
+  const saved=await db.publicRead()
+  assert.equal(saved.design.general.borderRadius,24)
+  assert.equal(saved.theme.cardRadius,1)
+  assert.equal(saved.theme.darkModeEnabled,true)
+})
+
+test("a successful write cannot be reported as publicly verified when customer readback is stale or fails", async t => {
+  const db=await isolatedSettings(t)
+  const result=await saveSiteSettings(db.request,async()=>({homeHeader:{showFavorites:true}}),{homeHeader:{showFavorites:false}})
+  assert.equal(result.adminReadback,true)
+  assert.equal(result.publicReadback,false)
+  assert.match(formatSaveVerification(result),/tam doğrulanamadı/)
+  const failed=await saveSiteSettings(db.request,async()=>{throw new Error("network")},{homeHeader:{showFavorites:false}})
+  assert.equal(failed.publicReadback,false)
+  assert.equal(failed.adminReadback,true)
+  const rejectedWrite=async()=>({success:false,message:"Kaydedilemedi"})
+  await assert.rejects(saveSiteSettings(rejectedWrite,db.publicRead,{homeHeader:{showFavorites:false}}),/Kaydedilemedi/)
+})
+
+test("public settings client rejects invalid/unsuccessful responses and never sends admin token", async () => {
+  const url="https://isolated.example.test/api/settings/public"
+  const data=await readPublicSiteSettings(url,async(received,init)=>{
+    assert.equal(received,url)
+    assert.equal(init.method,"GET")
+    assert.equal(init.headers.authorization,undefined)
+    return Response.json({success:true,data:{homeHeader:{brandName:"fixture"}}})
+  })
+  assert.equal(data.homeHeader.brandName,"fixture")
+  await assert.rejects(readPublicSiteSettings(url,async()=>Response.json({success:false,data:{}})))
+})

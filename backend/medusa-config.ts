@@ -121,6 +121,10 @@ module.exports = defineConfig({
             resolve: "./src/modules/payment-paytr",
             id: "paytr",
           },
+          {
+            resolve: "./src/modules/payment-stripe",
+            id: "stripe",
+          },
           ...(stripePaymentsEnabled ? [{
             resolve:
               '@mercurjs/payment-stripe-connect/providers/stripe-connect',

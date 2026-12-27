@@ -1,6 +1,6 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { getPopitryDb } from "../../../../lib/popitry-db"
-import { encryptIntegrationCredentials, hasIntegrationEncryptionKey } from "../../../../lib/popitry-integration-secrets"
+import { decryptIntegrationCredentials, encryptIntegrationCredentials, hasIntegrationEncryptionKey } from "../../../../lib/popitry-integration-secrets"
 
 const PROVIDERS = {
   iyzico: { name: "iyzico", medusaProviderId: "pp_iyzico_iyzico", requiredCredentials: ["apiKey", "secretKey"] },
@@ -93,7 +93,7 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
     ? body.credentials as Record<string, unknown>
     : {}
   const credentials = Object.fromEntries(
-    Object.entries(credentialsInput).map(([key, value]) => [key, String(value ?? "").trim()]),
+    Object.entries(credentialsInput).map(([key, value]) => [key, String(value ?? "").trim()]).filter(([, value]) => Boolean(value)),
   )
   if (Object.values(credentials).some((value) => value.length > 4096)) {
     return res.status(400).json({ message: "Kimlik bilgisi alanı çok uzun." })
@@ -119,15 +119,20 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
       await client.query("rollback")
       return res.status(400).json({ message: "Bu mod için ilk kayıtta sağlayıcının zorunlu API bilgilerini gir." })
     }
+    let mergedCredentials: Record<string, string> = {}
     if (suppliedCredentials) {
-      const missing = meta.requiredCredentials.filter((key) => !credentials[key])
-      if (missing.length) {
-        await client.query("rollback")
-        return res.status(400).json({ message: `Eksik kimlik bilgileri: ${missing.join(", ")}` })
-      }
       if (!hasIntegrationEncryptionKey()) {
         await client.query("rollback")
         return res.status(503).json({ message: "Gizli anahtar kasası yapılandırılmamış. POPITRY_INTEGRATION_ENCRYPTION_KEY sunucuya eklenmeli." })
+      }
+      const existingCredentials = hasExistingSecret
+        ? decryptIntegrationCredentials(String(existing.credentials_ciphertext), String(existing.credentials_iv))
+        : {}
+      mergedCredentials = { ...existingCredentials, ...credentials }
+      const missing = meta.requiredCredentials.filter((key) => !mergedCredentials[key])
+      if (missing.length) {
+        await client.query("rollback")
+        return res.status(400).json({ message: `Eksik kimlik bilgileri: ${missing.join(", ")}` })
       }
     }
 
@@ -145,7 +150,7 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
       })
     }
 
-    const encrypted = suppliedCredentials ? encryptIntegrationCredentials(credentials) : null
+    const encrypted = suppliedCredentials ? encryptIntegrationCredentials(mergedCredentials) : null
     const baseUrl = provider === "iyzico"
       ? (mode === "test" ? "https://sandbox-api.iyzipay.com" : "https://api.iyzipay.com")
       : provider === "paytr"

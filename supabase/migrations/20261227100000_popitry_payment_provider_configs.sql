@@ -21,7 +21,7 @@ create table if not exists public.popitry_payment_provider_configs (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint popitry_payment_provider_configs_provider_check
-    check (provider in ('iyzico', 'paytr', 'stripe-connect')),
+    check (provider in ('iyzico', 'paytr', 'stripe')),
   constraint popitry_payment_provider_configs_mode_check
     check (mode in ('test', 'live')),
   constraint popitry_payment_provider_configs_test_status_check
@@ -50,7 +50,7 @@ create table if not exists public.popitry_payment_provider_audit (
   request_id text,
   created_at timestamptz not null default now(),
   constraint popitry_payment_provider_audit_provider_check
-    check (provider in ('iyzico', 'paytr', 'stripe-connect')),
+    check (provider in ('iyzico', 'paytr', 'stripe')),
   constraint popitry_payment_provider_audit_action_check
     check (action in ('created', 'updated', 'enabled', 'disabled', 'test_started', 'test_succeeded', 'test_failed', 'credentials_rotated'))
 );
@@ -88,7 +88,7 @@ create table if not exists public.popitry_payment_provider_tests (
   updated_at timestamptz not null default now(),
   completed_at timestamptz,
   constraint popitry_payment_provider_tests_provider_check
-    check (provider in ('iyzico', 'paytr')),
+    check (provider in ('iyzico', 'paytr', 'stripe')),
   constraint popitry_payment_provider_tests_mode_check
     check (mode in ('test', 'live')),
   constraint popitry_payment_provider_tests_status_check
@@ -124,7 +124,7 @@ create table if not exists public.popitry_payment_transactions (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint popitry_payment_transactions_provider_check
-    check (provider in ('iyzico', 'paytr')),
+    check (provider in ('iyzico', 'paytr', 'stripe')),
   constraint popitry_payment_transactions_mode_check
     check (mode in ('test', 'live')),
   constraint popitry_payment_transactions_status_check
@@ -153,7 +153,7 @@ create table if not exists public.popitry_payment_webhook_events (
   processed_at timestamptz,
   error_message text,
   constraint popitry_payment_webhook_events_provider_check
-    check (provider in ('iyzico', 'paytr')),
+    check (provider in ('iyzico', 'paytr', 'stripe')),
   constraint popitry_payment_webhook_events_status_check
     check (status in ('received', 'processed', 'ignored', 'failed'))
 );
@@ -173,7 +173,7 @@ create table if not exists public.popitry_payment_refunds (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint popitry_payment_refunds_provider_check
-    check (provider in ('iyzico', 'paytr')),
+    check (provider in ('iyzico', 'paytr', 'stripe')),
   constraint popitry_payment_refunds_status_check
     check (status in ('pending', 'succeeded', 'failed', 'unknown'))
 );

@@ -25,6 +25,7 @@ function safeProvider(row: Record<string, unknown>) {
     baseUrl: row.base_url ? String(row.base_url) : null,
     publicConfig: row.public_config && typeof row.public_config === "object" ? row.public_config : {},
     hasSecret: Boolean(row.credentials_ciphertext && row.credentials_iv),
+    storefrontSupported: row.provider === "iyzico",
     lastTestStatus: row.last_test_status ? String(row.last_test_status) : "not_tested",
     lastTestMessage: row.last_test_message ? String(row.last_test_message) : null,
     lastTestedAt: row.last_tested_at ? String(row.last_tested_at) : null,
@@ -92,6 +93,11 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
   }
 
   const enabled = body.enabled === true
+  if (enabled && provider !== "iyzico") {
+    return res.status(409).json({
+      message: "Bu sağlayıcının müşteri ödeme akışı henüz etkinleştirilmedi. Ayarları kaydedebilir ve bağlantıyı test edebilirsiniz; canlı kasada yalnızca doğrulanmış iyzico etkinleştirilebilir.",
+    })
+  }
   const credentialsInput = body.credentials && typeof body.credentials === "object" && !Array.isArray(body.credentials)
     ? body.credentials as Record<string, unknown>
     : {}

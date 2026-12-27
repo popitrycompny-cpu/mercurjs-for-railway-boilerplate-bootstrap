@@ -41,6 +41,11 @@ function safeProvider(row: Record<string, unknown>) {
     credentialFields: PAYMENT_PROVIDER_SPECS[String(row.provider) as ProviderKey]?.credentialFields || [],
     liveAvailable: PAYMENT_PROVIDER_SPECS[String(row.provider) as ProviderKey]?.liveAvailable === true,
     liveBlockReason: PAYMENT_PROVIDER_SPECS[String(row.provider) as ProviderKey]?.liveBlockReason || null,
+    webhookUrl: String(row.provider) === "iyzico"
+      ? ((process.env.BACKEND_URL || process.env.RENDER_EXTERNAL_URL || "").replace(/\\/+$/, "") + "/hooks/iyzico")
+      : String(row.provider) === "paytr"
+        ? ((process.env.BACKEND_URL || process.env.RENDER_EXTERNAL_URL || "").replace(/\\/+$/, "") + "/hooks/payment/paytr_popitry")
+        : null,
   }
 }
 
@@ -76,6 +81,11 @@ export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse) 
             credentialFields: PAYMENT_PROVIDER_SPECS[provider as ProviderKey]?.credentialFields || [],
             liveAvailable: PAYMENT_PROVIDER_SPECS[provider as ProviderKey]?.liveAvailable === true,
             liveBlockReason: PAYMENT_PROVIDER_SPECS[provider as ProviderKey]?.liveBlockReason || null,
+            webhookUrl: provider === "iyzico"
+              ? ((process.env.BACKEND_URL || process.env.RENDER_EXTERNAL_URL || "").replace(/\\/+$/, "") + "/hooks/iyzico")
+              : provider === "paytr"
+                ? ((process.env.BACKEND_URL || process.env.RENDER_EXTERNAL_URL || "").replace(/\\/+$/, "") + "/hooks/payment/paytr_popitry")
+                : null,
           }
     })
     return res.status(200).json({ providers })

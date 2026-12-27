@@ -493,3 +493,49 @@ This project is based on MercurJS and MedusaJS. Please refer to their respective
 5. Visit the storefront at http://localhost:3000
 
 Happy selling! 🚀
+
+
+## Popitry payment provider management (Mercury Admin)
+
+The payment settings page is part of the existing Mercury Admin; it does not create a second admin product. Open `/app/payment-providers` after signing into Mercury Admin.
+
+### Provider settings and security
+
+- iyzico and PayTR have database-backed test-mode adapters. Their API credentials are encrypted with AES-256-GCM before storage.
+- Credentials are write-only: the API never returns saved secrets to the browser.
+- A provider must be saved, connection-tested, and then explicitly enabled. Changing credentials or test/live mode disables it and requires a new test.
+- Provider connection tests do not charge a card. iyzico tests a deliberately invalid checkout token; PayTR creates a temporary sandbox iframe token and discards it.
+- Stripe Connect remains disabled in this dynamic settings page. The existing MercurJS payout extension reads startup environment variables and has not yet been ported to the encrypted runtime configuration service.
+- Payment settings are restricted to the Mercury Admin emails in `POPITRY_PAYMENT_ADMIN_EMAILS`. Keep this list limited to the business owner and explicitly authorized finance administrators.
+
+Required backend environment:
+- `POPITRY_PAYMENT_ADMIN_EMAILS`: comma-separated allowlist of Mercury Admin email addresses.
+- `POPITRY_INTEGRATION_ENCRYPTION_KEY`: stable base64-encoded 32-byte key (generate once with `openssl rand -base64 32`; store only in the backend secret manager). Do not rotate casually; key rotation needs a re-encryption procedure.
+- `BACKEND_URL`: public HTTPS origin for the Medusa backend.
+- `STOREFRONT_URL`: public HTTPS origin for the customer storefront.
+- `DATABASE_URL`: the single PostgreSQL database used by Medusa and Popitry Core. For the intended architecture this must be the linked Supabase Postgres database, not a separate second database.
+
+### Provider callback URLs
+
+- iyzico Checkout Form callback is sent automatically to `BACKEND_URL/hooks/iyzico`.
+- PayTR notification URL must be registered in the PayTR Merchant Panel as `BACKEND_URL/hooks/payment/paytr_popitry`.
+- The PayTR customer success/failure redirects use `STOREFRONT_URL`; browser redirects are not treated as proof of payment. The signed server callback is authoritative.
+
+### Live payment is intentionally gated
+
+The current iyzico and PayTR adapters can be configured and tested in sandbox mode, but live checkout remains disabled until marketplace settlement is implemented and verified.
+
+- iyzico marketplace payments require a real iyzico submerchant record for each seller and `subMerchantKey` + `subMerchantPrice` on every seller's basket item. The seller onboarding and per-order split calculation are not yet complete.
+- PayTR supports its Platform Transfer API for seller IBAN payouts. The transfer request must be made after the payment day; Popitry must also reconcile the seller amount, marketplace commission, refunds and delivery/return state before issuing transfers.
+- Live payments must not be enabled using a standard single-merchant account to collect and hold marketplace seller funds without the correct marketplace agreement and settlement flow.
+
+### Database and release prerequisites
+
+The migration `supabase/migrations/20261227100000_popitry_payment_provider_configs.sql` creates the encrypted provider configuration, audit and idempotent webhook-event tables. Apply it only to the same PostgreSQL database referenced by the Medusa backend's `DATABASE_URL`.
+
+Do not deploy this migration until:
+1. The target Supabase project is confirmed to contain the Medusa schema and migration history.
+2. The separate staging Supabase project is reachable and the migration succeeds there first.
+3. The backend's `DATABASE_URL` and the Supabase CLI linked project refer to the same database.
+
+During the 2026-12-27 audit, the existing production Supabase project did not contain the Medusa `payment_session` table, and the staging database connection timed out. No production migration or payment-provider deployment has therefore been performed.

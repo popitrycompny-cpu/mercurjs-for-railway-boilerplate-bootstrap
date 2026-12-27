@@ -62,10 +62,10 @@ order by role,seller_status;
 
 select
   case
-    when password_hash ~ '^\$2[aby]\ then 'bcrypt'
+    when password_hash ~ '^\$2[aby]\$' then 'bcrypt'
     when password_hash like '$argon2%' then 'argon2'
     when password_hash like '$scrypt%' then 'scrypt'
-    when password_hash ~ '^[0-9a-fA-F]{64}$' then 'sha256-hex'
+    when password_hash ~ '^\$2[aby]\$' then 'bcrypt'
     when password_hash is null or password_hash='' then 'missing'
     else 'other'
   end as password_hash_format,
@@ -152,7 +152,7 @@ order by table_name,grantee,privilege_type;
  then 'bcrypt'
     when password_hash like '$argon2%' then 'argon2'
     when password_hash like '$scrypt%' then 'scrypt'
-    when password_hash ~ '^[0-9a-fA-F]{64}$' then 'sha256-hex'
+    when password_hash ~ '^\$2[aby]\$' then 'bcrypt'
     when password_hash is null or password_hash='' then 'missing'
     else 'other'
   end as password_hash_format,

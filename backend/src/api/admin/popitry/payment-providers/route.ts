@@ -60,7 +60,10 @@ export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse) 
          from public.popitry_payment_provider_configs
         order by provider asc, mode asc`,
     )
-    const stored = new Map(result.rows.map((row) => [String(row.provider) + ":" + String(row.mode), row]))
+    const stored = new Map<string, Record<string, unknown>>()
+    for (const row of result.rows as Array<Record<string, unknown>>) {
+      stored.set(String(row.provider) + ":" + String(row.mode), row)
+    }
     const providers = (Object.keys(PROVIDERS) as ProviderKey[]).flatMap((provider) =>
       (["test", "live"] as Mode[]).map((mode) => {
         const row = stored.get(provider + ":" + mode)
@@ -92,10 +95,12 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
   const credentialsInput = body.credentials && typeof body.credentials === "object" && !Array.isArray(body.credentials)
     ? body.credentials as Record<string, unknown>
     : {}
-  const credentials = Object.fromEntries(
-    Object.entries(credentialsInput).map(([key, value]) => [key, String(value ?? "").trim()]).filter(([, value]) => Boolean(value)),
-  )
-  if (Object.values(credentials).some((value) => value.length > 4096)) {
+  const credentials: Record<string, string> = {}
+  for (const [key, value] of Object.entries(credentialsInput)) {
+    const normalized = String(value ?? "").trim()
+    if (normalized) credentials[key] = normalized
+  }
+  if (Object.values(credentials).some((value) => value.length > 4096))
     return res.status(400).json({ message: "Kimlik bilgisi alanı çok uzun." })
   }
 

@@ -5,16 +5,16 @@ import { useEffect, useState } from "react"
 
 import { sdk } from "../../lib/sdk"
 
-const ADMINIUM_FUNCTION_URL =
-  "https://xakkmdhjsfajsgqbeqdt.supabase.co/functions/v1/adminium-api"
-const ADMINIUM_PUBLISHABLE_KEY =
+const POPITRY_CORE_API_URL =
+  "https://xakkmdhjsfajsgqbeqdt.supabase.co/functions/v1/popitry-core-api"
+const POPITRY_CORE_PUBLISHABLE_KEY =
   "sb_publishable_BOcuwjz6IVhXDnEozivW7g__3ef4xFw"
 const COMMERCE_API_URL =
   "https://popitry-api-edge.popitrycompny.workers.dev"
 const CUSTOMER_STORE_URL = "https://popitry-customer-web.pages.dev"
 const SELLER_PORTAL_URL = "https://popitry-seller-web.pages.dev"
 const CANVAS_URL = "https://fluttercanvas-studio.pages.dev"
-const SSO_STORAGE_KEY = "popitry_adminium_sso_token"
+const SSO_STORAGE_KEY = "popitry_core_sso_token"
 
 type SsoResponse = {
   token?: string
@@ -419,10 +419,10 @@ const PopitryControlCenterPage = () => {
     body?: unknown,
   ): Promise<T> {
     if (!adminToken) throw new Error("Önce Popitry yönetici hesabına bağlan.")
-    const response = await fetch(ADMINIUM_FUNCTION_URL + endpoint, {
+    const response = await fetch(POPITRY_CORE_API_URL + endpoint, {
       method,
       headers: {
-        apikey: ADMINIUM_PUBLISHABLE_KEY,
+        apikey: POPITRY_CORE_PUBLISHABLE_KEY,
         authorization: "Bearer " + adminToken,
         accept: "application/json",
         ...(body !== undefined ? { "content-type": "application/json" } : {}),
@@ -453,10 +453,10 @@ const PopitryControlCenterPage = () => {
     queryKey: ["popitry-control-center", "live-dashboard", adminToken],
     enabled: Boolean(adminToken),
     queryFn: async () => {
-      const response = await fetch(ADMINIUM_FUNCTION_URL + "/api/dashboard/stats", {
+      const response = await fetch(POPITRY_CORE_API_URL + "/api/dashboard/stats", {
         method: "GET",
         headers: {
-          apikey: ADMINIUM_PUBLISHABLE_KEY,
+          apikey: POPITRY_CORE_PUBLISHABLE_KEY,
           authorization: "Bearer " + adminToken,
           accept: "application/json",
         },
@@ -554,10 +554,10 @@ const PopitryControlCenterPage = () => {
     setSsoBusy(true)
     setSsoError("")
     try {
-      const response = await fetch(ADMINIUM_FUNCTION_URL + "/api/auth/login/2fa", {
+      const response = await fetch(POPITRY_CORE_API_URL + "/api/auth/login/2fa", {
         method: "POST",
         headers: {
-          apikey: ADMINIUM_PUBLISHABLE_KEY,
+          apikey: POPITRY_CORE_PUBLISHABLE_KEY,
           "content-type": "application/json",
         },
         body: JSON.stringify({ tempToken: twoFactorToken, code: twoFactorCode.trim() }),
@@ -609,10 +609,10 @@ const PopitryControlCenterPage = () => {
     queryKey: ["popitry-control-center", "sales-analytics", adminToken],
     enabled: Boolean(adminToken),
     queryFn: async () => {
-      const response = await fetch(ADMINIUM_FUNCTION_URL + "/api/analytics/summary?days=30", {
+      const response = await fetch(POPITRY_CORE_API_URL + "/api/analytics/summary?days=30", {
         method: "GET",
         headers: {
-          apikey: ADMINIUM_PUBLISHABLE_KEY,
+          apikey: POPITRY_CORE_PUBLISHABLE_KEY,
           authorization: "Bearer " + adminToken,
           accept: "application/json",
         },
@@ -778,10 +778,10 @@ const PopitryControlCenterPage = () => {
     queryKey: ["popitry-control-center", "site-settings", adminToken],
     enabled: Boolean(adminToken),
     queryFn: async () => {
-      const response = await fetch(ADMINIUM_FUNCTION_URL + "/api/settings", {
+      const response = await fetch(POPITRY_CORE_API_URL + "/api/settings", {
         method: "GET",
         headers: {
-          apikey: ADMINIUM_PUBLISHABLE_KEY,
+          apikey: POPITRY_CORE_PUBLISHABLE_KEY,
           authorization: "Bearer " + adminToken,
           accept: "application/json",
         },
@@ -844,10 +844,10 @@ const PopitryControlCenterPage = () => {
     setSiteSaveBusy(true)
     setSiteSaveMessage("")
     try {
-      const response = await fetch(ADMINIUM_FUNCTION_URL + "/api/settings", {
+      const response = await fetch(POPITRY_CORE_API_URL + "/api/settings", {
         method: "PUT",
         headers: {
-          apikey: ADMINIUM_PUBLISHABLE_KEY,
+          apikey: POPITRY_CORE_PUBLISHABLE_KEY,
           authorization: "Bearer " + adminToken,
           "content-type": "application/json",
         },

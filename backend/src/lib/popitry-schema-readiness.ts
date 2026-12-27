@@ -1,8 +1,12 @@
 export type PopitrySchemaSnapshot = {
   medusaProduct: boolean
+  medusaProductVariant: boolean
   medusaOrder: boolean
   medusaCustomer: boolean
   medusaSeller: boolean
+  medusaInventoryItem: boolean
+  medusaProductCategory: boolean
+  medusaPaymentCollection: boolean
   legacyProducts: boolean
   legacyOrders: boolean
   legacyUsers: boolean
@@ -21,8 +25,15 @@ export function isCanonicalSupabaseDatabase(databaseUrl: string | undefined): bo
 
 export function assessPopitrySchemaReadiness(snapshot: PopitrySchemaSnapshot) {
   const medusaCoreSchemaReady =
-    snapshot.medusaProduct && snapshot.medusaOrder && snapshot.medusaCustomer
+    snapshot.medusaProduct &&
+    snapshot.medusaProductVariant &&
+    snapshot.medusaOrder &&
+    snapshot.medusaCustomer &&
+    snapshot.medusaSeller &&
+    snapshot.medusaInventoryItem &&
+    snapshot.medusaProductCategory
   const sellerModuleReady = snapshot.medusaSeller
+  const paymentModuleReady = snapshot.medusaPaymentCollection
   const legacyPopitrySchemaPresent =
     snapshot.legacyProducts && snapshot.legacyOrders && snapshot.legacyUsers && snapshot.legacyStores
   const legacyDataMigrationVerified = snapshot.migrationState === "verified"
@@ -31,6 +42,7 @@ export function assessPopitrySchemaReadiness(snapshot: PopitrySchemaSnapshot) {
   return {
     medusaCoreSchemaReady,
     sellerModuleReady,
+    paymentModuleReady,
     legacyPopitrySchemaPresent,
     migrationState: snapshot.migrationState || "not_started",
     legacyDataMigrationVerified,

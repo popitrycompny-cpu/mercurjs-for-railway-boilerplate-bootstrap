@@ -25,7 +25,7 @@ create table if not exists public.popitry_payment_provider_configs (
   constraint popitry_payment_provider_configs_mode_check
     check (mode in ('test', 'live')),
   constraint popitry_payment_provider_configs_test_status_check
-    check (last_test_status is null or last_test_status in ('not_tested', 'format_valid', 'sandbox_ready', 'verified', 'failed'))
+    check (last_test_status is null or last_test_status in ('not_tested', 'format_valid', 'sandbox_ready', 'connection_verified', 'test_payment_verified', 'failed'))
 );
 
 create unique index if not exists popitry_payment_provider_configs_provider_uidx

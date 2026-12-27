@@ -58,7 +58,7 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
     const formatAmount = (value: unknown) => {
       const amount = Number(value)
       if (!Number.isFinite(amount)) return ""
-      return amount.toFixed(2).replace(/\\.?0+$/, "")
+      return amount.toFixed(2).replace(/\.?0+$/, "")
     }
     const signaturePayload = [
       String(payload.paymentStatus || ""),

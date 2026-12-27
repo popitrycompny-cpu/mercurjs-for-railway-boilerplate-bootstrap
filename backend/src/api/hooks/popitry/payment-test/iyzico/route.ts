@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto"
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { getPopitryDb } from "../../../../../lib/popitry-db"
 import { decryptIntegrationCredentials } from "../../../../../lib/popitry-integration-secrets"
@@ -15,7 +15,7 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
   const db = getPopitryDb()
   try {
     const testResult = await db.query(
-      `select provider_reference, mode, amount_minor, currency, provider_token, status
+      `select provider_reference, mode, amount_minor, currency, provider_token_hash, status
          from public.popitry_payment_provider_tests
         where provider = 'iyzico' and provider_reference = $1
         limit 1`,
@@ -24,7 +24,10 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
     const test = testResult.rows[0]
     if (!test) return res.status(404).send("Payment test not found.")
     if (test.status === "test_payment_verified") return res.status(200).send("OK")
-    if (test.status !== "pending" || String(test.provider_token) !== token) {
+    const receivedTokenHash = createHash("sha256").update(token).digest("hex")
+    const expectedTokenHash = String(test.provider_token_hash || "")
+    const tokenMatches = expectedTokenHash.length === receivedTokenHash.length && timingSafeEqual(Buffer.from(expectedTokenHash), Buffer.from(receivedTokenHash))
+    if (test.status !== "pending" || !tokenMatches) {
       return res.status(409).send("Payment test token mismatch or expired.")
     }
 

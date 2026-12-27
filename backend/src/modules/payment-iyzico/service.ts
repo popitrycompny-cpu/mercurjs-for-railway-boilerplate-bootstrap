@@ -163,60 +163,37 @@ class IyzicoPaymentProviderService extends PopitryPaymentProviderBase {
 
   async refundPayment(input: RefundPaymentInput): Promise<RefundPaymentOutput> {
     const transaction = await this.findTransaction(input.data, input.context?.session_id)
-    if (!transaction || !transaction.provider_payment_transaction_id) {
-      throw new Error("iyzico iadesi için doğrulanmış ödeme işlem numarası bulunamadı.")
+    if (!transaction || !["paid", "partially_refunded"].includes(transaction.status)) {
+      throw new Error("iyzico iadesi için doğrulanmış ödeme kaydı bulunamadı.")
     }
     const amountMinor = this.amountMinor(input.amount)
     const idempotencyKey = asText(input.context?.idempotency_key) || randomUUID()
-    const db = getPopitryDb()
-    const client = await db.connect()
-    let refundId: string
-    try {
-      await client.query("begin")
-      const locked = await client.query("select * from public.popitry_payment_transactions where id = $1 for update", [transaction.id])
-      const row = locked.rows[0]
-      if (!row || Number(row.refunded_amount_minor) + amountMinor > Number(row.amount_minor)) {
-        await client.query("rollback")
-        throw new Error("İade tutarı kalan tahsilat tutarını aşamaz.")
-      }
-      const existing = await client.query(
-        "select id, status from public.popitry_payment_refunds where provider = 'iyzico' and idempotency_key = $1 limit 1",
-        [idempotencyKey],
-      )
-      if (existing.rows[0]?.status === "succeeded") {
-        await client.query("commit")
-        return { data: { ...(input.data || {}), refundId: existing.rows[0].id, status: "succeeded" } }
-      }
-      if (existing.rows[0]) {
-        await client.query("rollback")
-        throw new Error("Bu iade isteği daha önce başlatılmış; sağlayıcı durumu uzlaştırılmadan tekrar gönderilmeyecek.")
-      }
-      const inserted = await client.query(
-        "insert into public.popitry_payment_refunds (provider, provider_reference, idempotency_key, amount_minor, status) values ('iyzico', $1, $2, $3, 'pending') returning id",
-        [transaction.provider_reference, idempotencyKey, amountMinor],
-      )
-      refundId = String(inserted.rows[0].id)
-      await client.query("commit")
-    } catch (error) {
-      await client.query("rollback").catch(() => undefined)
-      throw error
-    } finally {
-      client.release()
+    const reservation = await this.reserveRefund(transaction, amountMinor, idempotencyKey)
+    if (reservation.alreadySucceeded) {
+      return { data: { ...(input.data || {}), refundId: reservation.refundId, status: "succeeded" } }
     }
 
-    const config = await this.loadConfig(transaction.mode, false)
-    const path = "/payment/refund"
-    const body = {
-      locale: "tr",
-      conversationId: idempotencyKey,
-      paymentTransactionId: transaction.provider_payment_transaction_id,
-      price: this.majorAmount(amountMinor),
-      currency: "TRY",
-      ip: asText((input.data || {}).ip || "127.0.0.1"),
-    }
-    const bodyText = JSON.stringify(body)
-    const signed = signIyzicoRequest(config.credentials.apiKey, config.credentials.secretKey, randomBytes(16).toString("hex"), path, bodyText)
+    let providerCallStarted = false
     try {
+      const config = await this.loadConfig(transaction.mode, false)
+      const ip = asText(transaction.customer_ip)
+      if (!ip) {
+        await this.failRefund(transaction, reservation.refundId, amountMinor, "Customer IP missing for iyzico refund.")
+        throw new Error("iyzico iadesi için kayıtlı müşteri IP adresi bulunamadı.")
+      }
+      const path = "/payment/refund"
+      const providerConversationId = createHash("sha256").update(idempotencyKey).digest("hex").slice(0, 32)
+      const body = {
+        locale: "tr",
+        conversationId: providerConversationId,
+        paymentTransactionId: transaction.provider_payment_transaction_id,
+        price: this.majorAmount(amountMinor),
+        currency: "TRY",
+        ip,
+      }
+      const bodyText = JSON.stringify(body)
+      const signed = signIyzicoRequest(config.credentials.apiKey, config.credentials.secretKey, randomBytes(16).toString("hex"), path, bodyText)
+      providerCallStarted = true
       const response = await fetch(String(config.baseUrl || "https://sandbox-api.iyzipay.com") + path, {
         method: "POST",
         headers: { authorization: signed.authorization, "x-iyzi-rnd": signed.randomKey, "content-type": "application/json" },
@@ -225,30 +202,22 @@ class IyzicoPaymentProviderService extends PopitryPaymentProviderBase {
       })
       const payload = await response.json().catch(() => ({})) as Record<string, unknown>
       if (!response.ok || payload.status !== "success") {
-        await db.query("update public.popitry_payment_refunds set status = 'failed', error_message = $2, updated_at = now() where id = $1", [refundId, asText(payload.errorMessage || "iyzico refund failed").slice(0, 400)])
-        throw new Error(asText(payload.errorMessage || "iyzico iade işlemi başarısız."))
+        const message = asText(payload.errorMessage || "iyzico refund failed")
+        await this.failRefund(transaction, reservation.refundId, amountMinor, message)
+        throw new Error(message)
       }
-      const client = await db.connect()
-      try {
-        await client.query("begin")
-        await client.query("update public.popitry_payment_refunds set status = 'succeeded', provider_refund_id = $2, updated_at = now() where id = $1", [refundId, asText(payload.paymentId || payload.paymentTransactionId)])
-        await client.query(
-          "update public.popitry_payment_transactions set refunded_amount_minor = refunded_amount_minor + $2, status = case when refunded_amount_minor + $2 >= amount_minor then 'refunded' else 'partially_refunded' end, updated_at = now() where id = $1",
-          [transaction.id, amountMinor],
-        )
-        await client.query("commit")
-      } catch (error) {
-        await client.query("rollback").catch(() => undefined)
-        throw error
-      } finally {
-        client.release()
-      }
-      return { data: { ...(input.data || {}), refundId, providerRefundId: payload.paymentId || null, status: "succeeded" } }
+      await this.completeRefund(transaction, reservation.refundId, amountMinor, asText(payload.paymentId || payload.paymentTransactionId))
+      return { data: { ...(input.data || {}), refundId: reservation.refundId, providerRefundId: payload.paymentId || null, status: "succeeded" } }
     } catch (error) {
-      await db.query("update public.popitry_payment_refunds set status = 'unknown', error_message = $2, updated_at = now() where id = $1 and status = 'pending'", [refundId, asText(error instanceof Error ? error.message : "refund result unknown").slice(0, 400)]).catch(() => undefined)
+      if (providerCallStarted) {
+        await this.markRefundUnknown(reservation.refundId, asText(error instanceof Error ? error.message : "iyzico refund result unknown")).catch(() => undefined)
+      } else {
+        await this.failRefund(transaction, reservation.refundId, amountMinor, asText(error instanceof Error ? error.message : "iyzico refund could not be started")).catch(() => undefined)
+      }
       throw error
     }
   }
+
 
   async getWebhookActionAndData(payload: ProviderWebhookPayload["payload"]): Promise<WebhookActionResult> {
     const body = (payload.data || {}) as Record<string, unknown>

@@ -96,7 +96,7 @@ export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse) 
             webhookUrl: providerWebhookUrl(provider),
           }
     })
-    return res.status(200).json({ providers })
+    return res.status(200).json({ providers, encryptionReady: hasIntegrationEncryptionKey() })
   } catch (error) {
     console.error("Popitry payment settings read failed:", error instanceof Error ? error.message : "unknown")
     return res.status(503).json({ message: "Ödeme sağlayıcı ayarları okunamadı. Veritabanı bağlantısını ve migration durumunu kontrol et." })

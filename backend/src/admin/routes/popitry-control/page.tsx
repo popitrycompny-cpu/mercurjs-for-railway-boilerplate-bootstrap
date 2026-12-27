@@ -99,11 +99,11 @@ const PopitryControlCenterPage = () => {
   })
 
   const providers = providersQuery.data?.providers || []
-  const selected = providers.find((item) => item.provider === selectedProvider)
+  const selected = providers.find((item) => item.provider === selectedProvider && item.mode === mode)
   const fields = PROVIDER_FIELDS[selectedProvider]
   const allCredentialsPresent = fields.every((field) => Boolean(credentials[field.key]?.trim()))
   const anyCredentialsPresent = fields.some((field) => Boolean(credentials[field.key]?.trim()))
-  const requiresNewCredentials = Boolean(selected?.hasSecret && selected.mode !== mode && !allCredentialsPresent)
+  const requiresNewCredentials = Boolean(!selected?.hasSecret && !allCredentialsPresent)
 
   useEffect(() => {
     if (selected) {
@@ -161,7 +161,7 @@ const PopitryControlCenterPage = () => {
     try {
       const result = await sdk.client.fetch<TestResponse>("/admin/popitry/payment-providers/test", {
         method: "POST",
-        body: { provider: selectedProvider },
+        body: { provider: selectedProvider, mode },
       })
       setMessage(result.message)
       setTestCheckoutUrl(result.checkoutUrl || "")
@@ -181,7 +181,7 @@ const PopitryControlCenterPage = () => {
     setTestCheckoutUrl("")
     setTestCallbackUrl("")
     setMessage("")
-    const config = providers.find((item) => item.provider === provider)
+    const config = providers.find((item) => item.provider === provider && item.mode === mode) || providers.find((item) => item.provider === provider && item.mode === "test")
     setMode(config?.mode || "test")
     setEnabled(config?.enabled || false)
   }
@@ -279,7 +279,7 @@ const PopitryControlCenterPage = () => {
               <select
                 className="h-9 rounded-md border border-ui-border-base bg-ui-bg-field px-2"
                 value={mode}
-                onChange={(event) => { setMode(event.target.value as "test" | "live"); setEnabled(false); setMessage("Mod değiştiğinde yeni API bilgilerini kaydedip yeniden test etmelisin.") }}
+                onChange={(event) => { setMode(event.target.value as "test" | "live"); setEnabled(false); setCredentials({}); setMessage("Seçilen modun ayrı API bilgileri ve test sonucu kullanılır.") }}
               >
                 <option value="test">Test / Sandbox</option>
                 <option value="live">Canlı</option>

@@ -314,7 +314,14 @@ const PopitryControlCenterPage = () => {
               <Text size="small" weight="plus">Test ödeme formu hazır</Text>
               <Text size="small" className="text-ui-fg-subtle">Bu bağlantı 1,00 TL test oturumu açar. Canlı modda gerçek tahsilat oluşabilir; test modunu kullanmanı öneririm.</Text>
               <a className="text-ui-fg-interactive underline" href={testCheckoutUrl} target="_blank" rel="noopener noreferrer">Test ödeme formunu aç</a>
-              {testCallbackUrl ? <Text size="small" className="text-ui-fg-subtle">PayTR Bildirim URL: {testCallbackUrl} — bu adresi PayTR Mağaza Paneli bildirim ayarına kaydet.</Text> : null}
+              {selectedProvider === "paytr" && testCallbackUrl ? <Text size="small" className="text-ui-fg-subtle">PayTR Bildirim URL: {testCallbackUrl} — bu adresi PayTR Mağaza Paneli bildirim ayarına kaydet.</Text> : null}
+            </div>
+          ) : null}
+          {selectedProvider === "stripe-connect" && testCallbackUrl ? (
+            <div className="flex flex-col gap-y-2 rounded-md bg-ui-bg-subtle p-3">
+              <Text size="small" weight="plus">Stripe webhook doğrulaması</Text>
+              <Text size="small" className="text-ui-fg-subtle">Bu URL'yi Stripe Dashboard'da webhook endpoint olarak ekle. Test modunda bir test event'i gönder; canlı modda canlı hesap üzerinden imzalı bir event gönder.</Text>
+              <Text size="small" className="font-mono break-all">{testCallbackUrl}</Text>
             </div>
           ) : null}
         </div>

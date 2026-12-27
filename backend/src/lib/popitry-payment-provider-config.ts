@@ -277,21 +277,28 @@ export async function recordPaymentProviderEvent(
   return result.rows[0]
 }
 
+export async function getPaymentProviderEventStatus(
+  provider: PopitryPaymentProvider,
+  eventKey: string,
+  paymentSessionId: string,
+): Promise<string | null> {
+  const db = getPopitryDb()
+  const result = await db.query(
+    `select status
+       from public.popitry_payment_provider_events
+      where provider = $1
+        and event_key = $2
+        and payment_session_id = $3
+      limit 1`,
+    [provider, eventKey, paymentSessionId],
+  )
+  return result.rows[0]?.status ? String(result.rows[0].status) : null
+}
+
 export async function hasVerifiedPaymentProviderEvent(
   provider: PopitryPaymentProvider,
   eventKey: string,
   paymentSessionId: string,
 ) {
-  const db = getPopitryDb()
-  const result = await db.query(
-    `select id
-       from public.popitry_payment_provider_events
-      where provider = $1
-        and event_key = $2
-        and payment_session_id = $3
-        and status = 'verified'
-      limit 1`,
-    [provider, eventKey, paymentSessionId],
-  )
-  return result.rows.length > 0
+  return (await getPaymentProviderEventStatus(provider, eventKey, paymentSessionId)) === "verified"
 }

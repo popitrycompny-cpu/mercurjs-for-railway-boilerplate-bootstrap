@@ -30,7 +30,7 @@ The health endpoint now reports the Medusa schema, legacy schema, migration mark
 
 ## Legacy-to-Medusa data migration
 
-The one-time import is not implemented or run yet. It must be a separate, restartable and auditable process, not a blind SQL rename or a direct production migration.
+The one-time import is not implemented or run yet. It must be a separate, restartable and auditable process, not a blind SQL rename or a direct production migration. The current source schema can be inventoried safely with [`supabase/diagnostics/popitry-legacy-inventory.sql`](supabase/diagnostics/popitry-legacy-inventory.sql); it returns only metadata and aggregates, never raw customer or credential values.
 
 Required mapping work:
 

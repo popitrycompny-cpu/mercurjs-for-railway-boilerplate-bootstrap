@@ -3,10 +3,12 @@ import { defineConfig, loadEnv } from '@medusajs/framework/utils'
 import { resolveStorageConfig } from './src/config/storage'
 import { resolveRuntimeSecurityConfig } from './src/config/runtime-security'
 import { getPopitryDbSslConfig } from './src/lib/popitry-db'
+import { isCanonicalSupabaseDatabase } from './src/lib/popitry-schema-readiness'
 
 loadEnv(process.env.NODE_ENV || 'development', process.cwd())
 const storage = resolveStorageConfig()
 const runtimeSecurity = resolveRuntimeSecurityConfig()
+const useDatabaseSsl = process.env.NODE_ENV === 'production' || isCanonicalSupabaseDatabase(process.env.DATABASE_URL)
 const stripeSecretKey = process.env.STRIPE_SECRET_API_KEY?.trim()
 const stripeWebhookSecret = process.env.STRIPE_WEBHOOK_SECRET?.trim()
 const stripePaymentsEnabled = Boolean(stripeSecretKey && stripeWebhookSecret)
@@ -21,7 +23,7 @@ if (!stripeSecretKey) {
 module.exports = defineConfig({
   projectConfig: {
     databaseUrl: process.env.DATABASE_URL,
-    ...(process.env.NODE_ENV === 'production' ? {
+    ...(useDatabaseSsl ? {
       databaseDriverOptions: {
         connection: {
           ssl: getPopitryDbSslConfig()

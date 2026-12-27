@@ -15,6 +15,36 @@ The native Mercury Admin session authenticates requests to the Popitry custom ad
 
 The Render services were inspected read-only. The Mercury API and Admin services are configured to deploy from this repository's `master` branch. The Admin static site is currently suspended. No Render settings or deployments were changed in this foundation branch.
 
+## Verified current database state (2026-12-27)
+
+The production Supabase project currently contains the legacy Popitry schema, not the Medusa/MercurJS commerce schema:
+
+- Legacy tables present: `products`, `orders`, `users`, `stores`.
+- Medusa tables absent: `product`, `order`, `customer`, `seller`, `store`, `product_variant`, and related inventory/payment entities.
+- The production legacy dataset currently has 6 users, 34 products, 30 categories, 7 stores, 3 orders and 14 reviews. Payment transaction/event/refund tables are empty.
+- The new provider registry and migration-state tables are not yet applied to production.
+
+This means the MercuryJS backend cannot yet be treated as the live commerce source of truth. Its admin overview queries Medusa entities; pointing it at the existing Supabase project without running the Medusa schema migrations and importing legacy records would result in empty or incomplete commerce views.
+
+The health endpoint now reports the Medusa schema, legacy schema, migration marker, encryption-key and payment-settings readiness separately. It must report `readyForMercuryCore=false` while the Medusa core tables are missing or the legacy-to-Medusa migration is not verified.
+
+## Legacy-to-Medusa data migration
+
+The one-time import is not implemented or run yet. It must be a separate, restartable and auditable process, not a blind SQL rename or a direct production migration.
+
+Required mapping work:
+
+- `users` and seller owners → Medusa customer/admin/seller identities with preserved source IDs and ownership links.
+- `stores` → MercurJS seller/store records and seller profile/KYC metadata.
+- `products`, variants, categories, brands and media → Medusa products, options, variants, categories, inventory and media references.
+- `orders` and `order_items` → Medusa orders, line items, payment/fulfillment state and seller allocation.
+- `reviews`, coupons, returns, shipping, and support records → supported Medusa modules or explicit Popitry custom modules.
+- `ledger_entries`, commission and payout data → a dedicated seller ledger/settlement module with immutable source references.
+
+The server-only `popitry_core_migration_state` table tracks the migration key `legacy-popitry-to-medusa-v1`, row counts, checksums, status and verification time. Only set `status='verified'` after source/target row counts, stable IDs, order totals, tax/discount/shipping amounts, stock quantities, commission totals and seller ledger balances reconcile. The marker is a gate, not proof by itself.
+
+No legacy table may be dropped or overwritten during the import. Keep the source schema read-only and available for rollback until the new Mercury APIs pass customer, seller, payment, refund, inventory, commission and settlement end-to-end tests. Staging must be reachable before any schema or data migration is applied.
+
 ## Payment-provider settings
 
 The new authenticated endpoints are:

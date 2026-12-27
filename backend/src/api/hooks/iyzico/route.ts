@@ -1,5 +1,4 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
-import type { PaymentModuleOptions } from "@medusajs/framework/types"
 import { Modules, PaymentWebhookEvents } from "@medusajs/framework/utils"
 
 function getStorefrontUrl() {
@@ -9,8 +8,6 @@ function getStorefrontUrl() {
 
 export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
   try {
-    const paymentModule = req.scope.resolve(Modules.PAYMENT) as { options?: PaymentModuleOptions }
-    const options = paymentModule.options || {}
     const eventBus = req.scope.resolve(Modules.EVENT_BUS)
 
     await eventBus.emit(
@@ -26,8 +23,8 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
         },
       },
       {
-        delay: options.webhook_delay || 5000,
-        attempts: options.webhook_retries || 3,
+        delay: 5000,
+        attempts: 3,
       },
     )
   } catch (error) {

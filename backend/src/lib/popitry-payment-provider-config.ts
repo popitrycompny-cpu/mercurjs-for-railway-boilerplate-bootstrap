@@ -1,4 +1,4 @@
-import { createHmac, randomUUID } from "node:crypto"
+import { createHash, createHmac, randomUUID } from "node:crypto"
 import { isIP } from "node:net"
 import { getPopitryDb } from "./popitry-db"
 import { decryptIntegrationCredentials } from "./popitry-integration-secrets"
@@ -249,4 +249,49 @@ export async function testPaymentProvider(
   if (provider === "iyzico") return testIyzico(mode, credentials)
   if (provider === "paytr") return testPaytr(mode, credentials, requestIp)
   throw new Error("Stripe Connect için veritabanından çalışan ödeme adaptörü henüz hazır değil.")
+}
+
+export async function recordPaymentProviderEvent(
+  provider: PopitryPaymentProvider,
+  eventKey: string,
+  paymentSessionId: string,
+  eventType: string,
+  status: "verified" | "rejected",
+  canonicalPayload: string,
+) {
+  const payloadHash = createHash("sha256").update(canonicalPayload, "utf8").digest("hex")
+  const db = getPopitryDb()
+  const result = await db.query(
+    `insert into public.popitry_payment_provider_events
+       (provider, event_key, payment_session_id, event_type, status, payload_hash)
+     values ($1, $2, $3, $4, $5, $6)
+     on conflict (provider, event_key) do update
+       set status = excluded.status
+       where public.popitry_payment_provider_events.payload_hash = excluded.payload_hash
+     returning id`,
+    [provider, eventKey, paymentSessionId, eventType, status, payloadHash],
+  )
+  if (!result.rows.length) {
+    throw new Error("Aynı sağlayıcı olay anahtarı farklı bir içerikle tekrarlandı; olay reddedildi.")
+  }
+  return result.rows[0]
+}
+
+export async function hasVerifiedPaymentProviderEvent(
+  provider: PopitryPaymentProvider,
+  eventKey: string,
+  paymentSessionId: string,
+) {
+  const db = getPopitryDb()
+  const result = await db.query(
+    `select id
+       from public.popitry_payment_provider_events
+      where provider = $1
+        and event_key = $2
+        and payment_session_id = $3
+        and status = 'verified'
+      limit 1`,
+    [provider, eventKey, paymentSessionId],
+  )
+  return result.rows.length > 0
 }

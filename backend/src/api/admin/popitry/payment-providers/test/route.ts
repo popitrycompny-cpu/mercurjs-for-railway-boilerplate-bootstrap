@@ -211,8 +211,7 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
       return res.status(404).json({ message: "Önce sağlayıcı API bilgilerini kaydet." })
     }
     const credentials = decryptIntegrationCredentials(String(row.credentials_ciphertext), String(row.credentials_iv))
-    const forwarded = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim()
-    const requestIp = forwarded || String(req.ip || "")
+    const requestIp = String(req.ip || "")
     if (provider === "paytr" && (!requestIp || requestIp === "::1" || requestIp === "127.0.0.1")) {
       return res.status(400).json({ message: "PayTR test isteği için gerçek istemci IP adresi alınamadı." })
     }

@@ -4,7 +4,7 @@ import { Link } from "react-router-dom"
 
 import { sdk } from "../../lib/client"
 
-const CANVAS_URL = "https://fluttercanvas-studio.pages.dev"
+const CANVAS_URL = "https://popitry-canvas-studio.pages.dev"
 const ADMINIUM_FUNCTION_URL = "https://xakkmdhjsfajsgqbeqdt.supabase.co/functions/v1/adminium-api"
 const ADMINIUM_PUBLISHABLE_KEY = "sb_publishable_BOcuwjz6IVhXDnEozivW7g__3ef4xFw"
 

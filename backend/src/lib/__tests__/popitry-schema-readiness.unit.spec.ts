@@ -33,6 +33,18 @@ describe("Popitry schema readiness", () => {
     migrationState: "not_started",
   }
 
+  it("blocks cutover when any legacy Popitry commerce tables remain", () => {
+    const result = assessPopitrySchemaReadiness({
+      ...legacyOnly,
+      legacyOrders: false,
+      legacyUsers: false,
+      legacyStores: false,
+    })
+    expect(result.legacyPopitrySchemaPresent).toBe(true)
+    expect(result.dataMigrationRequired).toBe(true)
+    expect(result.readyForCommerce).toBe(false)
+  })
+
   it("does not report commerce ready when only legacy Popitry tables exist", () => {
     const result = assessPopitrySchemaReadiness(legacyOnly)
     expect(result.medusaCoreSchemaReady).toBe(false)

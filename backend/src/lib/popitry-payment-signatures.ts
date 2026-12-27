@@ -15,17 +15,7 @@ function normalizedAmount(value: unknown): string {
   return amount.toFixed(2).replace(/\.?0+$/, "")
 }
 
-export function verifyIyzicoCheckoutResponse(payload: Record<string, unknown>, secretKey: string, expectedConversationId: string, expectedAmountMinor: number): boolean {
-  if (
-    payload.status !== "success" ||
-    payload.paymentStatus !== "SUCCESS" ||
-    Number(payload.fraudStatus) !== 1 ||
-    String(payload.conversationId || "") !== expectedConversationId ||
-    String(payload.currency || "").toUpperCase() !== "TRY" ||
-    !Number.isFinite(Number(payload.paidPrice)) ||
-    Number(payload.paidPrice) < expectedAmountMinor / 100
-  ) return false
-
+export function verifyIyzicoResponseSignature(payload: Record<string, unknown>, secretKey: string): boolean {
   const signaturePayload = [
     String(payload.paymentStatus || ""),
     String(payload.paymentId || ""),
@@ -41,6 +31,17 @@ export function verifyIyzicoCheckoutResponse(payload: Record<string, unknown>, s
   const expectedBytes = Buffer.from(expected)
   const receivedBytes = Buffer.from(received)
   return expectedBytes.length === receivedBytes.length && timingSafeEqual(expectedBytes, receivedBytes)
+}
+
+export function verifyIyzicoCheckoutResponse(payload: Record<string, unknown>, secretKey: string, expectedConversationId: string, expectedAmountMinor: number): boolean {
+  return payload.status === "success" &&
+    payload.paymentStatus === "SUCCESS" &&
+    Number(payload.fraudStatus) === 1 &&
+    String(payload.conversationId || "") === expectedConversationId &&
+    String(payload.currency || "").toUpperCase() === "TRY" &&
+    Number.isFinite(Number(payload.paidPrice)) &&
+    Number(payload.paidPrice) >= expectedAmountMinor / 100 &&
+    verifyIyzicoResponseSignature(payload, secretKey)
 }
 
 export function createPaytrToken(input: {

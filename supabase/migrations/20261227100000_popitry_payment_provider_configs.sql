@@ -28,8 +28,12 @@ create table if not exists public.popitry_payment_provider_configs (
     check (last_test_status is null or last_test_status in ('not_tested', 'format_valid', 'sandbox_ready', 'connection_verified', 'test_payment_verified', 'webhook_verified', 'failed'))
 );
 
-create unique index if not exists popitry_payment_provider_configs_provider_uidx
-  on public.popitry_payment_provider_configs(provider);
+create unique index if not exists popitry_payment_provider_configs_provider_mode_uidx
+  on public.popitry_payment_provider_configs(provider, mode);
+
+create unique index if not exists popitry_payment_provider_configs_one_enabled_mode_uidx
+  on public.popitry_payment_provider_configs(provider)
+  where enabled = true;
 
 create index if not exists popitry_payment_provider_configs_enabled_idx
   on public.popitry_payment_provider_configs(enabled)
@@ -73,6 +77,7 @@ create table if not exists public.popitry_payment_provider_tests (
   amount_minor bigint not null default 100,
   currency text not null default 'TRY',
   status text not null default 'created',
+  provider_token_hash text,
   provider_token_hash text,
   provider_payment_id text,
   failure_code text,
@@ -129,8 +134,8 @@ create table if not exists public.popitry_payment_transactions (
 create unique index if not exists popitry_payment_transactions_reference_uidx
   on public.popitry_payment_transactions(provider, provider_reference);
 
-create unique index if not exists popitry_payment_transactions_session_uidx
-  on public.popitry_payment_transactions(provider, medusa_session_id);
+create index if not exists popitry_payment_transactions_session_idx
+  on public.popitry_payment_transactions(provider, medusa_session_id, created_at desc);
 
 create index if not exists popitry_payment_transactions_status_updated_idx
   on public.popitry_payment_transactions(status, updated_at desc);

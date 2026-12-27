@@ -31,7 +31,11 @@ import type {
   WebhookActionResult,
 } from "@medusajs/framework/types"
 import { getPopitryDb } from "../../lib/popitry-db"
-import { getEnabledPaymentProviderConfig } from "../../lib/popitry-payment-provider-config"
+import {
+  getEnabledPaymentProviderConfig,
+  hasVerifiedPaymentProviderEvent,
+  recordPaymentProviderEvent,
+} from "../../lib/popitry-payment-provider-config"
 
 type ProviderOptions = Record<string, never>
 type ProviderData = Record<string, any>
@@ -243,6 +247,7 @@ class IyzicoPaymentProviderService extends AbstractPaymentProvider<ProviderOptio
       id: String(response.token),
       data: {
         provider: "iyzico",
+        session_id: sessionId,
         token: String(response.token),
         paymentPageUrl: String(response.paymentPageUrl),
         conversationId: sessionId,
@@ -260,6 +265,10 @@ class IyzicoPaymentProviderService extends AbstractPaymentProvider<ProviderOptio
     const data = (input.data || {}) as ProviderData
     if (!data.token || !data.conversationId) {
       return { status: PaymentSessionStatus.REQUIRES_MORE, data }
+    }
+    const alreadyVerified = await hasVerifiedPaymentProviderEvent("iyzico", String(data.token), String(data.conversationId))
+    if (alreadyVerified) {
+      return { status: PaymentSessionStatus.AUTHORIZED, data: { ...data, status: "authorized" } }
     }
     const config = await getEnabledPaymentProviderConfig("iyzico")
     const detail = await iyzicoRequest(config.mode, config.credentials, "/payment/iyzipos/checkoutform/auth/ecom/detail", {
@@ -357,7 +366,7 @@ class IyzicoPaymentProviderService extends AbstractPaymentProvider<ProviderOptio
       const config = await getEnabledPaymentProviderConfig("iyzico")
       const detail = await iyzicoRequest(config.mode, config.credentials, "/payment/iyzipos/checkoutform/auth/ecom/detail", {
         locale: "tr",
-        conversationId: String(body.conversationId || ""),
+        conversationId: String(body.conversationId || `popitry-webhook-${token}`),
         token,
       })
       const sessionId = String(detail.conversationId || body.conversationId || "")
@@ -371,6 +380,14 @@ class IyzicoPaymentProviderService extends AbstractPaymentProvider<ProviderOptio
         Number(detail.fraudStatus) === 1 &&
         String(detail.currency || "").toUpperCase() === String(session.currency_code).toUpperCase() &&
         Math.abs(Number(detail.paidPrice) - Number(session.amount)) < 0.01
+      await recordPaymentProviderEvent(
+        "iyzico",
+        token,
+        sessionId,
+        "payment",
+        valid ? "verified" : "rejected",
+        [token, sessionId, String(detail.paymentStatus || ""), String(detail.paidPrice || ""), String(detail.currency || ""), String(detail.fraudStatus || "")].join("|"),
+      )
       if (!valid) return webhookResult(PaymentActions.FAILED, sessionId, amount)
       return webhookResult(PaymentActions.SUCCESSFUL, sessionId, amount)
     } catch (error) {
@@ -458,6 +475,7 @@ class PaytrPaymentProviderService extends AbstractPaymentProvider<ProviderOption
       id: merchantOid,
       data: {
         provider: "paytr",
+        session_id: sessionId,
         paytr_merchant_oid: merchantOid,
         paytr_iframe_token: iframeToken,
         paytr_iframe_url: "https://www.paytr.com/odeme/guvenli/" + iframeToken,
@@ -471,8 +489,13 @@ class PaytrPaymentProviderService extends AbstractPaymentProvider<ProviderOption
 
   async authorizePayment(input: AuthorizePaymentInput): Promise<AuthorizePaymentOutput> {
     const data = (input.data || {}) as ProviderData
-    if (data.paytr_webhook_verified === true && data.paytr_status === "success") {
-      return { status: PaymentSessionStatus.AUTHORIZED, data: { ...data, status: "authorized" } }
+    const merchantOid = String(data.paytr_merchant_oid || "")
+    const sessionId = String(data.session_id || "")
+    if (merchantOid && sessionId && await hasVerifiedPaymentProviderEvent("paytr", merchantOid, sessionId)) {
+      return {
+        status: PaymentSessionStatus.AUTHORIZED,
+        data: { ...data, paytr_webhook_verified: true, paytr_status: "success", status: "authorized" },
+      }
     }
     return { status: PaymentSessionStatus.REQUIRES_MORE, data }
   }
@@ -523,7 +546,7 @@ class PaytrPaymentProviderService extends AbstractPaymentProvider<ProviderOption
 
   async getPaymentStatus(input: GetPaymentStatusInput): Promise<GetPaymentStatusOutput> {
     const data = (input.data || {}) as ProviderData
-    if (data.paytr_status === "success") return { status: PaymentSessionStatus.CAPTURED, data }
+    if (data.paytr_status === "success" || data.status === "captured") return { status: PaymentSessionStatus.CAPTURED, data }
     if (data.status === "canceled") return { status: PaymentSessionStatus.CANCELED, data }
     return { status: PaymentSessionStatus.PENDING, data }
   }
@@ -562,12 +585,16 @@ class PaytrPaymentProviderService extends AbstractPaymentProvider<ProviderOption
       if (!session) return webhookResult(PaymentActions.NOT_SUPPORTED, "", 0)
       const amount = new BigNumber(session.amount)
       const expectedTotal = Math.round(Number(session.amount) * 100)
-      if (String(session.currency_code).toUpperCase() !== "TRY" || expectedTotal !== Number(totalAmount)) {
-        return webhookResult(PaymentActions.FAILED, String(session.id), amount)
-      }
-      if (status !== "success") {
-        return webhookResult(PaymentActions.FAILED, String(session.id), amount)
-      }
+      const valid = String(session.currency_code).toUpperCase() === "TRY" && expectedTotal === Number(totalAmount) && status === "success"
+      await recordPaymentProviderEvent(
+        "paytr",
+        merchantOid,
+        String(session.id),
+        "payment",
+        valid ? "verified" : "rejected",
+        [merchantOid, status, totalAmount, receivedHash].join("|"),
+      )
+      if (!valid) return webhookResult(PaymentActions.FAILED, String(session.id), amount)
       return webhookResult(PaymentActions.SUCCESSFUL, String(session.id), amount)
     } catch (error) {
       this.logger_?.error("[PayTR webhook] verification failed", error)

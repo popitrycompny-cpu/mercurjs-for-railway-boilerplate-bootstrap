@@ -85,4 +85,13 @@ describe("Popitry payment-provider signatures", () => {
     expect(verifyStripeWebhookSignature(raw, header, "whsec_test", 1401)).toBe(false)
   })
 
+  it("parses JSON and PayTR form-encoded webhook bodies without trusting client object coercion", () => {
+    const json = Buffer.from('{"type":"payment_intent.succeeded"}')
+    expect(parsePopitryWebhookBody(json, json, { "content-type": "application/json" }).type).toBe("payment_intent.succeeded")
+    const form = Buffer.from("merchant_oid=POP123&status=success&total_amount=100")
+    const parsed = parsePopitryWebhookBody(form, form, { "content-type": "application/x-www-form-urlencoded" })
+    expect(parsed.merchant_oid).toBe("POP123")
+    expect(parsed.total_amount).toBe("100")
+  })
+
 })

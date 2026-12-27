@@ -31,7 +31,7 @@ export const PAYMENT_PROVIDER_SPECS: Record<PopitryPaymentProvider, {
   "stripe-connect": {
     label: "Stripe Connect",
     credentialFields: [
-      { key: "apiKey", label: "Secret API key", required: true },
+      { key: "secretKey", label: "Secret API key", required: true },
       { key: "webhookSecret", label: "Platform webhook secret", required: true },
       { key: "connectedAccountsWebhookSecret", label: "Connected accounts webhook secret", required: true },
     ],
@@ -133,7 +133,7 @@ async function testIyzico(mode: PaymentMode, credentials: Record<string, string>
     throw new Error(`iyzico bağlantı testi HTTP ${response.status} döndürdü.`)
   }
   return {
-    status: mode === "test" ? "sandbox_ready" as const : "verified" as const,
+    status: mode === "test" ? "sandbox_ready" as const : "connection_verified" as const,
     message: "iyzico API kimlik doğrulaması başarılı. Geçersiz test tokenı kullanıldı; ödeme veya tahsilat başlatılmadı.",
   }
 }

@@ -99,6 +99,7 @@ class PaytrPaymentProviderService extends PopitryPaymentProviderBase {
       sessionId,
       amountMinor,
       mode: config.mode,
+      customerIp: userIp,
     })
 
     const form = new URLSearchParams({

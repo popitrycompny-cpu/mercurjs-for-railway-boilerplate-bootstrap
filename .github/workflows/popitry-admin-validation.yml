@@ -21,6 +21,7 @@ on:
       - "backend/src/api/payment-test/**"
       - "backend/src/api/middlewares.ts"
       - "backend/src/lib/popitry-*.ts"
+      - "backend/src/lib/__tests__/**"
       - "backend/src/config/**"
       - "backend/medusa-config.ts"
       - "backend/package.json"

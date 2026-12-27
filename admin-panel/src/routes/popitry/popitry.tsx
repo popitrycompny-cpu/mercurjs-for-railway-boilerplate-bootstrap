@@ -6,6 +6,7 @@ import { backendUrl, sdk } from "../../lib/client"
 import { readMercuryHealth } from "../../lib/mercury-health"
 import { visibleRecords, mayManageRecord } from "../../lib/production-records"
 import { layoutPayload, moveWidget, readWidgetLayout } from "../../lib/popitry-web-widget-layout"
+import { readPublicHeroCatalog } from "../../lib/popitry-hero-products"
 import { formatSaveVerification, readPublicSiteSettings, saveSiteSettings, saveThemeSettings } from "../../lib/popitry-settings-save"
 import {
   clearPopitryAdminToken,
@@ -21,6 +22,7 @@ const CUSTOMER_STORE_URL = "https://popitry-plus.popitrycompny.workers.dev/"
 const SELLER_PORTAL_URL = "https://popitry-seller-web.pages.dev"
 const CANVAS_URL = "https://fluttercanvas-studio.pages.dev"
 const PUBLIC_SETTINGS_URL = "https://xakkmdhjsfajsgqbeqdt.supabase.co/functions/v1/popitry-commerce-api/api/settings/public"
+const PUBLIC_PRODUCTS_URL = new URL("../products/public", PUBLIC_SETTINGS_URL).href
 
 const ORIGINAL_WEB_WIDGETS = [
   ["mosaic-1", "Ürün mozaiği 1"], ["store", "Mağaza vitrini"], ["duo-1", "İkili ürün kartı 1"],
@@ -73,6 +75,8 @@ type SiteSettings = {
     showFeaturedProducts?: boolean
     showCategories?: boolean
     showRecentProducts?: boolean
+    heroProductId?: string
+    heroSideProductId?: string
     webAnnouncementText?: string
     webLogoUrl?: string
     webFaviconUrl?: string
@@ -511,6 +515,9 @@ const PopitryControlCenterPage = () => {
   const [webShowFeaturedProducts, setWebShowFeaturedProducts] = useState(true)
   const [webShowCategories, setWebShowCategories] = useState(true)
   const [webShowRecentProducts, setWebShowRecentProducts] = useState(true)
+  const [webHeroProductId, setWebHeroProductId] = useState("")
+  const [webHeroSideProductId, setWebHeroSideProductId] = useState("")
+  const [heroProductPage, setHeroProductPage] = useState(1)
   const [webLayoutBusy, setWebLayoutBusy] = useState(false)
   const [webLayoutMessage, setWebLayoutMessage] = useState("")
   const dragWidget = useRef<string | null>(null)
@@ -544,14 +551,14 @@ const PopitryControlCenterPage = () => {
       type: "popitry-preview-settings",
       homeHeader: { brandName: headerBrandName, searchPlaceholder: headerSearchPlaceholder,
         showFavorites: headerShowFavorites, showNotifications: headerShowNotifications,
-        showCart: headerShowCart, webWidgetOrder, showHero: webShowHero, showFeaturedProducts: webShowFeaturedProducts, showCategories: webShowCategories, showRecentProducts: webShowRecentProducts, webAnnouncementText: announcementText,
+        showCart: headerShowCart, webWidgetOrder, showHero: webShowHero, showFeaturedProducts: webShowFeaturedProducts, showCategories: webShowCategories, showRecentProducts: webShowRecentProducts, heroProductId: webHeroProductId, heroSideProductId: webHeroSideProductId, webAnnouncementText: announcementText,
         webLogoUrl: logoUrl, webFaviconUrl: faviconUrl },
       theme: { primaryColor: themePrimaryColor, secondaryColor: themeSecondaryColor,
         accentColor: themeAccentColor, fontFamily: themeFontFamily, buttonRadius: Number(themeButtonRadius),
         cardRadius: Number(themeCardRadius), darkModeEnabled: themeDarkMode },
     }, new URL(CUSTOMER_STORE_URL).origin)
   }, [headerBrandName, headerSearchPlaceholder, headerShowFavorites, headerShowNotifications, headerShowCart,
-    webWidgetOrder, webShowHero, webShowFeaturedProducts, webShowCategories, webShowRecentProducts, announcementText, logoUrl, faviconUrl, themePrimaryColor, themeSecondaryColor,
+    webWidgetOrder, webShowHero, webShowFeaturedProducts, webShowCategories, webShowRecentProducts, webHeroProductId, webHeroSideProductId, announcementText, logoUrl, faviconUrl, themePrimaryColor, themeSecondaryColor,
     themeAccentColor, themeFontFamily, themeButtonRadius, themeCardRadius, themeDarkMode])
   useEffect(() => {
     if (window.location.hash === "#web-widget-editor") {
@@ -1206,6 +1213,8 @@ const PopitryControlCenterPage = () => {
       setWebShowFeaturedProducts(layout.showFeaturedProducts)
       setWebShowCategories(layout.showCategories)
       setWebShowRecentProducts(layout.showRecentProducts)
+      setWebHeroProductId(layout.heroProductId || "")
+      setWebHeroSideProductId(layout.heroSideProductId || "")
     }
     setSiteDescription(settings.siteDescription || "")
     setAnnouncementText(settings.announcementText || "")
@@ -1403,7 +1412,7 @@ const PopitryControlCenterPage = () => {
       const result = await saveSiteSettings(
         (path, method, body) => adminRequest(path, method, body),
         () => readPublicSiteSettings(PUBLIC_SETTINGS_URL),
-        layoutPayload({ order: webWidgetOrder, showHero: webShowHero, showFeaturedProducts: webShowFeaturedProducts, showCategories: webShowCategories, showRecentProducts: webShowRecentProducts }),
+        layoutPayload({ order: webWidgetOrder, showHero: webShowHero, showFeaturedProducts: webShowFeaturedProducts, showCategories: webShowCategories, showRecentProducts: webShowRecentProducts, heroProductId: webHeroProductId, heroSideProductId: webHeroSideProductId }),
       )
       setWebLayoutMessage(formatSaveVerification(result))
       if (result.adminReadback && result.publicReadback) {
@@ -1423,6 +1432,8 @@ const PopitryControlCenterPage = () => {
     setWebShowFeaturedProducts(layout.showFeaturedProducts)
     setWebShowCategories(layout.showCategories)
     setWebShowRecentProducts(layout.showRecentProducts)
+    setWebHeroProductId(layout.heroProductId || "")
+    setWebHeroSideProductId(layout.heroSideProductId || "")
     setWebOrderTouched(false)
     setWebLayoutMessage("")
   }
@@ -2267,6 +2278,14 @@ const PopitryControlCenterPage = () => {
     }
   }
 
+  const { data: heroCatalog, isPending: heroCatalogLoading, isError: heroCatalogError, refetch: refetchHeroCatalog } = useQuery({
+    queryKey: ["popitry-public-hero-catalog", heroProductPage],
+    enabled: Boolean(adminToken && webShowHero),
+    queryFn: () => readPublicHeroCatalog(PUBLIC_PRODUCTS_URL, heroProductPage),
+    retry: false,
+    staleTime: 15_000,
+  })
+  const heroOptions = heroCatalog?.products || []
   const stats = dashboard?.stats
   const displayedProducts = visibleRecords(liveProducts?.data, "product", includeArchive)
   const displayedStores = visibleRecords(liveStores?.data, "store", includeArchive)
@@ -2506,6 +2525,24 @@ const PopitryControlCenterPage = () => {
             <label className="flex items-center gap-2"><input type="checkbox" checked={webShowCategories} disabled={webLayoutBusy} onChange={(event) => { setWebShowCategories(event.target.checked); setWebOrderTouched(true) }} />Kategori şeridi</label>
             <label className="flex items-center gap-2"><input type="checkbox" checked={webShowRecentProducts} disabled={webLayoutBusy} onChange={(event) => { setWebShowRecentProducts(event.target.checked); setWebOrderTouched(true) }} />Son görüntülenen ürünler</label>
           </div>
+          <div className="rounded-md border p-3 flex flex-col gap-2">
+            <Heading level="h3">Vitrindeki ürünleri seç</Heading>
+            <Text size="xsmall" className="text-ui-fg-subtle">Yalnızca müşteri mağazasına açık, stokta olan gerçek ürünler. Otomatik seçim geçerli bir katalog ürünü kullanır; elle seçilen ürün yayından kalkarsa otomatik seçime dönülür.</Text>
+            {heroCatalogLoading && webShowHero ? <Text size="small">Katalog yükleniyor…</Text> : null}
+            {heroCatalogError ? <div className="flex items-center gap-2"><Text size="small" className="text-ui-fg-error">Katalog alınamadı.</Text><Button size="small" variant="secondary" onClick={() => refetchHeroCatalog()}>Tekrar dene</Button></div> : null}
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              {([["Ana vitrin ürünü", webHeroProductId, setWebHeroProductId], ["Yan vitrin ürünü", webHeroSideProductId, setWebHeroSideProductId]] as const).map(([label, value, setValue]) => (
+                <label key={label} className="flex flex-col gap-1 text-sm">{label}
+                  <select value={value} disabled={webLayoutBusy || !webShowHero || heroCatalogLoading || heroCatalogError} onChange={event => { setValue(event.target.value); setWebOrderTouched(true) }} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3">
+                    <option value="">Otomatik (gerçek katalog)</option>
+                    {value && !heroOptions.some(product => product.id === value) ? <option value={value}>Kayıtlı seçim (bu katalog sayfasında yok): {value}</option> : null}
+                    {heroOptions.map(product => <option value={product.id} key={product.id}>{product.name} · {formatMoney(product.price)}</option>)}
+                  </select>
+                </label>
+              ))}
+            </div>
+            <div className="flex items-center gap-2"><Button size="small" variant="secondary" disabled={heroProductPage <= 1 || heroCatalogLoading} onClick={() => setHeroProductPage(p => p - 1)}>Önceki</Button><Text size="small">Sayfa {heroProductPage}</Text><Button size="small" variant="secondary" disabled={!heroCatalog?.hasNext || heroCatalogLoading} onClick={() => setHeroProductPage(p => p + 1)}>Sonraki</Button></div>
+          </div>
           <Text size="xsmall" className="text-ui-fg-subtle">{webOrderTouched ? "Yayımlanmamış düzen değişiklikleri var." : "Kayıtlı düzen gösteriliyor."} Kampanya içeriği Banner yönetiminden, ürünler gerçek katalogdan gelir.</Text>
           <Text size="small" weight="plus">İsteğe bağlı ek widget’lar</Text>
           {webWidgetOrder.length === 0 ? <Text size="xsmall" className="text-ui-fg-subtle">Kaynak tasarımda ek widget yok. Aşağıdan seçip ekleyebilirsin.</Text> : null}
@@ -2528,7 +2565,7 @@ const PopitryControlCenterPage = () => {
             {ORIGINAL_WEB_WIDGETS.filter(([id]) => !webWidgetOrder.includes(id)).map(([id, label]) => (
               <Button key={id} size="small" variant="secondary" disabled={webLayoutBusy} onClick={() => { setWebWidgetOrder((current) => [...current, id]); setWebOrderTouched(true) }}>+ {label}</Button>
             ))}
-            <Button size="small" variant="secondary" disabled={webLayoutBusy} onClick={() => { setWebWidgetOrder([]); setWebShowHero(true); setWebShowFeaturedProducts(true); setWebShowCategories(true); setWebShowRecentProducts(true); setWebOrderTouched(true) }}>Kaynak düzenini geri getir</Button>
+            <Button size="small" variant="secondary" disabled={webLayoutBusy} onClick={() => { setWebWidgetOrder([]); setWebShowHero(true); setWebShowFeaturedProducts(true); setWebShowCategories(true); setWebShowRecentProducts(true); setWebHeroProductId(""); setWebHeroSideProductId(""); setWebOrderTouched(true) }}>Kaynak düzenini geri getir</Button>
           </div>
           <div className="flex flex-wrap gap-2">
             <Button size="small" variant="secondary" onClick={() => { setWebPreviewConnected(false); setWebPreviewOpen((open) => !open) }}>{webPreviewOpen ? "Önizlemeyi kapat" : "Taslağı gerçek arayüzde önizle"}</Button>

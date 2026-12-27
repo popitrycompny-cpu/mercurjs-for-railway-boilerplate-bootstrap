@@ -160,3 +160,14 @@ test("category and recent visibility must match administered and public readback
   assert.equal(stale.publicReadback,false)
   assert.ok(stale.mismatches.includes('homeHeader.showCategories'))
 })
+
+test("hero product selections persist by real ID and stale customer readback is not reported verified", async t => {
+  const db = await isolatedSettings(t)
+  const payload = { homeHeader: {heroProductId:'prod-a',heroSideProductId:'prod-b'} }
+  const result = await saveSiteSettings(db.request, db.publicRead, payload)
+  assert.equal(result.adminReadback,true)
+  assert.equal(result.publicReadback,true)
+  const stale=await saveSiteSettings(db.request,async()=>({...await db.publicRead(),homeHeader:{heroProductId:'prod-c',heroSideProductId:'prod-b'}}),payload)
+  assert.equal(stale.publicReadback,false)
+  assert.ok(stale.mismatches.includes('homeHeader.heroProductId'))
+})

@@ -1,0 +1,75 @@
+// Built application smoke test with in-browser fixtures only. No real external requests or writes.
+import assert from 'node:assert/strict'
+import {createServer} from 'node:http'
+import {readFile, mkdir} from 'node:fs/promises'
+import {resolve,extname,sep} from 'node:path'
+import {createRequire} from 'node:module'
+const {chromium}=createRequire('/tmp/popitry-admin-browser/package.json')('playwright')
+const root=resolve('admin-panel/dist')
+const out=resolve('/tmp/popitry-admin-ui')
+await mkdir(out,{recursive:true})
+const types={'.js':'application/javascript','.css':'text/css','.svg':'image/svg+xml','.json':'application/json','.png':'image/png','.woff2':'font/woff2'}
+const server=createServer(async(req,res)=>{
+  const path=resolve(root,'.'+new URL(req.url,'http://127.0.0.1').pathname)
+  if(path!==root&&!path.startsWith(root+sep)){res.writeHead(404);res.end();return}
+  try{const bytes=await readFile(path);res.writeHead(200,{'content-type':types[extname(path)]||'text/html'});res.end(bytes)}
+  catch{res.writeHead(200,{'content-type':'text/html'});res.end(await readFile(resolve(root,'index.html')))}
+})
+await new Promise(ok=>server.listen(0,'127.0.0.1',ok))
+const origin='http://127.0.0.1:'+server.address().port
+const browser=await chromium.launch({headless:true,args:['--no-sandbox']})
+const user={id:'fixture-admin',email:'fixture@example.invalid',first_name:'Test',last_name:'Admin',role:'super_admin'}
+const store={id:'fixture-store',name:'Fixture Store',supported_currencies:[],supported_locales:[],default_sales_channel_id:null,default_region_id:null}
+const fixture=(url,method)=>{
+ const p=url.pathname
+ if(p==='/health')return [200,{status:'ok',service:'fixture-only',timestamp:'2026-12-28T00:00:00Z'}]
+ if(p.endsWith('/admin/users/me'))return [200,{user}]
+ if(/\/admin\/stores?\b/.test(p))return [200,{store,stores:[store],count:1}]
+ if(p.includes('/functions/v1/')){
+   if(p.endsWith('/api/dashboard/stats'))return [200,{stats:{totalProducts:0,totalOrders:0,totalCustomers:0,totalStores:0,totalUsers:0,totalRevenue:0,pendingOrders:0,lowStockProducts:0}}]
+   if(p.endsWith('/api/settings')||p.endsWith('/api/settings/public'))return [200,{settings:{siteName:'Fixture',homeHeader:{brandName:'Fixture'}},data:{siteName:'Fixture',homeHeader:{brandName:'Fixture'}}}]
+   if(p.endsWith('/api/auth/me'))return [200,{user:{...user,status:'active',isActive:true,isBanned:false}}]
+   // Other API states deliberately unavailable, not simulated as successful records.
+   return [503,{message:'Isolated fixture: unavailable'}]
+ }
+ return [200,{user,store,stores:[store],count:0,notifications:[],regions:[],sales_channels:[],plugins:[],currencies:[],locales:[]}]
+}
+const sections=[['Genel bakış','overview'],['Siteyi düzenle','site'],['Satıcılar ve ürünler','catalog'],['Sipariş ve finans','orders'],['Sistem ve güvenlik','system'],['Geliştir ve yayınla','develop']]
+try{
+ for(const width of [390,768,1440]){
+   const context=await browser.newContext({viewport:{width,height:950},serviceWorkers:'block'})
+   const page=await context.newPage(), errors=[], actualWrites=[]
+   page.on('pageerror',e=>errors.push(e.message))
+   await page.addInitScript(()=>{localStorage.setItem('popitry_adminium_sso_session',JSON.stringify({token:'isolated-fixture-token',expiresAt:Date.now()+3600000}))})
+   await page.route('**/*',async route=>{
+     const req=route.request(),url=new URL(req.url())
+     if(url.origin===origin && !url.pathname.startsWith('/api/'))return route.continue()
+     const method=req.method()
+     const headers={'content-type':'application/json','access-control-allow-origin':origin,'access-control-allow-credentials':'true','access-control-allow-headers':req.headers()['access-control-request-headers']||'authorization,content-type,apikey,x-publishable-api-key','access-control-allow-methods':'GET,OPTIONS'}
+     if(method==='OPTIONS')return route.fulfill({status:204,headers})
+     if(method!=='GET' && method!=='HEAD'){actualWrites.push(method+' '+url.pathname);return route.fulfill({status:403,headers,body:'{"message":"Blocked fixture write"}'})}
+     // No external request is ever continued.
+     const [status,data]=fixture(url,method);return route.fulfill({status,headers,body:JSON.stringify(data)})
+   })
+   await page.goto(origin,{waitUntil:'domcontentloaded'})
+   const nav=page.getByRole('navigation',{name:'Popitry çalışma alanları'})
+   await nav.waitFor({timeout:25000})
+   for(const [label,id] of sections){
+     await nav.getByRole('link',{name:new RegExp(label)}).click()
+     await page.locator('[data-workspace="'+id+'"]').waitFor({state:'visible'})
+     assert.equal(await page.locator('[data-workspace]:visible').count(),1)
+     assert.equal(await nav.locator('[aria-current="page"]').count(),1)
+     const box=await nav.boundingBox();assert.ok(box&&box.width<=width&&box.x>=0&&box.x+box.width<=width+2,'navigation must fit viewport '+width)
+     await nav.scrollIntoViewIfNeeded()
+     await page.screenshot({path:out+'/'+width+'-'+id+'.png'})
+   }
+   await page.goto(origin+'/popitry#web-widget-editor',{waitUntil:'domcontentloaded'})
+   await page.locator('#web-widget-editor').waitFor({state:'visible',timeout:20000})
+   assert.equal(await page.locator('[data-workspace]:visible').count(),1)
+   assert.equal(await page.locator('[data-workspace="site"]').isVisible(),true)
+   assert.equal(actualWrites.length,0,'no writer request expected in fixture navigation')
+   assert.deepEqual(errors,[])
+   console.log(width+'px: six workspace routes verified; direct editor deep link verified; no writes, external calls or page errors')
+   await context.close()
+ }
+}finally{await browser.close();server.close()}

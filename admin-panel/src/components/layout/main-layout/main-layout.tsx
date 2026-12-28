@@ -34,6 +34,8 @@ import { useExtension } from "../../../providers/extension-provider";
 import { useSearch } from "../../../providers/search-provider";
 import { UserMenu } from "../user-menu";
 import { useDocumentDirection } from "../../../hooks/use-document-direction";
+import { POPITRY_WORKSPACES, popitryWorkspaceForHash } from "../../../lib/popitry-admin-workspaces";
+import { useSidebar } from "../../../providers/sidebar-provider";
 
 export const MainLayout = () => {
   return (
@@ -56,9 +58,7 @@ const MainSidebar = () => {
         <div className="flex flex-1 flex-col justify-between">
           <div className="flex flex-1 flex-col">
             <CoreRouteSection />
-            <ExtensionRouteSection />
           </div>
-          <UtilitySection />
         </div>
         <div className="bg-ui-bg-subtle sticky bottom-0">
           <UserSection />
@@ -370,6 +370,9 @@ const CoreRouteSection = () => {
   const coreRoutes = useCoreRoutes();
   const location = useLocation();
   const isTechnical = location.pathname !== "/" && !location.pathname.startsWith("/popitry");
+  const { mobile, toggle } = useSidebar();
+  const active = location.pathname === "/popitry" || location.pathname === "/popitry/" ? popitryWorkspaceForHash(location.hash) : location.pathname.startsWith("/popitry/editor") ? "site" : null;
+  const primaryIcons = { overview: <SquaresPlus />, orders: <ShoppingCart />, catalog: <Tag />, site: <BuildingStorefront />, system: <CogSixTooth />, develop: <BottomToTop /> };
 
   const { getMenu } = useExtension();
 
@@ -386,15 +389,25 @@ const CoreRouteSection = () => {
 
   return (
     <nav className="flex flex-col gap-y-1 py-3">
-      <Searchbar />
-      {coreRoutes.filter(route => route.to.startsWith("/popitry")).map(route => <NavItem key={route.to} {...route} />)}
+      <nav aria-label="Popitry çalışma alanları" className="flex flex-col gap-1 px-3">
+        {POPITRY_WORKSPACES.map(item => (
+          <Link key={item.id} to={{ pathname: "/popitry", hash: item.hash }} aria-current={active === item.id ? "page" : undefined}
+            onClick={() => { if (mobile) toggle("mobile") }}
+            className={clx("flex items-center gap-2 rounded-md px-2 py-2 text-sm font-medium outline-none focus-visible:shadow-borders-focus", active === item.id ? "bg-ui-bg-base text-ui-fg-base shadow-elevation-card-rest" : "text-ui-fg-subtle hover:bg-ui-bg-subtle-hover")}>
+            <span className="flex size-5 items-center justify-center text-ui-fg-muted" aria-hidden="true">{primaryIcons[item.id]}</span><span>{item.label}</span>
+          </Link>
+        ))}
+      </nav>
       <RadixCollapsible.Root key={String(isTechnical)} defaultOpen={isTechnical}>
         <RadixCollapsible.Trigger className="flex w-full items-center justify-between rounded-md px-4 py-2 text-start text-xs text-ui-fg-subtle hover:bg-ui-bg-subtle">
-          Teknik altyapı menüsü <ChevronDownMini />
+          Gelişmiş sistem araçları <ChevronDownMini />
         </RadixCollapsible.Trigger>
         <RadixCollapsible.Content>
           <Text size="xsmall" className="mx-4 mb-2 text-ui-fg-muted">Mevcut Medusa altyapı ekranları; Popitry üretim verileri için merkezi paneli kullan.</Text>
-          {coreRoutes.filter(route => !route.to.startsWith("/popitry")).map(route => <NavItem key={route.to} {...route} />)}
+          <Searchbar />
+          {coreRoutes.filter(route => route.to !== "/popitry").map(route => <NavItem key={route.to} {...route} />)}
+          <ExtensionRouteSection />
+          <UtilitySection />
         </RadixCollapsible.Content>
       </RadixCollapsible.Root>
     </nav>
@@ -417,7 +430,7 @@ const ExtensionRouteSection = () => {
         <Divider variant="dashed" />
       </div>
       <div className="flex flex-col gap-y-1 py-3">
-        <RadixCollapsible.Root defaultOpen>
+        <RadixCollapsible.Root defaultOpen={false}>
           <div className="px-4">
             <RadixCollapsible.Trigger asChild className="group/trigger">
               <button className="text-ui-fg-subtle flex w-full items-center justify-between px-2">

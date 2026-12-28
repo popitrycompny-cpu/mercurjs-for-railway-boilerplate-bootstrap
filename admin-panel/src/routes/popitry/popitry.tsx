@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 
 import { backendUrl, sdk } from "../../lib/client"
 import { readMercuryHealth } from "../../lib/mercury-health"
+import { readFinanceSnapshot, formatExactFinanceAmount } from "../../lib/popitry-finance-summary"
 import { visibleRecords, mayManageRecord } from "../../lib/production-records"
 import { layoutPayload, moveWidget, readWidgetLayout } from "../../lib/popitry-web-widget-layout"
 import { getPlusWidgetOrder, loadPlusWidgetLayout, publishPlusWidgetOrder, readPublishedPlusLayout } from "../../lib/popitry-plus-layout"
@@ -173,23 +174,6 @@ type SecurityStatsResponse = {
     blockedIpCount: number
     activeSessions: number
     securityEvents: number
-  }
-}
-
-type FinanceSummaryResponse = {
-  success?: boolean
-  summary: {
-    orderRevenueByCurrency: Record<string, number>
-    financeGrossByCurrency: Record<string, number>
-    commissionsByCurrency: Record<string, number>
-    sellerNetByCurrency: Record<string, number>
-    pendingPayoutByCurrency: Record<string, number>
-    paidPayoutByCurrency: Record<string, number>
-    paidOrderCount: number
-    financeRecordCount: number
-    ledgerEntryCount: number
-    payoutRequestCount: number
-    pendingPayoutCount: number
   }
 }
 
@@ -1039,7 +1023,11 @@ const PopitryControlCenterPage = () => {
   } = useQuery({
     queryKey: ["popitry-control-center", "finance", adminToken],
     enabled: Boolean(adminToken),
-    queryFn: () => adminRequest<FinanceSummaryResponse>("/api/finance/summary"),
+    queryFn: async () => {
+      const session = adminToken
+      if (!session) throw new Error("Yönetici oturumu gerekli.")
+      return readFinanceSnapshot(await plusAdminRequest(session, "/api/finance/summary", "GET"))
+    },
     staleTime: 30_000,
     refetchInterval: 60_000,
     retry: 1,
@@ -2596,7 +2584,7 @@ const PopitryControlCenterPage = () => {
               <StatCard label="Sipariş" value={formatNumber(stats?.totalOrders)} loading={dashboardLoading} />
               <StatCard label="Müşteri" value={formatNumber(stats?.totalCustomers)} loading={dashboardLoading} />
               <StatCard label="Satıcı mağazası" value={formatNumber(stats?.totalStores)} loading={dashboardLoading} />
-              <StatCard label="Ödenmiş satış cirosu" value={formatMoney(stats?.totalRevenue)} loading={dashboardLoading} hint="TRY" />
+              <StatCard label="Ödenmiş sipariş" value={!financeError && financeSummary ? formatNumber(financeSummary.paidOrderCount) : "Doğrulanamadı"} loading={financeLoading} hint="Para birimleri finans özetinde ayrı" />
               <StatCard label="Bekleyen sipariş" value={formatNumber(stats?.pendingOrders)} loading={dashboardLoading} />
               <StatCard label="Düşük stoklu ürün" value={formatNumber(stats?.lowStockProducts)} loading={dashboardLoading} />
               <StatCard label="Kayıtlı kullanıcı" value={formatNumber(stats?.totalUsers)} loading={dashboardLoading} />
@@ -3630,18 +3618,35 @@ const PopitryControlCenterPage = () => {
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
           <Container className="flex flex-col gap-y-2">
             <Heading level="h2">Finans özeti</Heading>
-            {financeError ? <Text size="small" className="text-ui-fg-error">Finans verisi alınamadı.</Text> : null}
-            <StatCard label="Ödenen sipariş" value={formatNumber(financeSummary?.summary.paidOrderCount)} loading={financeLoading} />
-            <StatCard label="Finans kayıtları" value={formatNumber(financeSummary?.summary.financeRecordCount)} loading={financeLoading} />
-            <StatCard label="Ödeme talepleri" value={formatNumber(financeSummary?.summary.payoutRequestCount)} loading={financeLoading} />
-            <StatCard label="Bekleyen ödemeler" value={formatNumber(financeSummary?.summary.pendingPayoutCount)} loading={financeLoading} />
-            {!financeLoading && financeSummary?.summary.orderRevenueByCurrency ? (
-              <div className="flex flex-wrap gap-2">
-                {Object.entries(financeSummary.summary.orderRevenueByCurrency).map(([currency, value]) => (
-                  <Badge key={currency} color="green">{currency}: {Number(value).toLocaleString("tr-TR")}</Badge>
-                ))}
-              </div>
-            ) : null}
+            {financeError ? <Text size="small" className="text-ui-fg-error">Finans özeti doğrulanamadı; tutar veya kayıt sayısı gösterilmiyor.</Text> : null}
+            {financeLoading ? <Skeleton className="h-24" /> : null}
+            {!financeError && financeSummary ? <>
+              <StatCard label="Ödenen sipariş" value={formatNumber(financeSummary.paidOrderCount)} loading={false} />
+              <StatCard label="Finans kayıtları" value={formatNumber(financeSummary.financeRecordCount)} loading={false} />
+              <StatCard label="Muhasebe kayıtları" value={formatNumber(financeSummary.ledgerEntryCount)} loading={false} />
+              <StatCard label="Ödeme talepleri" value={formatNumber(financeSummary.payoutRequestCount)} loading={false} />
+              <StatCard label="Bekleyen satıcı ödemeleri" value={formatNumber(financeSummary.pendingPayoutCount)} loading={false} />
+              <StatCard label="Tamamlanan iadeler" value={formatNumber(financeSummary.succeededRefundCount)} loading={false} />
+              <StatCard label="Bekleyen iadeler" value={formatNumber(financeSummary.pendingRefundCount)} loading={false} />
+              {([
+                ["Ödenmiş sipariş tutarı (iade öncesi)", financeSummary.orderRevenueByCurrency],
+                ["Kayıtlı finans brüt tutarı", financeSummary.financeGrossByCurrency],
+                ["Kayıtlı komisyon", financeSummary.commissionsByCurrency],
+                ["Kayıtlı satıcı neti", financeSummary.sellerNetByCurrency],
+                ["Bekleyen satıcı ödemesi", financeSummary.pendingPayoutByCurrency],
+                ["Ödenmiş satıcı ödemesi", financeSummary.paidPayoutByCurrency],
+                ["Doğrulanmış tamamlanan iade", financeSummary.succeededRefundByCurrency],
+              ] as const).map(([label, amounts]) => <div key={label} className="flex flex-col gap-1 border-t pt-2">
+                <Text size="xsmall" weight="plus">{label}</Text>
+                <div className="flex flex-wrap gap-2">
+                  {Object.entries(amounts).map(([currency,value]) => <Badge key={currency} color="grey">{currency}: {formatExactFinanceAmount(value)}</Badge>)}
+                  {!Object.keys(amounts).length ? <Text size="xsmall" className="text-ui-fg-muted">Doğrulanmış tutar kaydı yok.</Text> : null}
+                </div>
+              </div>)}
+              {(financeSummary.paidOrderUnverifiedCount || financeSummary.paidClosedOrderCount || financeSummary.financeUnverifiedCount || financeSummary.payoutUnverifiedCount || financeSummary.refundUnverifiedCount) > 0 ?
+                <Text size="small" className="text-ui-fg-error">Kontrol gereken kayıtlar: ödenmiş sipariş {financeSummary.paidOrderUnverifiedCount}, kapanmış ödenmiş sipariş {financeSummary.paidClosedOrderCount}, finans {financeSummary.financeUnverifiedCount}, satıcı ödemesi {financeSummary.payoutUnverifiedCount}, iade {financeSummary.refundUnverifiedCount}. Doğrulanamayan tutarlar toplama eklenmedi.</Text> : null}
+              <Text size="xsmall" className="text-ui-fg-muted">Para birimleri ayrı; kayıtlı tutarlar net kâr veya banka bakiyesi değildir. Veri zamanı: {formatDate(financeSummary.asOf)}</Text>
+            </> : null}
           </Container>
 
           <Container className="flex flex-col gap-y-2">

@@ -6,6 +6,7 @@ import { Link, useLocation } from "react-router-dom"
 import { POPITRY_WORKSPACES, POPITRY_TASKS, popitryTaskForHash, popitryWorkspaceForHash } from "../../lib/popitry-admin-workspaces"
 import type { PopitryWorkspace } from "../../lib/popitry-admin-workspaces"
 import { OperationDirectory } from "./operation-directory"
+import { ReleaseStatusPanel } from "./release-status-panel"
 
 import { backendUrl, sdk } from "../../lib/client"
 import { describePopiReadiness, requirePopiSave, describePopiTest, requirePopiReply } from "../../lib/popi-ai-readiness"
@@ -3802,15 +3803,16 @@ const PopitryControlCenterPage = () => {
       <WorkspacePane id="develop" active={activeWorkspace}>
         <Container id="develop" className="flex min-w-0 flex-col gap-y-3">
           <Heading level="h2">Geliştir ve yayınla</Heading>
-          <Text size="small" className="text-ui-fg-subtle">Kod, test, canlı sürüm ve dağıtım yönetimi için mevcut hizmetlere git. Bu ekrandan canlıya alma veya geri alma henüz bağlı değil.</Text>
+          <Text size="small" className="text-ui-fg-subtle">Kod ve yayın durumuna bak. Bu ekrandan canlıya alma veya geri alma henüz bağlı değil.</Text>
           <Badge color="grey">Yayın API bağlantısı doğrulanmadı</Badge>
-          <div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2">
+          <ReleaseStatusPanel />
+          <details className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">Sağlayıcı panoları</summary><div className="mt-3 grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2">
             <LinkCard title="Müşteri mağazası · GitHub" description="Kaynak, dallar, PR ve test sonuçları. Canlı sürüm için ayrıca dağıtımı doğrula." href="https://github.com/popitrycompny-cpu/popitry-plus" action="Depoyu aç" />
             <LinkCard title="Commerce · GitHub" description="Sipariş, stok, finans, müşteri ve satıcı iş mantığı." href="https://github.com/popitrycompny-cpu/popitry-ecommerce" action="Depoyu aç" />
             <LinkCard title="Popitry yönetim · GitHub" description="Yönetim paneli ve mevcut altyapı kaynakları." href="https://github.com/popitrycompny-cpu/mercurjs-for-railway-boilerplate-bootstrap" action="Depoyu aç" />
             <LinkCard title="Cloudflare yayını" description="Mağaza ve yönetim arayüzü dağıtım panosu. Bu bağlantı yayının başarılı olduğunu kanıtlamaz." href="https://dash.cloudflare.com/" action="Cloudflare’ı aç" />
             <LinkCard title="Render backend" description="Mevcut API derleme ve yayın durumu; canlı sürümü sağlayıcıda doğrula." href="https://dashboard.render.com/web/srv-dcfagbl6e07s73c3vs30" action="Render’ı aç" />
-          </div>
+          </div></details>
           <details className="rounded-lg border p-3">
             <summary className="cursor-pointer text-sm font-medium">Güvenli yayın yönetimi için eksikler</summary>
             <Text size="small" className="mt-2 text-ui-fg-subtle">GitHub, Cloudflare ve Render işlemleri için doğrulanmış sunucu bağlantıları, ayrı rol kontrolleri, test sonucu, sürüm onayı ve denetim kaydı gerekir. Ham SQL, terminal veya erişim anahtarları bu ekrana taşınmaz. Oracle geçişi planlanabilir; şu anda canlı altyapı değiştirilmedi.</Text>

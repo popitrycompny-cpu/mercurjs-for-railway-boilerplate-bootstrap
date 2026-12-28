@@ -43,7 +43,7 @@ export const POPITRY_OPERATION_GROUPS: readonly PopitryOperationGroup[] = [
     {id:"talkjs",label:"Satıcı mesajları / TalkJS",target:"/messages",status:"not-connected",keywords:"mesaj sohbet talkjs",note:"Mesaj servisi yapılandırmasının güncel erişimi doğrulanmadı."},
   ]},
   { name: "Geliştirme ve yayın", operations: [
-    {id:"release",label:"GitHub, Cloudflare ve Render yayın panoları",target:"#develop",status:"verify",keywords:"github cloudflare render kod commit branch pr test ci deployment",note:"Sağlayıcı panolarına mevcut bağlantılar."},
+    {id:"release",label:"Sürüm durumu ve sağlayıcı panoları",target:"#develop",status:"verify",keywords:"github cloudflare render kod commit branch pr test ci deployment",note:"Salt okunur GitHub ana dal/PR/CI ve canlı HTTP erişimi; dağıtım kimliği ayrıca doğrulanmalı."},
     {id:"release-write",label:"Panel içinden kod yayınla ve geri al",target:"#develop",status:"not-connected",keywords:"deploy yayın rollback geri al kod pr",note:"Doğrulanmış sağlayıcı bağlantısı ve denetimli yayın yetkisi henüz etkin değil."},
   ]},
   { name: "Gelişmiş altyapı (ayrı veri kaynağı)", operations: [

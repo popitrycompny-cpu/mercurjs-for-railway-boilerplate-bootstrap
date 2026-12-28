@@ -8,6 +8,9 @@ import { readFinanceSnapshot, formatExactFinanceAmount } from "../../lib/popitry
 import { readDashboardSnapshot, readAnalyticsSnapshot } from "../../lib/popitry-admin-metrics"
 import { PopitryFinanceRecords } from "../../components/popitry-finance-records"
 import { readSecurityOverview, readStaffOverview, readStaffPreview } from "../../lib/popitry-security-overview"
+import { ORDER_FILTERS, orderPagePath, readOrderPage, permittedOrderTransitions, verifiedOrderStatusChange, verifiedCashOnDeliveryConfirmation } from "../../lib/popitry-admin-orders"
+import type { AdminOrder } from "../../lib/popitry-admin-orders"
+import { PopitryOrderDetails } from "../../components/popitry-order-details"
 import { visibleRecords, mayManageRecord } from "../../lib/production-records"
 import { layoutPayload, moveWidget, readWidgetLayout } from "../../lib/popitry-web-widget-layout"
 import { getPlusWidgetOrder, loadPlusWidgetLayout, publishPlusWidgetOrder, readPublishedPlusLayout } from "../../lib/popitry-plus-layout"
@@ -214,27 +217,6 @@ type LiveProduct = {
   imageUrl?: string
   store_id?: string
   category?: string
-  isDemo?: boolean
-}
-
-type LiveOrder = {
-  _id: string
-  id?: string
-  orderNumber?: string
-  order_number?: string
-  userName?: string
-  userEmail?: string
-  totalAmount?: number
-  total?: number
-  currency?: string
-  status: string
-  paymentStatus?: string
-  payment_status?: string
-  paymentMethod?: string
-  createdAt?: string
-  created_at?: string
-  carrier?: string
-  trackingNumber?: string
   isDemo?: boolean
 }
 
@@ -638,8 +620,13 @@ const PopitryControlCenterPage = () => {
   const [productSaveBusy, setProductSaveBusy] = useState(false)
   const [productMessage, setProductMessage] = useState("")
   const [orderStatusDrafts, setOrderStatusDrafts] = useState<Record<string, string>>({})
-  const [orderCarrier, setOrderCarrier] = useState("")
-  const [orderTracking, setOrderTracking] = useState("")
+  const [orderShippingDrafts,setOrderShippingDrafts]=useState<Record<string,{carrier:string;tracking:string}>>({})
+  const [orderPage,setOrderPage]=useState(1)
+  const [orderSearch,setOrderSearch]=useState("")
+  const [orderAppliedSearch,setOrderAppliedSearch]=useState("")
+  const [orderFilter,setOrderFilter]=useState("")
+  const [orderDetailId,setOrderDetailId]=useState("")
+  useEffect(()=>{setOrderPage(1);setOrderSearch("");setOrderAppliedSearch("");setOrderFilter("");setOrderDetailId("");setOrderStatusDrafts({});setOrderShippingDrafts({});setOrderSaveBusyId("")},[adminToken])
   const [orderSaveBusyId, setOrderSaveBusyId] = useState("")
   const [commerceMessage, setCommerceMessage] = useState("")
   const [bannerTitle, setBannerTitle] = useState("")
@@ -748,7 +735,7 @@ const PopitryControlCenterPage = () => {
 
   // Use only the current existing Mercury session; a delayed response must
   // not clear a different session or trigger a subsequent publication.
-  async function plusAdminRequest(session: string, endpoint: string, method: "GET" | "POST", body?: unknown): Promise<unknown> {
+  async function plusAdminRequest(session: string, endpoint: string, method: "GET" | "POST" | "PUT", body?: unknown): Promise<unknown> {
     const current = () => plusTokenRef.current === session && getPopitryAdminToken() === session
     if (!current()) throw new Error("Yönetici oturumu değişti.")
     const response = await fetch(ADMINIUM_FUNCTION_URL + endpoint, {
@@ -1037,9 +1024,13 @@ const PopitryControlCenterPage = () => {
     isError: liveOrdersError,
     refetch: refetchLiveOrders,
   } = useQuery({
-    queryKey: ["popitry-control-center", "live-orders", adminToken],
+    queryKey: ["popitry-control-center", "live-orders", adminToken, orderPage, orderAppliedSearch, orderFilter],
     enabled: Boolean(adminToken),
-    queryFn: () => adminRequest<EntityListResponse<LiveOrder>>("/api/orders?limit=12&page=1"),
+    queryFn: async () => {
+      const session=adminToken
+      if (!session) throw new Error("Yönetici oturumu gerekli.")
+      return readOrderPage(await plusAdminRequest(session, orderPagePath(orderPage,orderAppliedSearch,orderFilter), "GET"),orderPage,12,orderFilter)
+    },
     staleTime: 20_000,
     refetchInterval: 60_000,
     retry: 1,
@@ -1801,53 +1792,42 @@ const PopitryControlCenterPage = () => {
     }
   }
 
-  const updateLiveOrder = async (order: LiveOrder) => {
-    if (!mayManageRecord(order)) return
-    const id = order._id || order.id || ""
-    const status = orderStatusDrafts[id] || order.status
-    if (!id || status === order.status) return
-    if (status === "shipped" && (!orderCarrier.trim() || !orderTracking.trim())) {
-      setCommerceMessage("Kargoya verme için kargo firması ve takip numarası gerekli.")
-      return
-    }
-    if (!window.confirm(`Sipariş ${order.orderNumber || order.order_number || id} durumunu "${status}" yap?`)) return
-    setOrderSaveBusyId(id)
-    setCommerceMessage("")
-    try {
-      await adminRequest("/api/orders/" + encodeURIComponent(id) + "/status", "PUT", {
-        status,
-        ...(status === "shipped" ? { carrier: orderCarrier.trim(), trackingNumber: orderTracking.trim() } : {}),
+  const clearOrderDrafts = () => { setOrderDetailId("");setOrderStatusDrafts({});setOrderShippingDrafts({}) }
+  const updateLiveOrder = async (order: AdminOrder) => {
+    const session=adminToken,id=order.id,status=orderStatusDrafts[id]||order.status
+    if(!session||!permittedOrderTransitions(order).includes(status)||!order.updatedAt||liveOrdersError||orderSaveBusyId)return
+    const draft=orderShippingDrafts[id]
+    if(status==="shipped"&&(!draft?.carrier.trim()||!draft?.tracking.trim())){setCommerceMessage("Bu sipariş için kargo firması ve takip numarası gerekli.");return}
+    if(!window.confirm(`Sipariş ${order.orderNumber||id} durumunu "${status}" yap?`))return
+    setOrderSaveBusyId(id);setCommerceMessage("")
+    try{
+      const response=await plusAdminRequest(session,"/api/orders/"+encodeURIComponent(id)+"/status","PUT",{
+        status,expectedStatus:order.status,expectedUpdatedAt:order.updatedAt,
+        ...(status==="shipped"?{carrier:draft.carrier.trim(),trackingNumber:draft.tracking.trim()}:{}),
       })
-      setCommerceMessage("Sipariş durumu gerçek üretim veritabanına kaydedildi.")
-      setOrderStatusDrafts((current) => { const next = { ...current }; delete next[id]; return next })
-      setOrderCarrier("")
-      setOrderTracking("")
-      await Promise.all([refetchLiveOrders(), refetchDashboard(), refetchSalesAnalytics()])
-    } catch (error) {
-      setCommerceMessage(error instanceof Error ? error.message : "Sipariş güncellenemedi.")
-    } finally {
-      setOrderSaveBusyId("")
-    }
+      verifiedOrderStatusChange(response,order,status)
+      setCommerceMessage("Siparişin kaydedilmiş durumu doğrulandı.")
+      setOrderStatusDrafts(prev=>{const next={...prev};delete next[id];return next})
+      setOrderShippingDrafts(prev=>{const next={...prev};delete next[id];return next})
+      setOrderDetailId("")
+      await Promise.all([refetchLiveOrders(),refetchDashboard(),refetchSalesAnalytics()])
+    }catch(error){if(plusTokenRef.current===session)setCommerceMessage(error instanceof Error?error.message:"Sipariş güncellenemedi.")}
+    finally{if(plusTokenRef.current===session)setOrderSaveBusyId("")}
   }
-
-  const confirmCashOnDeliveryPayment = async (order: LiveOrder) => {
-    if (!mayManageRecord(order)) return
-    const id = order._id || order.id || ""
-    const paymentStatus = order.paymentStatus || order.payment_status || ""
-    if (!id || order.paymentMethod !== "cash_on_delivery" || order.status !== "delivered" || paymentStatus !== "pending") return
-    const orderLabel = order.orderNumber || order.order_number || id
-    if (!window.confirm(`${orderLabel} siparişinin kapıda ödeme tutarını tahsil ettiğini onaylıyor musun? Bu işlem siparişin ödeme durumunu tahsil edildi olarak işaretler.`)) return
-    setOrderSaveBusyId(id)
-    setCommerceMessage("")
-    try {
-      await adminRequest("/api/orders/" + encodeURIComponent(id) + "/payment", "PUT", { status: "paid" })
-      setCommerceMessage("Kapıda ödeme tahsilatı onaylandı.")
-      await Promise.all([refetchLiveOrders(), refetchDashboard(), refetchSalesAnalytics()])
-    } catch (error) {
-      setCommerceMessage(error instanceof Error ? error.message : "Ödeme tahsilatı onaylanamadı.")
-    } finally {
-      setOrderSaveBusyId("")
-    }
+  const confirmCashOnDeliveryPayment = async (order:AdminOrder) => {
+    const session=adminToken,id=order.id
+    if(!session||!order.canConfirmCashOnDelivery||!order.updatedAt||liveOrdersError||orderSaveBusyId)return
+    const orderLabel=order.orderNumber||id
+    if(!window.confirm(`${orderLabel} siparişinin kapıda ödeme tutarını tahsil ettiğini onaylıyor musun? Bu işlem ödeme durumunu tahsil edildi olarak işaretler; para transferi yapmaz.`))return
+    setOrderSaveBusyId(id);setCommerceMessage("")
+    try{
+      const response=await plusAdminRequest(session,"/api/orders/"+encodeURIComponent(id)+"/payment","PUT",{status:"paid",expectedStatus:order.status,expectedPaymentStatus:order.paymentStatus,expectedUpdatedAt:order.updatedAt})
+      verifiedCashOnDeliveryConfirmation(response,order)
+      setCommerceMessage("Kapıda ödeme tahsilat kaydı doğrulandı.")
+      setOrderDetailId("")
+      await Promise.all([refetchLiveOrders(),refetchDashboard(),refetchSalesAnalytics(),refetchFinance()])
+    }catch(error){if(plusTokenRef.current===session)setCommerceMessage(error instanceof Error?error.message:"Ödeme tahsilatı onaylanamadı.")}
+    finally{if(plusTokenRef.current===session)setOrderSaveBusyId("")}
   }
   const openStoreEditor = (store: LiveStore) => {
     if (!mayManageRecord(store)) return
@@ -2430,7 +2410,8 @@ const PopitryControlCenterPage = () => {
   const displayedProducts = visibleRecords(liveProducts?.data, "product", includeArchive)
   const displayedStores = visibleRecords(liveStores?.data, "store", includeArchive)
   const displayedUsers = visibleRecords(liveUsers?.data, "user", includeArchive)
-  const displayedOrders = visibleRecords(liveOrders?.data, "order", includeArchive)
+  const displayedOrders = !liveOrdersError && !liveOrdersLoading ? liveOrders?.data || [] : []
+  const selectedOrder=displayedOrders.find(o=>o.id===orderDetailId)
   const displayedReviews = visibleRecords(liveReviews?.data, "review", includeArchive)
   const selectableStores = (liveStores?.data || []).filter(store => mayManageRecord(store) && (visibleRecords([store], "store", false).length > 0 || (productEditId && (store._id || store.id) === productStoreId)))
 
@@ -3091,37 +3072,44 @@ const PopitryControlCenterPage = () => {
           </div>
           <Button size="small" variant="secondary" onClick={() => refetchLiveOrders()}>Yenile</Button>
         </div>
-        {liveOrdersError ? <Text size="small" className="text-ui-fg-error">Popitry sipariş API'si yanıt vermedi.</Text> : null}
+        {liveOrdersError ? <Text size="small" className="text-ui-fg-error">Sipariş kayıtları doğrulanamadı; eski veya tahmini kayıtlar gösterilmiyor.</Text> : null}
         <div className="rounded-lg border p-3 flex flex-col gap-y-3">
-          <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-            <input value={orderCarrier} onChange={(event) => setOrderCarrier(event.target.value)} maxLength={120} placeholder="Kargo firması (kargoya verirken)" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
-            <input value={orderTracking} onChange={(event) => setOrderTracking(event.target.value)} maxLength={120} placeholder="Takip numarası (kargoya verirken)" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
-          </div>
-          {liveOrdersLoading ? <Skeleton className="h-20 w-full" /> : (
-            <div className="flex flex-col gap-y-2">
-              {displayedOrders.map((order) => {
-                const id = order._id || order.id || ""
-                return (
-                  <div key={id} className="flex flex-wrap items-center gap-3 border-b pb-3">
+          <form className="flex flex-wrap items-end gap-2" onSubmit={e=>{e.preventDefault();clearOrderDrafts();setOrderPage(1);setOrderAppliedSearch(orderSearch.trim())}}>
+            <label className="flex flex-col gap-1"><Text size="xsmall">Sipariş numarası veya kimliği</Text><input type="search" value={orderSearch} onChange={e=>setOrderSearch(e.target.value)} maxLength={120} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base rounded-md border px-3 py-2" /></label>
+            <label className="flex flex-col gap-1"><Text size="xsmall">Sipariş durumu</Text><select value={orderFilter} onChange={e=>{clearOrderDrafts();setOrderPage(1);setOrderFilter(e.target.value)}} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base rounded-md border px-3 py-2">{ORDER_FILTERS.map(value=><option key={value} value={value}>{value||"Tüm durumlar"}</option>)}</select></label>
+            <Button size="small" variant="secondary" type="submit">Ara</Button>
+          </form>
+          {liveOrdersLoading ? <Skeleton className="h-20 w-full" /> : !liveOrdersError&&liveOrders ? (
+            <div className="flex flex-col gap-y-3">
+              <Text size="xsmall" className="text-ui-fg-muted">{liveOrders.total.toLocaleString("tr-TR")} doğrulanmış sipariş · sayfa {liveOrders.page}/{liveOrders.totalPages}</Text>
+              {displayedOrders.map(order=>{
+                const id=order.id,transitions=permittedOrderTransitions(order),draft=orderStatusDrafts[id]||order.status,shipping=orderShippingDrafts[id]||{carrier:"",tracking:""}
+                return <div key={id} className="flex flex-col gap-2 border-b pb-3">
+                  <div className="flex flex-wrap items-center gap-3">
                     <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2"><Text size="small" weight="plus">{order.orderNumber || order.order_number || id}</Text>{order.isDemo ? <Badge color="orange">Test · salt okunur</Badge> : null}</div>
-                      <Text size="xsmall" className="text-ui-fg-subtle">{order.userName || order.userEmail || "Müşteri belirtilmemiş"} · {formatMoney(Number(order.totalAmount ?? order.total))} {order.currency || "TRY"}</Text>
-                      <Text size="xsmall" className="text-ui-fg-muted">Ödeme: {order.paymentStatus || order.payment_status || "bilinmiyor"} · Sipariş: {order.status}</Text>
+                      <Text size="small" weight="plus">{order.orderNumber||id}</Text>
+                      <Text size="xsmall" className="text-ui-fg-subtle">{order.totalAmount!==null&&order.currency!==null?order.currency+": "+formatExactFinanceAmount(order.totalAmount):"Tutar doğrulanamadı"} · {order.itemCount} kalem · {order.sellerCount} satıcı · {order.shipmentCount} kargo</Text>
+                      <Text size="xsmall" className="text-ui-fg-muted">Ödeme: {order.paymentStatus||"bilinmiyor"} · Sipariş: {order.status}</Text>
+                      {(order.unknownSellerLineCount||order.unknownStoreLineCount)>0?<Text size="xsmall" className="text-ui-fg-error">Satıcı veya mağaza bağlantısı eksik; durum değişikliği kapalı.</Text>:null}
+                      {order.sellerCount>1||order.storeCount>1?<Text size="xsmall" className="text-ui-fg-muted">Çok satıcılı/mağazalı sipariş. Kalem bazlı satıcı akışını kullan.</Text>:null}
                     </div>
-                    <select disabled={!mayManageRecord(order)} value={orderStatusDrafts[id] || order.status} onChange={(event) => setOrderStatusDrafts((current) => ({ ...current, [id]: event.target.value }))} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-2 outline-none">
-                      <option value="pending">Bekliyor</option><option value="processing">Hazırlanıyor</option><option value="shipped">Kargoda</option><option value="delivered">Teslim edildi</option><option value="cancelled">İptal</option>
-                    </select>
-                    <Button size="small" variant="secondary" disabled={!mayManageRecord(order) || (orderStatusDrafts[id] || order.status) === order.status || orderSaveBusyId === id} isLoading={orderSaveBusyId === id} onClick={() => updateLiveOrder(order)}>Durumu kaydet</Button>
-                    {order.paymentMethod === "cash_on_delivery" && order.status === "delivered" && (order.paymentStatus || order.payment_status) === "pending" ? (
-                      <Button size="small" variant="secondary" disabled={!mayManageRecord(order) || orderSaveBusyId === id} isLoading={orderSaveBusyId === id} onClick={() => confirmCashOnDeliveryPayment(order)}>Ödeme tahsil edildi</Button>
-                    ) : null}
+                    <Button size="small" variant="secondary" onClick={()=>setOrderDetailId(id)}>Ayrıntı</Button>
+                    {transitions.length>0?<><select aria-label="Sipariş durumu" disabled={Boolean(orderSaveBusyId)} value={draft} onChange={e=>setOrderStatusDrafts(prev=>({...prev,[id]:e.target.value}))} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-2">
+                      <option value={order.status}>{order.status}</option>{transitions.map(status=><option key={status} value={status}>{status}</option>)}
+                    </select><Button size="small" variant="secondary" disabled={!transitions.includes(draft)||Boolean(orderSaveBusyId)} isLoading={orderSaveBusyId===id} onClick={()=>updateLiveOrder(order)}>Durumu kaydet</Button></>:null}
+                    {order.canConfirmCashOnDelivery?<Button size="small" variant="secondary" disabled={Boolean(orderSaveBusyId)} isLoading={orderSaveBusyId===id} onClick={()=>confirmCashOnDeliveryPayment(order)}>Ödeme tahsil edildi</Button>:null}
                   </div>
-                )
+                  {draft==="shipped"&&transitions.includes("shipped")?<div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+                    <label className="flex flex-col gap-1"><Text size="xsmall">Bu siparişin kargo firması</Text><input value={shipping.carrier} onChange={e=>setOrderShippingDrafts(prev=>({...prev,[id]:{...shipping,carrier:e.target.value}}))} maxLength={120} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3"/></label>
+                    <label className="flex flex-col gap-1"><Text size="xsmall">Bu siparişin takip numarası</Text><input value={shipping.tracking} onChange={e=>setOrderShippingDrafts(prev=>({...prev,[id]:{...shipping,tracking:e.target.value}}))} maxLength={120} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3"/></label>
+                  </div>:null}
+                </div>
               })}
-              {!displayedOrders.length ? <Text size="small" className="text-ui-fg-subtle">Henüz sipariş kaydı bulunmuyor.</Text> : null}
-              <Text size="xsmall" className="text-ui-fg-muted">{displayedOrders.length} görünen · API toplamı: {liveOrders?.total ?? "—"} · ilk 12 kayıt içinden</Text>
+              {!displayedOrders.length ? <Text size="small" className="text-ui-fg-subtle">{liveOrders.total===0?"Bu filtreyle eşleşen sipariş yok.":"Bu sayfada kayıt kalmamış; önceki sayfaya dön."}</Text> : null}
+              <div className="flex justify-between gap-2"><Button size="small" variant="secondary" disabled={orderPage<=1} onClick={()=>{clearOrderDrafts();setOrderPage(prev=>prev-1)}}>Önceki</Button><Button size="small" variant="secondary" disabled={orderPage>=liveOrders.totalPages||orderPage>=100000} onClick={()=>{clearOrderDrafts();setOrderPage(prev=>prev+1)}}>Sonraki</Button></div>
+              {adminToken&&selectedOrder?<PopitryOrderDetails key={adminToken+":"+selectedOrder.id+":"+selectedOrder.updatedAt} session={adminToken} order={selectedOrder} request={plusAdminRequest} close={()=>setOrderDetailId("")}/>:null}
             </div>
-          )}
+          ):null}
           {commerceMessage ? <Text size="small" className="text-ui-fg-subtle">{commerceMessage}</Text> : null}
         </div>
       </div>

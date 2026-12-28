@@ -64,8 +64,8 @@ jobs:
           set +e
           pnpm exec tsc --noEmit --pretty false > /tmp/admin-tsc.log 2>&1
           set -e
-          if grep -Eq 'src/(routes/(popitry/|popitry-editor/|login/|messages/|store/store-detail/store-detail.tsx)|lib/(mercury-health|talkjs-configuration|popitry-settings-save|popitry-web-widget-layout|admin-access|production-records|popitry-hero-products|popitry-home-merchandising|popitry-automation-contract)|hooks/api/(messages|users)|components/authentication/protected-route/)' /tmp/admin-tsc.log; then
-            grep -E 'src/(routes/(popitry/|popitry-editor/|login/|messages/|store/store-detail/store-detail.tsx)|lib/(mercury-health|talkjs-configuration|popitry-settings-save|popitry-web-widget-layout|admin-access|production-records|popitry-hero-products|popitry-home-merchandising|popitry-automation-contract)|hooks/api/(messages|users)|components/authentication/protected-route/)' /tmp/admin-tsc.log
+          if grep -Eq 'src/(routes/(popitry/|popitry-editor/|login/|messages/|store/store-detail/store-detail.tsx)|lib/(mercury-health|talkjs-configuration|popitry-settings-save|popitry-web-widget-layout|admin-access|production-records|popitry-hero-products|popitry-home-merchandising|popitry-automation-contract|popitry-admin-workspaces)|hooks/api/(messages|users)|components/(authentication/protected-route/|layout/main-layout/))' /tmp/admin-tsc.log; then
+            grep -E 'src/(routes/(popitry/|popitry-editor/|login/|messages/|store/store-detail/store-detail.tsx)|lib/(mercury-health|talkjs-configuration|popitry-settings-save|popitry-web-widget-layout|admin-access|production-records|popitry-hero-products|popitry-home-merchandising|popitry-automation-contract|popitry-admin-workspaces)|hooks/api/(messages|users)|components/(authentication/protected-route/|layout/main-layout/))' /tmp/admin-tsc.log
             exit 1
           fi
           echo "Popitry control center, connectivity and editor files have no TypeScript diagnostics."
@@ -78,6 +78,24 @@ jobs:
           VITE_MEDUSA_STOREFRONT_URL: https://popitry-customer-web.pages.dev
           VITE_MEDUSA_VENDOR_URL: https://popitry-seller-web.pages.dev
         run: pnpm build
+      - name: Install temporary isolated browser test runner
+        if: github.event_name == 'pull_request'
+        timeout-minutes: 5
+        run: |
+          mkdir -p /tmp/popitry-admin-browser
+          npm --prefix /tmp/popitry-admin-browser install --no-save --no-package-lock playwright@1.62.1
+          /tmp/popitry-admin-browser/node_modules/.bin/playwright install --with-deps chromium
+      - name: Built admin responsive workspace browser test (fixture-only, no writes)
+        if: github.event_name == 'pull_request'
+        timeout-minutes: 5
+        run: node admin-panel/tests/popitry-admin-workspaces.browser.mjs
+      - name: Upload isolated admin screenshots
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: popitry-admin-responsive-fixture
+          path: /tmp/popitry-admin-ui/*.png
+          if-no-files-found: warn
 
   backend:
     runs-on: ubuntu-latest

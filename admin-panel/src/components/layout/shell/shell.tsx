@@ -184,15 +184,15 @@ const ToggleSidebar = () => {
       >
         <SidebarLeft className="text-ui-fg-muted rtl:rotate-180" />
       </IconButton>
-      <IconButton
-        className="hidden max-lg:flex"
+      <button
+        type="button"
+        className="text-ui-fg-base hidden items-center gap-1 rounded-md px-2 py-1 text-xs font-medium hover:bg-ui-bg-subtle focus-visible:shadow-borders-focus max-lg:flex"
         aria-label="Menü"
-        variant="transparent"
         onClick={() => toggle("mobile")}
-        size="small"
       >
         <SidebarLeft className="text-ui-fg-muted rtl:rotate-180" />
-      </IconButton>
+        Menü
+      </button>
     </div>
   )
 }

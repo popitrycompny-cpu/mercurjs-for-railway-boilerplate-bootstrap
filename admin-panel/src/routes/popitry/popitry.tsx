@@ -1,12 +1,21 @@
 import { Badge, Button, Container, Heading, Skeleton, Text } from "@medusajs/ui"
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useCallback, useEffect, useRef, useState } from "react"
 
 import { backendUrl, sdk } from "../../lib/client"
 import { describePopiReadiness, requirePopiSave, describePopiTest, requirePopiReply } from "../../lib/popi-ai-readiness"
 import { readMercuryHealth } from "../../lib/mercury-health"
+import { readFinanceSnapshot, formatExactFinanceAmount } from "../../lib/popitry-finance-summary"
+import { readDashboardSnapshot, readAnalyticsSnapshot } from "../../lib/popitry-admin-metrics"
+import { PopitryFinanceRecords } from "../../components/popitry-finance-records"
+import { readSecurityOverview, readStaffOverview, readStaffPreview, staffStatusRequest, readStaffStatusResult } from "../../lib/popitry-security-overview"
+import { ORDER_FILTERS, orderPagePath, readOrderPage, permittedOrderTransitions, verifiedOrderStatusChange, verifiedCashOnDeliveryConfirmation } from "../../lib/popitry-admin-orders"
+import type { AdminOrder } from "../../lib/popitry-admin-orders"
+import { PopitryOrderDetails } from "../../components/popitry-order-details"
 import { visibleRecords, mayManageRecord } from "../../lib/production-records"
 import { layoutPayload, moveWidget, readWidgetLayout } from "../../lib/popitry-web-widget-layout"
+import { getPlusWidgetOrder, loadPlusWidgetLayout, publishPlusWidgetOrder, readPublishedPlusLayout } from "../../lib/popitry-plus-layout"
+import type { PlusLayoutPage } from "../../lib/popitry-plus-layout"
 import { readPublicHeroCatalog } from "../../lib/popitry-hero-products"
 import { appendMerchandiseId, MAX_FEATURED_PRODUCTS, MAX_HOME_CATEGORIES, readPublicHomeCategories } from "../../lib/popitry-home-merchandising"
 import type { MerchandiseOption } from "../../lib/popitry-home-merchandising"
@@ -29,6 +38,7 @@ const PUBLIC_SETTINGS_URL = "https://xakkmdhjsfajsgqbeqdt.supabase.co/functions/
 const PUBLIC_PRODUCTS_URL = new URL("../products/public", PUBLIC_SETTINGS_URL).href
 const PUBLIC_BANNERS_URL = new URL("../banners/active", PUBLIC_SETTINGS_URL).href
 const PUBLIC_CATEGORIES_URL = new URL("../categories/home", PUBLIC_SETTINGS_URL).href
+const PUBLIC_PLUS_LAYOUT_URL = new URL("../pages/home-plus", PUBLIC_SETTINGS_URL).href
 
 const ORIGINAL_WEB_WIDGETS = [
   ["mosaic-1", "Ürün mozaiği 1"], ["store", "Mağaza vitrini"], ["duo-1", "İkili ürün kartı 1"],
@@ -45,28 +55,6 @@ type SsoResponse = {
   message?: string
   user?: { email?: string; name?: string; role?: string }
   expiresIn?: number
-}
-
-type DashboardResponse = {
-  stats: {
-    totalProducts: number
-    totalOrders: number
-    totalUsers: number
-    totalCustomers: number
-    totalStores: number
-    totalRevenue: number
-    pendingOrders: number
-    lowStockProducts: number
-  }
-  recentOrders?: Array<{
-    id: string
-    order_number?: string
-    status?: string
-    payment_status?: string
-    total?: number
-    currency?: string
-    created_at?: string
-  }>
 }
 
 type SiteSettings = {
@@ -136,25 +124,6 @@ type SiteSettingsResponse = {
   settings: SiteSettings
 }
 
-type SalesAnalytics = {
-  rangeDays: number
-  orderCount: number
-  paidOrderCount: number
-  cancelledOrderCount: number
-  salesByCurrency: Record<string, number>
-  newUserCount: number
-  newSellerCount: number
-  newCustomerCount: number
-  productCount: number
-  lowStockProductCount: number
-  storeCount: number
-}
-
-type SalesAnalyticsResponse = {
-  success?: boolean
-  analytics: SalesAnalytics
-}
-
 type UiThemeSettings = {
   primaryColor: string
   secondaryColor: string
@@ -163,32 +132,6 @@ type UiThemeSettings = {
   buttonRadius: number
   cardRadius: number
   darkMode: boolean
-}
-
-type SecurityStatsResponse = {
-  data: {
-    totalAuditLogs: number
-    blockedIpCount: number
-    activeSessions: number
-    securityEvents: number
-  }
-}
-
-type FinanceSummaryResponse = {
-  success?: boolean
-  summary: {
-    orderRevenueByCurrency: Record<string, number>
-    financeGrossByCurrency: Record<string, number>
-    commissionsByCurrency: Record<string, number>
-    sellerNetByCurrency: Record<string, number>
-    pendingPayoutByCurrency: Record<string, number>
-    paidPayoutByCurrency: Record<string, number>
-    paidOrderCount: number
-    financeRecordCount: number
-    ledgerEntryCount: number
-    payoutRequestCount: number
-    pendingPayoutCount: number
-  }
 }
 
 type IntegrationInfo = {
@@ -220,13 +163,9 @@ type StaffMember = {
   status: string
   is_active: boolean
   is_banned: boolean
-}
-
-type StaffResponse = {
-  success: boolean
-  data: StaffMember[]
-  pagination: { total: number; page: number; limit: number; totalPages: number }
-  roleCounts: Record<string, number>
+  effectiveActive: boolean
+  updatedAt: string | null
+  canChangeStatus: boolean
 }
 
 type AutomationInfo = {
@@ -285,27 +224,8 @@ type LiveProduct = {
   store_id?: string
   category?: string
   isDemo?: boolean
-}
-
-type LiveOrder = {
-  _id: string
-  id?: string
-  orderNumber?: string
-  order_number?: string
-  userName?: string
-  userEmail?: string
-  totalAmount?: number
-  total?: number
-  currency?: string
-  status: string
-  paymentStatus?: string
-  payment_status?: string
-  paymentMethod?: string
-  createdAt?: string
-  created_at?: string
-  carrier?: string
-  trackingNumber?: string
-  isDemo?: boolean
+  sellerRevision?: string | null
+  updatedAt?: string | null
 }
 
 type LiveCategory = {
@@ -401,27 +321,36 @@ type LiveCoupon = {
 type LiveReturn = {
   id: string
   _id?: string
-  orderId?: string
+  orderId: string
   status: string
-  reason?: string
-  requestedAmount?: number
-  resolutionNote?: string
-  requestedAt?: string
+  reason: string
+  requestedAmount: string
+  currency: string
+  refundMethod: string
+  resolutionNote: string|null
+  requestedAt: string
+  updatedAt: string
+  scopeVerified: boolean
+  allowedStatuses: string[]
+  refundProofId: string|null
+  verifiedRefundId: string|null
 }
 
 type LiveDispute = {
   id: string
   _id?: string
-  orderId?: string
-  subject?: string
-  description?: string
-  category?: string
+  orderId: string
+  subject: string
+  description: string
+  category: string
   status: string
-  priority?: string
-  resolution?: string
-  created_at?: string
+  priority: string
+  resolution: string|null
+  createdAt: string
+  updatedAt: string
+  scopeVerified: boolean
+  allowedStatuses: string[]
 }
-
 type LiveNotification = {
   id: string
   _id?: string
@@ -567,6 +496,27 @@ const PopitryControlCenterPage = () => {
   const [headerShowCart, setHeaderShowCart] = useState(true)
   const [webWidgetOrder, setWebWidgetOrder] = useState<string[]>([])
   const [webOrderTouched, setWebOrderTouched] = useState(false)
+  const [plusPage, setPlusPage] = useState<PlusLayoutPage | null>(null)
+  const [plusWidgetTouched, setPlusWidgetTouched] = useState(false)
+  const [plusWidgetBusy, setPlusWidgetBusy] = useState(false)
+  const [plusNeedsReload, setPlusNeedsReload] = useState(false)
+  const [plusWidgetMessage, setPlusWidgetMessage] = useState("")
+  const plusOperation = useRef(0)
+  const plusFlight = useRef<number | null>(null)
+  const plusTokenRef = useRef(adminToken)
+  plusTokenRef.current = adminToken
+  const queryClient = useQueryClient()
+  useEffect(() => {
+    plusOperation.current++
+    plusFlight.current = null
+    setPlusPage(null)
+    setPlusWidgetTouched(false)
+    setPlusWidgetBusy(false)
+    setPlusNeedsReload(false)
+    setPlusWidgetMessage("")
+    setWebWidgetOrder([])
+    return () => { plusOperation.current++; plusFlight.current = null }
+  }, [adminToken])
   const [webShowHero, setWebShowHero] = useState(true)
   const [useCmsHeroImageLink, setUseCmsHeroImageLink] = useState(false)
   const [webShowFeaturedProducts, setWebShowFeaturedProducts] = useState(true)
@@ -665,7 +615,24 @@ const PopitryControlCenterPage = () => {
   const [staffActionMessage, setStaffActionMessage] = useState("")
   const [staffBusyId, setStaffBusyId] = useState("")
   const [productDialogOpen, setProductDialogOpen] = useState(false)
+  const [productPage,setProductPage]=useState(1)
+  const productCreateKeyRef=useRef<string|null>(null)
+  const pendingProductKey=()=>{
+    if(productCreateKeyRef.current)return productCreateKeyRef.current
+    try{const stored=window.sessionStorage.getItem("popitry-admin-product-request");if(stored&&/^[A-Za-z0-9_-]{16,128}$/.test(stored)){productCreateKeyRef.current=stored;return stored}}catch(_){}
+    const key=crypto.randomUUID()
+    productCreateKeyRef.current=key
+    try{window.sessionStorage.setItem("popitry-admin-product-request",key)}catch(_){}
+    return key
+  }
+  const clearProductKey=()=>{
+    productCreateKeyRef.current=null
+    try{window.sessionStorage.removeItem("popitry-admin-product-request")}catch(_){}
+  }
+  useEffect(()=>{setProductPage(1)},[adminToken])
   const [productEditId, setProductEditId] = useState("")
+  const [productEditRevision,setProductEditRevision]=useState<string|null>(null)
+  const [productEditUpdatedAt,setProductEditUpdatedAt]=useState<string|null>(null)
   const [productName, setProductName] = useState("")
   const [productSku, setProductSku] = useState("")
   const [productDescription, setProductDescription] = useState("")
@@ -687,8 +654,13 @@ const PopitryControlCenterPage = () => {
   const [productSaveBusy, setProductSaveBusy] = useState(false)
   const [productMessage, setProductMessage] = useState("")
   const [orderStatusDrafts, setOrderStatusDrafts] = useState<Record<string, string>>({})
-  const [orderCarrier, setOrderCarrier] = useState("")
-  const [orderTracking, setOrderTracking] = useState("")
+  const [orderShippingDrafts,setOrderShippingDrafts]=useState<Record<string,{carrier:string;tracking:string}>>({})
+  const [orderPage,setOrderPage]=useState(1)
+  const [orderSearch,setOrderSearch]=useState("")
+  const [orderAppliedSearch,setOrderAppliedSearch]=useState("")
+  const [orderFilter,setOrderFilter]=useState("")
+  const [orderDetailId,setOrderDetailId]=useState("")
+  useEffect(()=>{setOrderPage(1);setOrderSearch("");setOrderAppliedSearch("");setOrderFilter("");setOrderDetailId("");setOrderStatusDrafts({});setOrderShippingDrafts({});setOrderSaveBusyId("")},[adminToken])
   const [orderSaveBusyId, setOrderSaveBusyId] = useState("")
   const [commerceMessage, setCommerceMessage] = useState("")
   const [bannerTitle, setBannerTitle] = useState("")
@@ -711,7 +683,10 @@ const PopitryControlCenterPage = () => {
   const [couponMessage, setCouponMessage] = useState("")
   const [returnActionBusyId, setReturnActionBusyId] = useState("")
   const [returnMessage, setReturnMessage] = useState("")
-  const [refundReferences, setRefundReferences] = useState<Record<string, string>>({})
+  const [returnNotes,setReturnNotes]=useState<Record<string,string>>({})
+  const [returnPage,setReturnPage]=useState(1)
+  const [disputePage,setDisputePage]=useState(1)
+  useEffect(()=>{setReturnPage(1);setDisputePage(1);setReturnNotes({})},[adminToken])
   const [disputeActionBusyId, setDisputeActionBusyId] = useState("")
   const [disputeMessage, setDisputeMessage] = useState("")
   const [disputeStatusDrafts, setDisputeStatusDrafts] = useState<Record<string, string>>({})
@@ -795,6 +770,38 @@ const PopitryControlCenterPage = () => {
     return payload as T
   }
 
+  // Use only the current existing Mercury session; a delayed response must
+  // not clear a different session or trigger a subsequent publication.
+  async function plusAdminRequest(session: string, endpoint: string, method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", body?: unknown): Promise<unknown> {
+    const current = () => plusTokenRef.current === session && getPopitryAdminToken() === session
+    if (!current()) throw new Error("Yönetici oturumu değişti.")
+    const response = await fetch(ADMINIUM_FUNCTION_URL + endpoint, {
+      method, headers: { apikey: ADMINIUM_PUBLISHABLE_KEY, authorization: "Bearer " + session, accept: "application/json", ...(body !== undefined ? {"content-type": "application/json"} : {}) },
+      ...(body !== undefined ? {body: JSON.stringify(body)} : {}),
+      credentials: "omit", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(15_000),
+    })
+    const payload = await response.json().catch(() => ({}))
+    if (!current()) throw new Error("Yönetici oturumu değişti.")
+    if (response.status === 401) {
+      clearPopitryAdminToken()
+      ssoAutoAttempted.current = false
+      setAdminToken(null)
+      throw new Error("Yönetici oturumu sona erdi. Yeniden bağlan.")
+    }
+    if (!response.ok) throw new Error(payload?.message || "Plus düzen API'si yanıt vermedi.")
+    return payload
+  }
+  const plusLayoutQuery = useQuery({
+    queryKey: ["popitry-control-center", "plus-widget-revision", adminToken],
+    enabled: Boolean(adminToken),
+    staleTime: Infinity, refetchOnWindowFocus: false, refetchOnReconnect: false, retry: false,
+    queryFn: () => {
+      const session = adminToken
+      if (!session) throw new Error("Yönetici oturumu gerekli.")
+      return loadPlusWidgetLayout((path, method, body) => plusAdminRequest(session, path, method, body))
+    },
+  })
+
   const {
     data: dashboard,
     isPending: dashboardLoading,
@@ -806,26 +813,9 @@ const PopitryControlCenterPage = () => {
     queryKey: ["popitry-control-center", "live-dashboard", adminToken],
     enabled: Boolean(adminToken),
     queryFn: async () => {
-      const response = await fetch(ADMINIUM_FUNCTION_URL + "/api/dashboard/stats", {
-        method: "GET",
-        headers: {
-          apikey: ADMINIUM_PUBLISHABLE_KEY,
-          authorization: "Bearer " + adminToken,
-          accept: "application/json",
-        },
-        cache: "no-store",
-      })
-      const payload = await response.json()
-      if (response.status === 401) {
-        try { clearPopitryAdminToken() } catch {}
-        ssoAutoAttempted.current = false
-      setAdminToken(null)
-        throw new Error("Popitry yönetici oturumu sona erdi. Yeniden bağlan.")
-      }
-      if (!response.ok) {
-        throw new Error(payload?.message || "Canlı mağaza verileri alınamadı.")
-      }
-      return payload as DashboardResponse
+      const session=adminToken
+      if (!session) throw new Error("Yönetici oturumu gerekli.")
+      return readDashboardSnapshot(await plusAdminRequest(session, "/api/dashboard/stats", "GET"))
     },
     staleTime: 30_000,
     refetchInterval: 60_000,
@@ -939,26 +929,9 @@ const PopitryControlCenterPage = () => {
     queryKey: ["popitry-control-center", "sales-analytics", adminToken],
     enabled: Boolean(adminToken),
     queryFn: async () => {
-      const response = await fetch(ADMINIUM_FUNCTION_URL + "/api/analytics/summary?days=30", {
-        method: "GET",
-        headers: {
-          apikey: ADMINIUM_PUBLISHABLE_KEY,
-          authorization: "Bearer " + adminToken,
-          accept: "application/json",
-        },
-        cache: "no-store",
-      })
-      const payload = await response.json()
-      if (response.status === 401) {
-        try { clearPopitryAdminToken() } catch {}
-        ssoAutoAttempted.current = false
-      setAdminToken(null)
-        throw new Error("Yönetici oturumu sona erdi. Tekrar bağlan.")
-      }
-      if (!response.ok || payload?.success !== true) {
-        throw new Error(payload?.message || "Satış analitiği alınamadı.")
-      }
-      return payload as SalesAnalyticsResponse
+      const session=adminToken
+      if (!session) throw new Error("Yönetici oturumu gerekli.")
+      return readAnalyticsSnapshot(await plusAdminRequest(session, "/api/analytics/summary?days=30", "GET"),30)
     },
     staleTime: 60_000,
     refetchInterval: 120_000,
@@ -973,7 +946,11 @@ const PopitryControlCenterPage = () => {
   } = useQuery({
     queryKey: ["popitry-control-center", "security", adminToken],
     enabled: Boolean(adminToken),
-    queryFn: () => adminRequest<SecurityStatsResponse>("/api/security/stats"),
+    queryFn: async () => {
+      const session=adminToken
+      if (!session) throw new Error("Yönetici oturumu gerekli.")
+      return readSecurityOverview(await plusAdminRequest(session, "/api/security/stats", "GET"))
+    },
     staleTime: 30_000,
     refetchInterval: 60_000,
     retry: 1,
@@ -987,7 +964,11 @@ const PopitryControlCenterPage = () => {
   } = useQuery({
     queryKey: ["popitry-control-center", "finance", adminToken],
     enabled: Boolean(adminToken),
-    queryFn: () => adminRequest<FinanceSummaryResponse>("/api/finance/summary"),
+    queryFn: async () => {
+      const session = adminToken
+      if (!session) throw new Error("Yönetici oturumu gerekli.")
+      return readFinanceSnapshot(await plusAdminRequest(session, "/api/finance/summary", "GET"))
+    },
     staleTime: 30_000,
     refetchInterval: 60_000,
     retry: 1,
@@ -1032,7 +1013,29 @@ const PopitryControlCenterPage = () => {
   } = useQuery({
     queryKey: ["popitry-control-center", "team", adminToken],
     enabled: Boolean(adminToken),
-    queryFn: () => adminRequest<StaffResponse>("/api/admin-v2/staff?limit=100"),
+    queryFn: async () => {
+      const session=adminToken
+      if (!session) throw new Error("Yönetici oturumu gerekli.")
+      return readStaffPreview(await plusAdminRequest(session, "/api/admin-v2/staff?limit=100", "GET"))
+    },
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+    retry: 1,
+  })
+
+  const {
+    data: staffOverview,
+    isPending: staffOverviewLoading,
+    isError: staffOverviewError,
+    refetch: refetchStaffOverview,
+  } = useQuery({
+    queryKey: ["popitry-control-center", "team-overview", adminToken],
+    enabled: Boolean(adminToken),
+    queryFn: async () => {
+      const session=adminToken
+      if (!session) throw new Error("Yönetici oturumu gerekli.")
+      return readStaffOverview(await plusAdminRequest(session, "/api/admin-v2/staff/summary", "GET"))
+    },
     staleTime: 30_000,
     refetchInterval: 60_000,
     retry: 1,
@@ -1044,9 +1047,16 @@ const PopitryControlCenterPage = () => {
     isError: liveProductsError,
     refetch: refetchLiveProducts,
   } = useQuery({
-    queryKey: ["popitry-control-center", "live-products", adminToken],
+    queryKey: ["popitry-control-center","live-products",adminToken,productPage],
     enabled: Boolean(adminToken),
-    queryFn: () => adminRequest<EntityListResponse<LiveProduct>>("/api/products?limit=50&page=1"),
+    queryFn: async()=>{
+      const session=adminToken;if(!session)throw new Error("Yönetici oturumu gerekli.")
+      const v=await plusAdminRequest(session,`/api/products?limit=50&page=${productPage}`,"GET") as EntityListResponse<LiveProduct>&{schemaVersion?:number}
+      if(v.schemaVersion!==1||v.page!==productPage||v.limit!==50||!Number.isSafeInteger(v.total)||v.total<0||!Array.isArray(v.data)||
+        v.data.length!==Math.min(50,Math.max(0,v.total-(productPage-1)*50))||v.pagination?.total!==v.total||v.pagination.totalPages!==Math.max(1,Math.ceil(v.total/50))||
+        new Set(v.data.map(x=>x.id)).size!==v.data.length||v.data.some(x=>!x.id||!x.sellerRevision||!/^\d+$/.test(x.sellerRevision)))throw new Error("Katalog sayfası doğrulanamadı.")
+      return v
+    },
     staleTime: 20_000,
     refetchInterval: 60_000,
     retry: 1,
@@ -1058,9 +1068,13 @@ const PopitryControlCenterPage = () => {
     isError: liveOrdersError,
     refetch: refetchLiveOrders,
   } = useQuery({
-    queryKey: ["popitry-control-center", "live-orders", adminToken],
+    queryKey: ["popitry-control-center", "live-orders", adminToken, orderPage, orderAppliedSearch, orderFilter],
     enabled: Boolean(adminToken),
-    queryFn: () => adminRequest<EntityListResponse<LiveOrder>>("/api/orders?limit=12&page=1"),
+    queryFn: async () => {
+      const session=adminToken
+      if (!session) throw new Error("Yönetici oturumu gerekli.")
+      return readOrderPage(await plusAdminRequest(session, orderPagePath(orderPage,orderAppliedSearch,orderFilter), "GET"),orderPage,12,orderFilter)
+    },
     staleTime: 20_000,
     refetchInterval: 60_000,
     retry: 1,
@@ -1153,30 +1167,22 @@ const PopitryControlCenterPage = () => {
     retry: 1,
   })
 
-  const {
-    data: liveReturns,
-    isPending: liveReturnsLoading,
-    refetch: refetchLiveReturns,
-  } = useQuery({
-    queryKey: ["popitry-control-center", "live-returns", adminToken],
-    enabled: Boolean(adminToken),
-    queryFn: () => adminRequest<EntityListResponse<LiveReturn>>("/api/returns?limit=50&page=1"),
-    staleTime: 30_000,
-    retry: 1,
+  const readAftercarePage=async<T extends LiveReturn|LiveDispute>(resource:"returns"|"disputes",page:number)=>{
+    const session=adminToken;if(!session)throw new Error("Yönetici oturumu gerekli.")
+    const v=await plusAdminRequest(session,`/api/${resource}?limit=50&page=${page}`,"GET") as EntityListResponse<T>&{schemaVersion?:number;resource?:string}
+    if(v.schemaVersion!==1||v.resource!==resource||v.page!==page||v.limit!==50||!Number.isSafeInteger(v.total)||v.total<0||!Array.isArray(v.data)||
+      v.data.length!==Math.min(50,Math.max(0,v.total-(page-1)*50))||v.pagination?.total!==v.total||v.pagination.totalPages!==Math.max(1,Math.ceil(v.total/50))||
+      new Set(v.data.map(x=>x.id)).size!==v.data.length||v.data.some(x=>!x.id||!x.updatedAt||!Array.isArray(x.allowedStatuses)||typeof x.scopeVerified!=="boolean"||!x.scopeVerified&&x.allowedStatuses.length>0))throw new Error("Destek sayfası doğrulanamadı.")
+    return v
+  }
+  const {data:liveReturns,isPending:liveReturnsLoading,isError:liveReturnsError,refetch:refetchLiveReturns}=useQuery({
+    queryKey:["popitry-control-center","live-returns",adminToken,returnPage],enabled:Boolean(adminToken),
+    queryFn:()=>readAftercarePage<LiveReturn>("returns",returnPage),staleTime:30_000,retry:1,
   })
-
-  const {
-    data: liveDisputes,
-    isPending: liveDisputesLoading,
-    refetch: refetchLiveDisputes,
-  } = useQuery({
-    queryKey: ["popitry-control-center", "live-disputes", adminToken],
-    enabled: Boolean(adminToken),
-    queryFn: () => adminRequest<EntityListResponse<LiveDispute>>("/api/disputes?limit=50&page=1"),
-    staleTime: 30_000,
-    retry: 1,
+  const {data:liveDisputes,isPending:liveDisputesLoading,isError:liveDisputesError,refetch:refetchLiveDisputes}=useQuery({
+    queryKey:["popitry-control-center","live-disputes",adminToken,disputePage],enabled:Boolean(adminToken),
+    queryFn:()=>readAftercarePage<LiveDispute>("disputes",disputePage),staleTime:30_000,retry:1,
   })
-
   const {
     data: liveNotifications,
     isPending: liveNotificationsLoading,
@@ -1272,7 +1278,6 @@ const PopitryControlCenterPage = () => {
     setHeaderShowCart(header.showCart !== false)
     if (!webOrderTouched) {
       const layout = readWidgetLayout(header, ORIGINAL_WEB_ORDER, [])
-      setWebWidgetOrder(layout.order)
       setWebShowHero(layout.showHero)
       setUseCmsHeroImageLink(layout.useCmsHeroImageLink === true)
       setWebShowFeaturedProducts(layout.showFeaturedProducts)
@@ -1313,6 +1318,71 @@ const PopitryControlCenterPage = () => {
     setCodEnabled(cod.enabled !== false)
     setCodMaxOrderTotal(String(Number(cod.maxOrderTotal || 0)))
   }, [siteSettings])
+
+  useEffect(() => {
+    if (!adminToken || plusWidgetTouched || plusWidgetBusy || plusNeedsReload || !plusLayoutQuery.data) return
+    const current = plusLayoutQuery.data
+    setPlusPage(current)
+    if (current.status !== "EMPTY") setWebWidgetOrder(getPlusWidgetOrder(current))
+    else if (siteSettings?.settings) setWebWidgetOrder(readWidgetLayout(siteSettings.settings.homeHeader, ORIGINAL_WEB_ORDER, []).order)
+  }, [adminToken, plusLayoutQuery.data, plusWidgetTouched, plusWidgetBusy, plusNeedsReload, siteSettings])
+
+  const plusControlDisabled = !adminToken || !plusPage || plusWidgetBusy || plusNeedsReload ||
+    (plusPage.status === "EMPTY" && (!siteSettings?.settings || siteSettingsError))
+
+  const reloadPlusWidgets = async () => {
+    const session=adminToken
+    if (!session || plusFlight.current !== null) return
+    const operation=++plusOperation.current
+    plusFlight.current=operation
+    const current=()=>plusOperation.current===operation && plusTokenRef.current===session && getPopitryAdminToken()===session
+    setPlusWidgetBusy(true)
+    setPlusWidgetMessage("")
+    try {
+      const loaded = await plusLayoutQuery.refetch()
+      if (!current()) return
+      if (loaded.isError || !loaded.data) throw new Error("Güncel Plus revizyonu alınamadı.")
+      setPlusPage(loaded.data)
+      setWebWidgetOrder(loaded.data.status==="EMPTY" ? readWidgetLayout(siteSettings?.settings?.homeHeader, ORIGINAL_WEB_ORDER, []).order : getPlusWidgetOrder(loaded.data))
+      setPlusNeedsReload(false)
+      setPlusWidgetTouched(false)
+      setPlusWidgetMessage("Güncel revizyon yüklendi.")
+    } catch (error) {
+      if (current()) { setPlusPage(null); setPlusNeedsReload(true); setPlusWidgetMessage(error instanceof Error?error.message:"Plus düzeni alınamadı.") }
+    } finally {
+      if (plusFlight.current===operation) { plusFlight.current=null; setPlusWidgetBusy(false) }
+    }
+  }
+
+  const savePlusWidgets = async () => {
+    const session=adminToken
+    if (!session || !plusPage || plusControlDisabled || plusFlight.current!==null || (!plusWidgetTouched && plusPage.status!=="DRAFT")) return
+    const operation=++plusOperation.current
+    plusFlight.current=operation
+    const current=()=>plusOperation.current===operation && plusTokenRef.current===session && getPopitryAdminToken()===session
+    setPlusWidgetBusy(true)
+    setPlusWidgetMessage("")
+    try {
+      const saved=await publishPlusWidgetOrder({
+        request:(path,method,body)=>plusAdminRequest(session,path,method,body),
+        readPublished:()=>readPublishedPlusLayout(PUBLIC_PLUS_LAYOUT_URL),
+        isCurrent:current,current:plusPage,order:webWidgetOrder,
+      })
+      if (!current()) return
+      queryClient.setQueryData(["popitry-control-center","plus-widget-revision",session],saved)
+      setPlusPage(saved)
+      setPlusWidgetTouched(false)
+      setPlusWidgetMessage("Revizyon " + saved.revision + " müşteri API’sinden doğrulandı. Müşteri sayfasını yenile; görsel test ayrıca yapılır.")
+    } catch (error) {
+      if (current()) {
+        setPlusPage(null)
+        setPlusNeedsReload(true)
+        setPlusWidgetMessage((error instanceof Error?error.message:"Plus yayını doğrulanamadı.")+" Yeniden yazmadan önce sunucudan güncel revizyonu yükleyin.")
+      }
+    } finally {
+      if (plusFlight.current===operation) { plusFlight.current=null; setPlusWidgetBusy(false) }
+    }
+  }
 
   const saveLogisticsSettings = async () => {
     if (!adminToken) return
@@ -1439,10 +1509,14 @@ const PopitryControlCenterPage = () => {
     setWebLayoutBusy(true)
     setWebLayoutMessage("")
     try {
+      // Optional widget ordering has its own revision transaction. Core
+      // merchandising controls retain their verified site_settings route.
+      const layoutSettings = layoutPayload({ order: webWidgetOrder, showHero: webShowHero, useCmsHeroImageLink, showFeaturedProducts: webShowFeaturedProducts, showCategories: webShowCategories, showRecentProducts: webShowRecentProducts, heroProductId: webHeroProductId, heroSideProductId: webHeroSideProductId, featuredProductIds, homeCategoryIds })
+      Reflect.deleteProperty(layoutSettings.homeHeader, "webWidgetOrder")
       const result = await saveSiteSettings(
         (path, method, body) => adminRequest(path, method, body),
         () => readPublicSiteSettings(PUBLIC_SETTINGS_URL),
-        layoutPayload({ order: webWidgetOrder, showHero: webShowHero, useCmsHeroImageLink, showFeaturedProducts: webShowFeaturedProducts, showCategories: webShowCategories, showRecentProducts: webShowRecentProducts, heroProductId: webHeroProductId, heroSideProductId: webHeroSideProductId, featuredProductIds, homeCategoryIds }),
+        layoutSettings,
       )
       setWebLayoutMessage(formatSaveVerification(result))
       if (result.adminReadback && result.publicReadback) {
@@ -1457,7 +1531,6 @@ const PopitryControlCenterPage = () => {
   }
   const discardWebLayout = () => {
     const layout = readWidgetLayout(siteSettings?.settings?.homeHeader, ORIGINAL_WEB_ORDER, [])
-    setWebWidgetOrder(layout.order)
     setWebShowHero(layout.showHero)
     setUseCmsHeroImageLink(layout.useCmsHeroImageLink === true)
     setWebShowFeaturedProducts(layout.showFeaturedProducts)
@@ -1573,6 +1646,7 @@ const PopitryControlCenterPage = () => {
       refetchIntegrations(),
       refetchAutomations(),
       refetchTeam(),
+      refetchStaffOverview(),
       refetchLiveProducts(),
       refetchLiveOrders(),
       refetchLiveCategories(),
@@ -1585,6 +1659,8 @@ const PopitryControlCenterPage = () => {
 
   const resetProductForm = () => {
     setProductEditId("")
+    setProductEditRevision(null)
+    setProductEditUpdatedAt(null)
     setProductName("")
     setProductSku("")
     setProductDescription("")
@@ -1603,6 +1679,8 @@ const PopitryControlCenterPage = () => {
     resetProductForm()
     if (product) {
       setProductEditId(product._id || product.id || "")
+      setProductEditRevision(product.sellerRevision??null)
+      setProductEditUpdatedAt(product.updatedAt??null)
       setProductName(product.name || "")
       setProductSku(product.sku || "")
       setProductDescription(product.description || "")
@@ -1657,6 +1735,9 @@ const PopitryControlCenterPage = () => {
     uploadMediaAsset(file, setProductImageUrl, setMediaMessage, "ürüne")
 
   const saveLiveProduct = async () => {
+    const session=adminToken
+    if(!session||productSaveBusy)return
+    if(productEditId&&(!productEditRevision||!productEditUpdatedAt)){setProductMessage("Ürünün güncel revizyonu doğrulanamadı; listeyi yenileyin.");return}
     const price = Number(productPrice)
     const stock = Number(productStock)
     const salePrice = productSalePrice.trim() === "" ? null : Number(productSalePrice)
@@ -1681,20 +1762,33 @@ const PopitryControlCenterPage = () => {
         sku: productSku.trim(),
         description: productDescription.trim(),
         category_id: productCategoryId || null,
-        store_id: productStoreId || null,
-        seller_id: selectedStore?.owner_id || null,
+        ...(productEditId?{expectedRevision:productEditRevision,expectedAt:productEditUpdatedAt}: {requestKey:pendingProductKey(),store_id:productStoreId||null,seller_id:selectedStore?.owner_id||null}),
         price,
         sale_price: salePrice,
         stock_available: stock,
         status: productStatus,
         image_url: productImageUrl.trim(),
       }
-      await adminRequest(
+      const response=await plusAdminRequest(session,
         productEditId ? "/api/products/" + encodeURIComponent(productEditId) : "/api/products",
         productEditId ? "PUT" : "POST",
         payload,
       )
-      setProductMessage(productEditId ? "Ürün canlı Popitry kataloğunda güncellendi." : "Ürün canlı Popitry kataloğuna eklendi.")
+      if(productEditId){
+        const value=response as {success?:boolean;operation?:string;data?:LiveProduct;sellerRevision?:string;updatedAt?:string}
+        if(value.success!==true||value.operation!=="update"||value.data?.id!==productEditId||typeof value.sellerRevision!=="string"||
+          !/^\d+$/.test(value.sellerRevision)||BigInt(value.sellerRevision)<=BigInt(productEditRevision!)||value.updatedAt===productEditUpdatedAt||
+          !value.updatedAt||value.data.name!==payload.name||Number(value.data.stock_available??value.data.stock)!==stock||Number(value.data.price)!==price||value.data.status!==productStatus)
+          throw new Error("Kaydedilen ürün sonucu doğrulanamadı; listeyi yenileyin.")
+      }else{
+        const value=response as {success?:boolean;operation?:string;replayed?:boolean;data?:LiveProduct;sellerRevision?:string;updatedAt?:string}
+        if(value.success!==true||value.operation!=="create"||typeof value.replayed!=="boolean"||!value.data?.id||!value.sellerRevision||!/^\d+$/.test(value.sellerRevision)||!value.updatedAt||
+          !value.replayed&&(value.data.name!==payload.name||value.data.store_id!==productStoreId||Number(value.data.stock_available??value.data.stock)!==stock||Number(value.data.price)!==price))
+          throw new Error("Yeni ürün sonucu doğrulanamadı. Aynı istek anahtarıyla tekrar deneyin.")
+        clearProductKey()
+        setProductPage(1)
+      }
+      setProductMessage(productEditId ? "Ürünün kaydedilmiş güncel durumu doğrulandı." : "Ürün kaydı doğrulandı; aynı istek tekrar ürün oluşturmaz.")
       setProductDialogOpen(false)
       await Promise.all([refetchLiveProducts(), refetchLiveStores(), refetchDashboard(), refetchSalesAnalytics()])
     } catch (error) {
@@ -1706,11 +1800,14 @@ const PopitryControlCenterPage = () => {
 
   const archiveLiveProduct = async (product: LiveProduct) => {
     if (!mayManageRecord(product)) return
-    const id = product._id || product.id || ""
-    if (!id || !window.confirm(`"${product.name}" ürününü arşivlemek istiyor musun? Ürün silinmez, mağazada pasifleştirilir.`)) return
+    const session=adminToken,id = product._id || product.id || ""
+    if (!session||!id||!product.sellerRevision||!product.updatedAt){setProductMessage("Güncel ürün revizyonu doğrulanamadı; listeyi yenileyin.");return}
+    if (!window.confirm(`"${product.name}" ürününü arşivlemek istiyor musun? Ürün silinmez, mağazada pasifleştirilir.`)) return
     setProductMessage("")
     try {
-      await adminRequest("/api/products/" + encodeURIComponent(id), "DELETE")
+      const response=await plusAdminRequest(session,"/api/products/" + encodeURIComponent(id), "DELETE",{expectedRevision:product.sellerRevision,expectedAt:product.updatedAt}) as {success?:boolean;operation?:string;data?:LiveProduct;sellerRevision?:string}
+      if(response.success!==true||response.operation!=="archive"||response.data?.id!==id||response.data.status!=="inactive"||!response.sellerRevision||
+        !/^\d+$/.test(response.sellerRevision)||BigInt(response.sellerRevision)<=BigInt(product.sellerRevision))throw new Error("Arşivlenen ürün doğrulanamadı.")
       setProductMessage("Ürün güvenli şekilde arşivlendi.")
       await refetchLiveProducts()
     } catch (error) {
@@ -1718,53 +1815,42 @@ const PopitryControlCenterPage = () => {
     }
   }
 
-  const updateLiveOrder = async (order: LiveOrder) => {
-    if (!mayManageRecord(order)) return
-    const id = order._id || order.id || ""
-    const status = orderStatusDrafts[id] || order.status
-    if (!id || status === order.status) return
-    if (status === "shipped" && (!orderCarrier.trim() || !orderTracking.trim())) {
-      setCommerceMessage("Kargoya verme için kargo firması ve takip numarası gerekli.")
-      return
-    }
-    if (!window.confirm(`Sipariş ${order.orderNumber || order.order_number || id} durumunu "${status}" yap?`)) return
-    setOrderSaveBusyId(id)
-    setCommerceMessage("")
-    try {
-      await adminRequest("/api/orders/" + encodeURIComponent(id) + "/status", "PUT", {
-        status,
-        ...(status === "shipped" ? { carrier: orderCarrier.trim(), trackingNumber: orderTracking.trim() } : {}),
+  const clearOrderDrafts = () => { setOrderDetailId("");setOrderStatusDrafts({});setOrderShippingDrafts({}) }
+  const updateLiveOrder = async (order: AdminOrder) => {
+    const session=adminToken,id=order.id,status=orderStatusDrafts[id]||order.status
+    if(!session||!permittedOrderTransitions(order).includes(status)||!order.updatedAt||liveOrdersError||orderSaveBusyId)return
+    const draft=orderShippingDrafts[id]
+    if(status==="shipped"&&(!draft?.carrier.trim()||!draft?.tracking.trim())){setCommerceMessage("Bu sipariş için kargo firması ve takip numarası gerekli.");return}
+    if(!window.confirm(`Sipariş ${order.orderNumber||id} durumunu "${status}" yap?`))return
+    setOrderSaveBusyId(id);setCommerceMessage("")
+    try{
+      const response=await plusAdminRequest(session,"/api/orders/"+encodeURIComponent(id)+"/status","PUT",{
+        status,expectedStatus:order.status,expectedUpdatedAt:order.updatedAt,
+        ...(status==="shipped"?{carrier:draft.carrier.trim(),trackingNumber:draft.tracking.trim()}:{}),
       })
-      setCommerceMessage("Sipariş durumu gerçek üretim veritabanına kaydedildi.")
-      setOrderStatusDrafts((current) => { const next = { ...current }; delete next[id]; return next })
-      setOrderCarrier("")
-      setOrderTracking("")
-      await Promise.all([refetchLiveOrders(), refetchDashboard(), refetchSalesAnalytics()])
-    } catch (error) {
-      setCommerceMessage(error instanceof Error ? error.message : "Sipariş güncellenemedi.")
-    } finally {
-      setOrderSaveBusyId("")
-    }
+      verifiedOrderStatusChange(response,order,status)
+      setCommerceMessage("Siparişin kaydedilmiş durumu doğrulandı.")
+      setOrderStatusDrafts(prev=>{const next={...prev};delete next[id];return next})
+      setOrderShippingDrafts(prev=>{const next={...prev};delete next[id];return next})
+      setOrderDetailId("")
+      await Promise.all([refetchLiveOrders(),refetchDashboard(),refetchSalesAnalytics()])
+    }catch(error){if(plusTokenRef.current===session)setCommerceMessage(error instanceof Error?error.message:"Sipariş güncellenemedi.")}
+    finally{if(plusTokenRef.current===session)setOrderSaveBusyId("")}
   }
-
-  const confirmCashOnDeliveryPayment = async (order: LiveOrder) => {
-    if (!mayManageRecord(order)) return
-    const id = order._id || order.id || ""
-    const paymentStatus = order.paymentStatus || order.payment_status || ""
-    if (!id || order.paymentMethod !== "cash_on_delivery" || order.status !== "delivered" || paymentStatus !== "pending") return
-    const orderLabel = order.orderNumber || order.order_number || id
-    if (!window.confirm(`${orderLabel} siparişinin kapıda ödeme tutarını tahsil ettiğini onaylıyor musun? Bu işlem siparişin ödeme durumunu tahsil edildi olarak işaretler.`)) return
-    setOrderSaveBusyId(id)
-    setCommerceMessage("")
-    try {
-      await adminRequest("/api/orders/" + encodeURIComponent(id) + "/payment", "PUT", { status: "paid" })
-      setCommerceMessage("Kapıda ödeme tahsilatı onaylandı.")
-      await Promise.all([refetchLiveOrders(), refetchDashboard(), refetchSalesAnalytics()])
-    } catch (error) {
-      setCommerceMessage(error instanceof Error ? error.message : "Ödeme tahsilatı onaylanamadı.")
-    } finally {
-      setOrderSaveBusyId("")
-    }
+  const confirmCashOnDeliveryPayment = async (order:AdminOrder) => {
+    const session=adminToken,id=order.id
+    if(!session||!order.canConfirmCashOnDelivery||!order.updatedAt||liveOrdersError||orderSaveBusyId)return
+    const orderLabel=order.orderNumber||id
+    if(!order.totalAmount||!order.currency||!window.confirm(`${orderLabel} siparişinin ${order.currency} ${formatExactFinanceAmount(order.totalAmount)} kapıda ödeme tutarının tamamını gerçekten tahsil ettin mi? Bu işlem yalnızca tahsilatı kaydeder; para transferi yapmaz.`))return
+    setOrderSaveBusyId(id);setCommerceMessage("")
+    try{
+      const response=await plusAdminRequest(session,"/api/orders/"+encodeURIComponent(id)+"/payment","PUT",{status:"paid",expectedStatus:order.status,expectedPaymentStatus:order.paymentStatus,expectedUpdatedAt:order.updatedAt,expectedAmount:order.totalAmount,expectedCurrency:order.currency,cashCollected:true})
+      verifiedCashOnDeliveryConfirmation(response,order)
+      setCommerceMessage("Kapıda ödeme tahsilat kaydı doğrulandı.")
+      setOrderDetailId("")
+      await Promise.all([refetchLiveOrders(),refetchDashboard(),refetchSalesAnalytics(),refetchFinance()])
+    }catch(error){if(plusTokenRef.current===session)setCommerceMessage(error instanceof Error?error.message:"Ödeme tahsilatı onaylanamadı.")}
+    finally{if(plusTokenRef.current===session)setOrderSaveBusyId("")}
   }
   const openStoreEditor = (store: LiveStore) => {
     if (!mayManageRecord(store)) return
@@ -2085,52 +2171,45 @@ const PopitryControlCenterPage = () => {
       setNotificationBusy(false)
     }
   }
-  const updateLiveReturn = async (item: LiveReturn, status: string) => {
-    const id = item.id || item._id || ""
-    if (!id) return
-    const refundReference = (refundReferences[id] || "").trim()
-    if (status === "refunded" && refundReference.length < 3) {
-      setReturnMessage("İade ödendi olarak işaretlenmeden önce gerçek ödeme sağlayıcısının işlem referansı gerekli.")
-      return
-    }
-    setReturnActionBusyId(id)
-    setReturnMessage("")
-    try {
-      await adminRequest("/api/returns/" + encodeURIComponent(id), "PUT", {
-        status,
-        resolutionNote: status === "refunded" ? "Gerçek ödeme sağlayıcısı iade referansı ile onaylandı." : "Yönetici tarafından iade talebi işlendi.",
-        ...(status === "refunded" ? { refundTransactionId: refundReference } : {})
-      })
-      setReturnMessage("İade talebi güncellendi.")
+  const updateLiveReturn=async(item:LiveReturn,status:string)=>{
+    const session=adminToken,id=item.id
+    if(!session||!id||returnActionBusyId||!item.scopeVerified||!item.updatedAt||!item.allowedStatuses.includes(status))return
+    const note=(returnNotes[id]||"").trim()
+    if(["rejected","refunded","closed"].includes(status)&&!note){setReturnMessage("Bu işlem için çözüm notu gerekli.");return}
+    if(status==="refunded"&&!item.refundProofId){setReturnMessage("Doğrulanmış ödeme iadesi kaydı bulunamadı.");return}
+    if(!window.confirm(status==="item_received"?"İade ürününü fiziksel olarak teslim aldığınızı onaylıyor musunuz?":status==="refunded"?"Doğrulanmış ödeme iadesini bu talebe işleyeceksiniz; yeni ödeme yapılmaz. Onaylıyor musunuz?":`İade durumunu "${status}" yapmayı onaylıyor musunuz?`))return
+    setReturnActionBusyId(id);setReturnMessage("")
+    try{
+      const result=await plusAdminRequest(session,"/api/returns/"+encodeURIComponent(id),"PUT",{status,expectedStatus:item.status,expectedAt:item.updatedAt,resolutionNote:note,...(status==="refunded"?{refundTransactionId:item.refundProofId}:{})}) as {success?:boolean;data?:LiveReturn}
+      const row=result.data
+      if(result.success!==true||row?.id!==id||row.status!==status||!row.updatedAt||row.updatedAt===item.updatedAt||!row.scopeVerified||
+        status==="refunded"&&row.verifiedRefundId!==item.refundProofId||status==="closed"&&!row.verifiedRefundId)throw new Error("Kaydedilen iade durumu doğrulanamadı.")
+      setReturnMessage("İade durumunun kaydedildiği doğrulandı.")
+      setReturnNotes(current=>({...current,[id]:""}))
       await refetchLiveReturns()
-    } catch (error) {
-      setReturnMessage(error instanceof Error ? error.message : "İade talebi güncellenemedi.")
-    } finally {
-      setReturnActionBusyId("")
-    }
+    }catch(error){if(plusTokenRef.current===session){setReturnMessage(error instanceof Error?error.message:"İade talebi doğrulanamadı.");await refetchLiveReturns()}}
+    finally{setReturnActionBusyId("")}
   }
-
-  const updateLiveDispute = async (item: LiveDispute) => {
-    const id = item.id || item._id || ""
-    if (!id) return
-    const status = disputeStatusDrafts[id] || item.status
-    const priority = disputePriorityDrafts[id] || item.priority || "normal"
-    const resolution = (disputeResolutionDrafts[id] || "").trim()
-    if (["resolved_customer", "resolved_seller", "closed"].includes(status) && !resolution) {
-      setDisputeMessage("Uyuşmazlığı sonuçlandırmak için çözüm notu gerekli.")
-      return
-    }
-    setDisputeActionBusyId(id)
-    setDisputeMessage("")
-    try {
-      await adminRequest("/api/disputes/" + encodeURIComponent(id), "PUT", { status, priority, resolution })
-      setDisputeMessage("Uyuşmazlık kaydı güncellendi.")
+  const updateLiveDispute=async(item:LiveDispute)=>{
+    const session=adminToken,id=item.id
+    if(!session||!id||disputeActionBusyId||!item.scopeVerified||!item.updatedAt)return
+    const status=disputeStatusDrafts[id]||item.status,priority=status==="closed"?item.priority:disputePriorityDrafts[id]||item.priority
+    if(!item.allowedStatuses.includes(status))return
+    const resolution=["resolved_customer","resolved_seller"].includes(status)?(disputeResolutionDrafts[id]||"").trim():status==="closed"?item.resolution||"":""
+    if(["resolved_customer","resolved_seller"].includes(status)&&!resolution){setDisputeMessage("Uyuşmazlığı sonuçlandırmak için çözüm notu gerekli.");return}
+    if(!window.confirm(`Uyuşmazlığın "${status}" durumunu ve "${priority}" önceliğini kaydetmek istiyor musunuz?`))return
+    setDisputeActionBusyId(id);setDisputeMessage("")
+    try{
+      const response=await plusAdminRequest(session,"/api/disputes/"+encodeURIComponent(id),"PUT",{status,priority,resolution,expectedStatus:item.status,expectedAt:item.updatedAt}) as {success?:boolean;data?:LiveDispute}
+      const row=response.data
+      if(response.success!==true||row?.id!==id||row.status!==status||row.priority!==priority||!row.scopeVerified||!row.updatedAt||row.updatedAt===item.updatedAt)throw new Error("Kaydedilen uyuşmazlık durumu doğrulanamadı.")
+      setDisputeMessage("Uyuşmazlığın kaydedilen durumu doğrulandı.")
+      setDisputeStatusDrafts(current=>{const next={...current};delete next[id];return next})
+      setDisputePriorityDrafts(current=>{const next={...current};delete next[id];return next})
+      setDisputeResolutionDrafts(current=>{const next={...current};delete next[id];return next})
       await refetchLiveDisputes()
-    } catch (error) {
-      setDisputeMessage(error instanceof Error ? error.message : "Uyuşmazlık güncellenemedi.")
-    } finally {
-      setDisputeActionBusyId("")
-    }
+    }catch(error){if(plusTokenRef.current===session){setDisputeMessage(error instanceof Error?error.message:"Uyuşmazlık doğrulanamadı.");await refetchLiveDisputes()}}
+    finally{setDisputeActionBusyId("")}
   }
 
   const moderateLiveReview = async (review: LiveReview, status: "approved" | "hidden") => {
@@ -2309,22 +2388,27 @@ const PopitryControlCenterPage = () => {
   }
 
   const toggleStaff = async (member: StaffMember) => {
-    if (member.id === team?.data?.find((item) => item.role === "super_admin")?.id && team?.data?.length === 1) {
-      setStaffActionMessage("Son süper yönetici hesabı dondurulamaz.")
-      return
-    }
-    if (!window.confirm(`${member.name || member.email} hesabını ${member.is_active === false ? "yeniden etkinleştirmek" : "dondurmak"} istiyor musun?`)) return
+    const session=adminToken
+    if (!session || staffBusyId || !member.canChangeStatus) return
+    let mutation: ReturnType<typeof staffStatusRequest>
+    try { mutation=staffStatusRequest(member) }
+    catch (_) { setStaffActionMessage("Personel durumu doğrulanamadı; listeyi yenileyin."); return }
+    if (!window.confirm(`${member.name || member.email} hesabını ${mutation.action==="activate" ? "yeniden etkinleştirmek" : "dondurmak"} istiyor musun?`)) return
     setStaffBusyId(member.id)
     setStaffActionMessage("")
     try {
-      const result = await adminRequest<{ message?: string }>(
+      const response = await plusAdminRequest(session,
         `/api/admin-v2/staff/${encodeURIComponent(member.id)}/toggle-active`,
-        "POST",
+        "POST", mutation,
       )
-      setStaffActionMessage(result.message || "Personel durumu güncellendi.")
-      await refetchTeam()
+      const result=readStaffStatusResult(response,member,mutation)
+      setStaffActionMessage(result.isActive ? "Personel yeniden etkinleştirildi; eski oturumlar geri açılmadı." :
+        `Personel donduruldu. ${result.adminSessionsRevoked+result.commerceSessionsRevoked} oturum kapatıldı.`)
+      await Promise.all([refetchTeam(),refetchStaffOverview()])
     } catch (error) {
-      setStaffActionMessage(error instanceof Error ? error.message : "Personel durumu güncellenemedi.")
+      if (plusTokenRef.current!==session) return
+      setStaffActionMessage(error instanceof Error ? error.message : "Personel durumu doğrulanamadı.")
+      await Promise.all([refetchTeam(),refetchStaffOverview()])
     } finally {
       setStaffBusyId("")
     }
@@ -2345,11 +2429,14 @@ const PopitryControlCenterPage = () => {
     retry: false,
     staleTime: 15_000,
   })
-  const stats = dashboard?.stats
-  const displayedProducts = visibleRecords(liveProducts?.data, "product", includeArchive)
+  const stats = dashboardError ? undefined : dashboard?.stats
+  const displayedProducts = liveProductsError?[]:visibleRecords(liveProducts?.data, "product", includeArchive)
+  const productTotalPages=liveProductsError?1:liveProducts?.pagination?.totalPages??1
+  useEffect(()=>{if(liveProducts&&!liveProductsError&&productPage>productTotalPages)setProductPage(productTotalPages)},[liveProducts,liveProductsError,productPage,productTotalPages])
   const displayedStores = visibleRecords(liveStores?.data, "store", includeArchive)
   const displayedUsers = visibleRecords(liveUsers?.data, "user", includeArchive)
-  const displayedOrders = visibleRecords(liveOrders?.data, "order", includeArchive)
+  const displayedOrders = !liveOrdersError && !liveOrdersLoading ? liveOrders?.data || [] : []
+  const selectedOrder=displayedOrders.find(o=>o.id===orderDetailId)
   const displayedReviews = visibleRecords(liveReviews?.data, "review", includeArchive)
   const selectableStores = (liveStores?.data || []).filter(store => mayManageRecord(store) && (visibleRecords([store], "store", false).length > 0 || (productEditId && (store._id || store.id) === productStoreId)))
 
@@ -2440,20 +2527,21 @@ const PopitryControlCenterPage = () => {
         ) : (
           <>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
-              <StatCard label="Ürün" value={formatNumber(stats?.totalProducts)} loading={dashboardLoading} />
-              <StatCard label="Sipariş" value={formatNumber(stats?.totalOrders)} loading={dashboardLoading} />
-              <StatCard label="Müşteri" value={formatNumber(stats?.totalCustomers)} loading={dashboardLoading} />
-              <StatCard label="Satıcı mağazası" value={formatNumber(stats?.totalStores)} loading={dashboardLoading} />
-              <StatCard label="Ödenmiş satış cirosu" value={formatMoney(stats?.totalRevenue)} loading={dashboardLoading} hint="TRY" />
-              <StatCard label="Bekleyen sipariş" value={formatNumber(stats?.pendingOrders)} loading={dashboardLoading} />
-              <StatCard label="Düşük stoklu ürün" value={formatNumber(stats?.lowStockProducts)} loading={dashboardLoading} />
-              <StatCard label="Kayıtlı kullanıcı" value={formatNumber(stats?.totalUsers)} loading={dashboardLoading} />
+              <StatCard label="Ürün" value={stats ? formatNumber(stats.totalProducts) : "Doğrulanamadı"} loading={dashboardLoading} />
+              <StatCard label="Sipariş" value={stats ? formatNumber(stats.totalOrders) : "Doğrulanamadı"} loading={dashboardLoading} />
+              <StatCard label="Kayıtlı müşteri" value={stats ? formatNumber(stats.totalCustomers) : "Doğrulanamadı"} loading={dashboardLoading} />
+              <StatCard label="Satıcı mağazası" value={stats ? formatNumber(stats.totalStores) : "Doğrulanamadı"} loading={dashboardLoading} />
+              <StatCard label="Ödenmiş sipariş" value={!financeError && financeSummary ? formatNumber(financeSummary.paidOrderCount) : "Doğrulanamadı"} loading={financeLoading} hint="Para birimleri finans özetinde ayrı" />
+              <StatCard label="Bekleyen sipariş" value={stats ? formatNumber(stats.pendingOrders) : "Doğrulanamadı"} loading={dashboardLoading} />
+              <StatCard label="Aktif düşük stoklu ürün" value={stats ? formatNumber(stats.lowStockProducts) : "Doğrulanamadı"} loading={dashboardLoading} />
+              <StatCard label="Stoku doğrulanamayan" value={stats ? formatNumber(stats.unknownStockProducts) : "Doğrulanamadı"} loading={dashboardLoading} />
+              <StatCard label="Kayıtlı kullanıcı" value={stats ? formatNumber(stats.totalUsers) : "Doğrulanamadı"} loading={dashboardLoading} />
             </div>
             <Container className="flex flex-col gap-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex flex-col gap-y-1">
                   <Heading level="h2">Son 30 gün satış analitiği</Heading>
-                  <Text size="small" className="text-ui-fg-subtle">Gerçek üretim siparişlerinden hesaplanır; ziyaretçi sayısı değildir.</Text>
+                  <Text size="small" className="text-ui-fg-subtle">UTC günlerine göre bu dönemde oluşturulan siparişler, güncel ödeme durumları ve doğrulanmış para birimleri. İade sonrası net kâr veya ziyaretçi sayısı değildir.</Text>
                 </div>
                 <Button size="small" variant="secondary" onClick={() => refetchSalesAnalytics()} isLoading={salesAnalyticsFetching}>Yenile</Button>
               </div>
@@ -2463,24 +2551,29 @@ const PopitryControlCenterPage = () => {
                 </Text>
               ) : (
                 <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-                  <StatCard label="Yeni sipariş" value={formatNumber(salesAnalytics?.analytics.orderCount)} loading={salesAnalyticsLoading} />
-                  <StatCard label="Ödenmiş sipariş" value={formatNumber(salesAnalytics?.analytics.paidOrderCount)} loading={salesAnalyticsLoading} />
-                  <StatCard label="Yeni kullanıcı" value={formatNumber(salesAnalytics?.analytics.newUserCount)} loading={salesAnalyticsLoading} />
-                  <StatCard label="Yeni satıcı" value={formatNumber(salesAnalytics?.analytics.newSellerCount)} loading={salesAnalyticsLoading} />
-                  <StatCard label="İptal edilen" value={formatNumber(salesAnalytics?.analytics.cancelledOrderCount)} loading={salesAnalyticsLoading} />
-                  <StatCard label="Yeni müşteri" value={formatNumber(salesAnalytics?.analytics.newCustomerCount)} loading={salesAnalyticsLoading} />
-                  <StatCard label="Stok uyarısı" value={formatNumber(salesAnalytics?.analytics.lowStockProductCount)} loading={salesAnalyticsLoading} />
-                  <StatCard label="Mağaza sayısı" value={formatNumber(salesAnalytics?.analytics.storeCount)} loading={salesAnalyticsLoading} />
+                  <StatCard label="Yeni sipariş" value={salesAnalytics ? formatNumber(salesAnalytics.orderCount) : "Doğrulanamadı"} loading={salesAnalyticsLoading} />
+                  <StatCard label="Ödenmiş sipariş" value={salesAnalytics ? formatNumber(salesAnalytics.paidOrderCount) : "Doğrulanamadı"} loading={salesAnalyticsLoading} />
+                  <StatCard label="Yeni kullanıcı" value={salesAnalytics ? formatNumber(salesAnalytics.newUserCount) : "Doğrulanamadı"} loading={salesAnalyticsLoading} />
+                  <StatCard label="Yeni satıcı" value={salesAnalytics ? formatNumber(salesAnalytics.newSellerCount) : "Doğrulanamadı"} loading={salesAnalyticsLoading} />
+                  <StatCard label="İptal edilen" value={salesAnalytics ? formatNumber(salesAnalytics.cancelledOrderCount) : "Doğrulanamadı"} loading={salesAnalyticsLoading} />
+                  <StatCard label="Yeni müşteri" value={salesAnalytics ? formatNumber(salesAnalytics.newCustomerCount) : "Doğrulanamadı"} loading={salesAnalyticsLoading} />
+                  <StatCard label="Stok uyarısı" value={salesAnalytics ? formatNumber(salesAnalytics.lowStockProductCount) : "Doğrulanamadı"} loading={salesAnalyticsLoading} />
+                  <StatCard label="Mağaza sayısı" value={salesAnalytics ? formatNumber(salesAnalytics.storeCount) : "Doğrulanamadı"} loading={salesAnalyticsLoading} />
                 </div>
               )}
-              {!salesAnalyticsLoading && !salesAnalyticsError ? (
-                <div className="flex flex-wrap gap-2">
-                  {Object.entries(salesAnalytics?.analytics.salesByCurrency || {}).map(([currency, amount]) => (
-                    <Badge key={currency} color="green">{currency}: {Number(amount).toLocaleString("tr-TR")}</Badge>
+              {!salesAnalyticsLoading && !salesAnalyticsError && salesAnalytics ? (
+                <div className="flex flex-col gap-2">
+                  <Text size="xsmall" className="text-ui-fg-muted">Brüt ödenmiş sipariş tutarları (iade öncesi). Veri zamanı: {formatDate(salesAnalytics.asOf)}.</Text>
+                  {(salesAnalytics.paidOrderUnverifiedCount || salesAnalytics.paidClosedOrderCount || salesAnalytics.unknownStockProductCount || salesAnalytics.unverifiedPaidLineCount)>0 ?
+                    <Text size="small" className="text-ui-fg-error">Kontrol gereken: tutarı doğrulanamayan ödeme {salesAnalytics.paidOrderUnverifiedCount}, kapanmış ödenmiş sipariş {salesAnalytics.paidClosedOrderCount}, bilinmeyen stok {salesAnalytics.unknownStockProductCount}, doğrulanamayan sipariş satırı {salesAnalytics.unverifiedPaidLineCount}.</Text> : null}
+                  <div className="flex flex-wrap gap-2">
+                  {Object.entries(salesAnalytics.salesByCurrency).map(([currency, amount]) => (
+                    <Badge key={currency} color="green">{currency}: {formatExactFinanceAmount(amount)}</Badge>
                   ))}
-                  {Object.keys(salesAnalytics?.analytics.salesByCurrency || {}).length === 0 ? (
-                    <Text size="small" className="text-ui-fg-subtle">Bu dönemde onaylı ödeme kaydı yok.</Text>
+                  {Object.keys(salesAnalytics.salesByCurrency).length === 0 ? (
+                    <Text size="small" className="text-ui-fg-subtle">Bu dönemde doğrulanmış ödeme tutarı kaydı yok.</Text>
                   ) : null}
+                </div>
                 </div>
               ) : null}
             </Container>
@@ -2577,7 +2670,7 @@ const PopitryControlCenterPage = () => {
         </div>
         <div id="web-widget-editor" className="rounded-lg border p-3 flex flex-col gap-y-3">
           <Heading level="h3">Popitry web ve mobil ana sayfa düzenleyicisi</Heading>
-          <Text size="small" className="text-ui-fg-subtle">Kaynak HTML’nin ana ekran bölümlerini aç/kapat. Ek widget’ları isteğe bağlı ekleyip sürükleyerek veya oklarla sırala. Taslak önizleme kalıcı kayıt değildir; düzeni yayınladığında yönetim ve müşteri API’lerinden yeniden okunur.</Text>
+          <Text size="small" className="text-ui-fg-subtle">Kaynak HTML’nin ana bölümlerini ve ürün seçimlerini ayrı kaydet. Ek widget’lar bağımsız, sürümlü taslak olarak saklanır ve kesin revizyonla yayınlanır. Önizleme kalıcı kayıt değildir.</Text>
           <div className="flex flex-wrap gap-5 rounded-md border p-3 text-sm">
             <label className="flex items-center gap-2"><input type="checkbox" checked={webShowHero} disabled={webLayoutBusy} onChange={(event) => { setWebShowHero(event.target.checked); setWebOrderTouched(true) }} />Ana vitrin ve kampanyalar</label>
             <label className="flex items-center gap-2"><input type="checkbox" checked={webShowFeaturedProducts} disabled={webLayoutBusy} onChange={(event) => { setWebShowFeaturedProducts(event.target.checked); setWebOrderTouched(true) }} />Öne çıkan gerçek ürünler</label>
@@ -2617,30 +2710,37 @@ const PopitryControlCenterPage = () => {
               busy={webLayoutBusy || !webShowCategories} loading={homeCategoriesLoading && webShowCategories} error={homeCategoriesError} retry={() => { void refetchHomeCategories() }}
               onChange={next => { setHomeCategoryIds(next); setWebOrderTouched(true) }} />
           </div>
-          <Text size="xsmall" className="text-ui-fg-subtle">{webOrderTouched ? "Yayımlanmamış düzen değişiklikleri var." : "Kayıtlı düzen gösteriliyor."} Kampanya içeriği Banner yönetiminden, ürünler gerçek katalogdan gelir.</Text>
+          <Text size="xsmall" className="text-ui-fg-subtle">{webOrderTouched ? "Yayımlanmamış bölüm/ürün ayarları var." : "Kayıtlı bölüm/ürün ayarları gösteriliyor."} Kampanya içeriği Banner yönetiminden, ürünler gerçek katalogdan gelir.</Text>
           <Text size="small" weight="plus">İsteğe bağlı ek widget’lar</Text>
-          {webWidgetOrder.length === 0 ? <Text size="xsmall" className="text-ui-fg-subtle">Kaynak tasarımda ek widget yok. Aşağıdan seçip ekleyebilirsin.</Text> : null}
+          {webWidgetOrder.length === 0 ? <Text size="xsmall" className="text-ui-fg-subtle">Ek widget listesi boş.</Text> : null}
           <div className="grid gap-2 lg:grid-cols-2">
             {webWidgetOrder.map((id, index) => (
-              <div key={id} draggable={!webLayoutBusy} onDragStart={(event) => { dragWidget.current = id; event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", id) }}
-                onDragOver={(event) => { if (dragWidget.current && !webLayoutBusy) { event.preventDefault(); event.dataTransfer.dropEffect = "move" } }}
-                onDrop={(event) => { event.preventDefault(); const source = dragWidget.current; dragWidget.current = null; if (source && source !== id && !webLayoutBusy) { setWebWidgetOrder((current) => moveWidget(current, source, id)); setWebOrderTouched(true) } }}
+              <div key={id} draggable={!plusControlDisabled} onDragStart={(event) => { dragWidget.current = id; event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", id) }}
+                onDragOver={(event) => { if (dragWidget.current && !plusControlDisabled) { event.preventDefault(); event.dataTransfer.dropEffect = "move" } }}
+                onDrop={(event) => { event.preventDefault(); const source = dragWidget.current; dragWidget.current = null; if (source && source !== id && !plusControlDisabled) { setWebWidgetOrder((current) => moveWidget(current, source, id)); setPlusWidgetTouched(true) } }}
                 onDragEnd={() => { dragWidget.current = null }} className="flex items-center justify-between gap-2 rounded-md border p-2">
                 <span className="text-sm"><span aria-hidden="true" className="mr-2 cursor-grab">☰</span>{index + 1}. {ORIGINAL_WEB_WIDGETS.find(([key]) => key === id)?.[1] || id}</span>
                 <div className="flex gap-1">
-                  <Button size="small" variant="secondary" aria-label={id + " yukarı taşı"} disabled={webLayoutBusy || index === 0} onClick={() => { setWebWidgetOrder((current) => moveWidget(current, id, current[index - 1])); setWebOrderTouched(true) }}>↑</Button>
-                  <Button size="small" variant="secondary" aria-label={id + " aşağı taşı"} disabled={webLayoutBusy || index === webWidgetOrder.length - 1} onClick={() => { setWebWidgetOrder((current) => moveWidget(current, id, current[index + 1])); setWebOrderTouched(true) }}>↓</Button>
-                  <Button size="small" variant="secondary" disabled={webLayoutBusy} onClick={() => { setWebWidgetOrder((current) => current.filter((key) => key !== id)); setWebOrderTouched(true) }}>Gizle</Button>
+                  <Button size="small" variant="secondary" aria-label={id + " yukarı taşı"} disabled={plusControlDisabled || index === 0} onClick={() => { setWebWidgetOrder((current) => moveWidget(current, id, current[index - 1])); setPlusWidgetTouched(true) }}>↑</Button>
+                  <Button size="small" variant="secondary" aria-label={id + " aşağı taşı"} disabled={plusControlDisabled || index === webWidgetOrder.length - 1} onClick={() => { setWebWidgetOrder((current) => moveWidget(current, id, current[index + 1])); setPlusWidgetTouched(true) }}>↓</Button>
+                  <Button size="small" variant="secondary" disabled={plusControlDisabled} onClick={() => { setWebWidgetOrder((current) => current.filter((key) => key !== id)); setPlusWidgetTouched(true) }}>Gizle</Button>
                 </div>
               </div>
             ))}
           </div>
           <div className="flex flex-wrap gap-2">
             {ORIGINAL_WEB_WIDGETS.filter(([id]) => !webWidgetOrder.includes(id)).map(([id, label]) => (
-              <Button key={id} size="small" variant="secondary" disabled={webLayoutBusy} onClick={() => { setWebWidgetOrder((current) => [...current, id]); setWebOrderTouched(true) }}>+ {label}</Button>
+              <Button key={id} size="small" variant="secondary" disabled={plusControlDisabled} onClick={() => { setWebWidgetOrder((current) => [...current, id]); setPlusWidgetTouched(true) }}>+ {label}</Button>
             ))}
-            <Button size="small" variant="secondary" disabled={webLayoutBusy} onClick={() => { setWebWidgetOrder([]); setWebShowHero(true); setUseCmsHeroImageLink(false); setWebShowFeaturedProducts(true); setWebShowCategories(true); setWebShowRecentProducts(true); setWebHeroProductId(""); setWebHeroSideProductId(""); setFeaturedProductIds([]); setHomeCategoryIds([]); setWebOrderTouched(true) }}>Kaynak düzenini geri getir</Button>
+            <Button size="small" variant="secondary" disabled={plusControlDisabled} onClick={() => { setWebWidgetOrder([]); setPlusWidgetTouched(true) }}>Ek widget listesini temizle</Button>
           </div>
+          <div className="flex flex-wrap gap-2 items-center">
+            <Text size="xsmall" className="text-ui-fg-subtle">{plusPage ? (plusPage.status==="EMPTY" ? "Henüz ayrı Plus yayını yok; önceki ayar sırası korunuyor." : "Revizyon " + plusPage.revision + " · " + (plusPage.status==="DRAFT" ? "Sunucuda taslak" : "Yayınlanmış")) : "Plus revizyonu yüklenmedi. Eski ayar üzerinden yayın yapılamaz."} {plusWidgetTouched ? " Yerel değişiklik var." : ""}</Text>
+            <Button size="small" onClick={savePlusWidgets} isLoading={plusWidgetBusy} disabled={plusControlDisabled || (!plusWidgetTouched && plusPage?.status!=="DRAFT")}>Ek widget revizyonunu yayınla</Button>
+            <Button size="small" variant="secondary" disabled={!adminToken || plusWidgetBusy} onClick={reloadPlusWidgets}>Sunucudan yenile</Button>
+          </div>
+          {plusLayoutQuery.isError && !plusPage ? <Text size="xsmall" className="text-ui-fg-error">Plus revizyon API’si okunamadı. Yayın devre dışı.</Text> : null}
+          {plusWidgetMessage ? <Text size="xsmall" className="text-ui-fg-subtle">{plusWidgetMessage}</Text> : null}
           <div className="flex flex-wrap gap-2">
             <Button size="small" variant="secondary" onClick={() => { setWebPreviewConnected(false); setWebPreviewOpen((open) => !open) }}>{webPreviewOpen ? "Önizlemeyi kapat" : "Taslağı gerçek arayüzde önizle"}</Button>
             {[390, 768, 1440].map((width) => <Button key={width} size="small" variant="secondary" onClick={() => setWebPreviewWidth(width)}>{width === 390 ? "Telefon" : width === 768 ? "Tablet" : "Masaüstü"}</Button>)}
@@ -2653,9 +2753,10 @@ const PopitryControlCenterPage = () => {
           </div> : null}
           <div className="flex items-center flex-wrap gap-2">
             <Button size="small" onClick={saveWebLayout} isLoading={webLayoutBusy} disabled={!webOrderTouched || webLayoutBusy || siteSettingsLoading || siteSettingsError || !siteSettings?.settings || !adminToken}>
-              Ana sayfa düzenini yayınla
+              Bölüm ve ürün ayarlarını yayınla
             </Button>
-            <Button size="small" variant="secondary" onClick={discardWebLayout} disabled={!webOrderTouched || webLayoutBusy}>Taslağı iptal et</Button>
+            <Button size="small" variant="secondary" onClick={discardWebLayout} disabled={!webOrderTouched || webLayoutBusy}>Bölüm değişikliklerini iptal et</Button>
+            <Button size="small" variant="secondary" disabled={webLayoutBusy} onClick={() => { setWebShowHero(true); setUseCmsHeroImageLink(false); setWebShowFeaturedProducts(true); setWebShowCategories(true); setWebShowRecentProducts(true); setWebHeroProductId(""); setWebHeroSideProductId(""); setFeaturedProductIds([]); setHomeCategoryIds([]); setWebOrderTouched(true) }}>Kaynak bölüm ayarlarına dön</Button>
             {webLayoutMessage ? <Text size="small" className="text-ui-fg-subtle">{webLayoutMessage}</Text> : null}
           </div>
         </div>
@@ -2893,8 +2994,11 @@ const PopitryControlCenterPage = () => {
                 <Button size="small" variant="danger" disabled={!mayManageRecord(product)} onClick={() => archiveLiveProduct(product)}>Arşivle</Button>
               </div>
             ))}
-            {!displayedProducts.length ? <Text size="small" className="text-ui-fg-subtle">Ürün kaydı bulunamadı.</Text> : null}
-            <Text size="xsmall" className="text-ui-fg-muted">{displayedProducts.length} görünen · API toplamı: {liveProducts?.total ?? "—"} · ilk 50 kayıt içinden</Text>
+            {!displayedProducts.length&&!liveProductsError ? <Text size="small" className="text-ui-fg-subtle">Ürün kaydı bulunamadı.</Text> : null}
+            {!liveProductsError&&liveProducts?<div className="flex flex-wrap items-center justify-between gap-2">
+              <Text size="xsmall" className="text-ui-fg-muted">{displayedProducts.length} görünen · Toplam {liveProducts.total} · Sayfa {productPage}/{productTotalPages}</Text>
+              <div className="flex gap-2"><Button size="small" variant="secondary" disabled={productPage<=1||liveProductsLoading} onClick={()=>setProductPage(p=>p-1)}>Önceki</Button><Button size="small" variant="secondary" disabled={productPage>=productTotalPages||liveProductsLoading} onClick={()=>setProductPage(p=>p+1)}>Sonraki</Button></div>
+            </div>:null}
           </div>
         )}
         {productMessage ? <Text size="small" className="text-ui-fg-subtle">{productMessage}</Text> : null}
@@ -2902,7 +3006,10 @@ const PopitryControlCenterPage = () => {
           <Container className="flex flex-col gap-y-3">
             <div className="flex items-center justify-between">
               <Heading level="h2">{productEditId ? "Ürünü düzenle" : "Yeni Popitry ürünü"}</Heading>
-              <Button size="small" variant="secondary" onClick={() => setProductDialogOpen(false)}>Kapat</Button>
+              <div className="flex gap-2">
+                {!productEditId&&productCreateKeyRef.current?<Button size="small" variant="secondary" disabled={productSaveBusy} onClick={()=>{if(window.confirm("Önceki ürün isteğinin sonucunu katalogdan kontrol ettiniz mi? Yeni bir kayıt isteği başlatılsın mı?")){clearProductKey();setProductMessage("Yeni ürün isteği hazırlanabilir.")}}}>Yeni istek</Button>:null}
+                <Button size="small" variant="secondary" onClick={() => setProductDialogOpen(false)}>Kapat</Button>
+              </div>
             </div>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               <div className="flex flex-col gap-y-1">
@@ -2940,7 +3047,7 @@ const PopitryControlCenterPage = () => {
               </div>
               <div className="flex flex-col gap-y-1">
                 <Text size="small" weight="plus">Mağaza / satıcı</Text>
-                <select value={productStoreId} onChange={(event) => setProductStoreId(event.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none">
+                <select disabled={Boolean(productEditId)} value={productStoreId} onChange={(event) => setProductStoreId(event.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none">
                   <option value="">Mağaza seç</option>
                   {selectableStores.map((store) => <option key={store._id || store.id} value={store._id || store.id}>{store.name} · {store.status || "durum yok"}</option>)}
                 </select>
@@ -2996,37 +3103,44 @@ const PopitryControlCenterPage = () => {
           </div>
           <Button size="small" variant="secondary" onClick={() => refetchLiveOrders()}>Yenile</Button>
         </div>
-        {liveOrdersError ? <Text size="small" className="text-ui-fg-error">Popitry sipariş API'si yanıt vermedi.</Text> : null}
+        {liveOrdersError ? <Text size="small" className="text-ui-fg-error">Sipariş kayıtları doğrulanamadı; eski veya tahmini kayıtlar gösterilmiyor.</Text> : null}
         <div className="rounded-lg border p-3 flex flex-col gap-y-3">
-          <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-            <input value={orderCarrier} onChange={(event) => setOrderCarrier(event.target.value)} maxLength={120} placeholder="Kargo firması (kargoya verirken)" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
-            <input value={orderTracking} onChange={(event) => setOrderTracking(event.target.value)} maxLength={120} placeholder="Takip numarası (kargoya verirken)" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
-          </div>
-          {liveOrdersLoading ? <Skeleton className="h-20 w-full" /> : (
-            <div className="flex flex-col gap-y-2">
-              {displayedOrders.map((order) => {
-                const id = order._id || order.id || ""
-                return (
-                  <div key={id} className="flex flex-wrap items-center gap-3 border-b pb-3">
+          <form className="flex flex-wrap items-end gap-2" onSubmit={e=>{e.preventDefault();clearOrderDrafts();setOrderPage(1);setOrderAppliedSearch(orderSearch.trim())}}>
+            <label className="flex flex-col gap-1"><Text size="xsmall">Sipariş numarası veya kimliği</Text><input type="search" value={orderSearch} onChange={e=>setOrderSearch(e.target.value)} maxLength={120} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base rounded-md border px-3 py-2" /></label>
+            <label className="flex flex-col gap-1"><Text size="xsmall">Sipariş durumu</Text><select value={orderFilter} onChange={e=>{clearOrderDrafts();setOrderPage(1);setOrderFilter(e.target.value)}} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base rounded-md border px-3 py-2">{ORDER_FILTERS.map(value=><option key={value} value={value}>{value||"Tüm durumlar"}</option>)}</select></label>
+            <Button size="small" variant="secondary" type="submit">Ara</Button>
+          </form>
+          {liveOrdersLoading ? <Skeleton className="h-20 w-full" /> : !liveOrdersError&&liveOrders ? (
+            <div className="flex flex-col gap-y-3">
+              <Text size="xsmall" className="text-ui-fg-muted">{liveOrders.total.toLocaleString("tr-TR")} doğrulanmış sipariş · sayfa {liveOrders.page}/{liveOrders.totalPages}</Text>
+              {displayedOrders.map(order=>{
+                const id=order.id,transitions=permittedOrderTransitions(order),draft=orderStatusDrafts[id]||order.status,shipping=orderShippingDrafts[id]||{carrier:"",tracking:""}
+                return <div key={id} className="flex flex-col gap-2 border-b pb-3">
+                  <div className="flex flex-wrap items-center gap-3">
                     <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2"><Text size="small" weight="plus">{order.orderNumber || order.order_number || id}</Text>{order.isDemo ? <Badge color="orange">Test · salt okunur</Badge> : null}</div>
-                      <Text size="xsmall" className="text-ui-fg-subtle">{order.userName || order.userEmail || "Müşteri belirtilmemiş"} · {formatMoney(Number(order.totalAmount ?? order.total))} {order.currency || "TRY"}</Text>
-                      <Text size="xsmall" className="text-ui-fg-muted">Ödeme: {order.paymentStatus || order.payment_status || "bilinmiyor"} · Sipariş: {order.status}</Text>
+                      <Text size="small" weight="plus">{order.orderNumber||id}</Text>
+                      <Text size="xsmall" className="text-ui-fg-subtle">{order.totalAmount!==null&&order.currency!==null?order.currency+": "+formatExactFinanceAmount(order.totalAmount):"Tutar doğrulanamadı"} · {order.itemCount} kalem · {order.sellerCount} satıcı · {order.shipmentCount} kargo</Text>
+                      <Text size="xsmall" className="text-ui-fg-muted">Ödeme: {order.paymentStatus||"bilinmiyor"} · Sipariş: {order.status}</Text>
+                      {(order.unknownSellerLineCount||order.unknownStoreLineCount)>0?<Text size="xsmall" className="text-ui-fg-error">Satıcı veya mağaza bağlantısı eksik; durum değişikliği kapalı.</Text>:null}
+                      {order.sellerCount>1||order.storeCount>1?<Text size="xsmall" className="text-ui-fg-muted">Çok satıcılı/mağazalı sipariş. Kalem bazlı satıcı akışını kullan.</Text>:null}
                     </div>
-                    <select disabled={!mayManageRecord(order)} value={orderStatusDrafts[id] || order.status} onChange={(event) => setOrderStatusDrafts((current) => ({ ...current, [id]: event.target.value }))} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-2 outline-none">
-                      <option value="pending">Bekliyor</option><option value="processing">Hazırlanıyor</option><option value="shipped">Kargoda</option><option value="delivered">Teslim edildi</option><option value="cancelled">İptal</option>
-                    </select>
-                    <Button size="small" variant="secondary" disabled={!mayManageRecord(order) || (orderStatusDrafts[id] || order.status) === order.status || orderSaveBusyId === id} isLoading={orderSaveBusyId === id} onClick={() => updateLiveOrder(order)}>Durumu kaydet</Button>
-                    {order.paymentMethod === "cash_on_delivery" && order.status === "delivered" && (order.paymentStatus || order.payment_status) === "pending" ? (
-                      <Button size="small" variant="secondary" disabled={!mayManageRecord(order) || orderSaveBusyId === id} isLoading={orderSaveBusyId === id} onClick={() => confirmCashOnDeliveryPayment(order)}>Ödeme tahsil edildi</Button>
-                    ) : null}
+                    <Button size="small" variant="secondary" onClick={()=>setOrderDetailId(id)}>Ayrıntı</Button>
+                    {transitions.length>0?<><select aria-label="Sipariş durumu" disabled={Boolean(orderSaveBusyId)} value={draft} onChange={e=>setOrderStatusDrafts(prev=>({...prev,[id]:e.target.value}))} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-2">
+                      <option value={order.status}>{order.status}</option>{transitions.map(status=><option key={status} value={status}>{status}</option>)}
+                    </select><Button size="small" variant="secondary" disabled={!transitions.includes(draft)||Boolean(orderSaveBusyId)} isLoading={orderSaveBusyId===id} onClick={()=>updateLiveOrder(order)}>Durumu kaydet</Button></>:null}
+                    {order.canConfirmCashOnDelivery?<Button size="small" variant="secondary" disabled={Boolean(orderSaveBusyId)} isLoading={orderSaveBusyId===id} onClick={()=>confirmCashOnDeliveryPayment(order)}>Ödeme tahsil edildi</Button>:null}
                   </div>
-                )
+                  {draft==="shipped"&&transitions.includes("shipped")?<div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+                    <label className="flex flex-col gap-1"><Text size="xsmall">Bu siparişin kargo firması</Text><input value={shipping.carrier} onChange={e=>setOrderShippingDrafts(prev=>({...prev,[id]:{...shipping,carrier:e.target.value}}))} maxLength={120} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3"/></label>
+                    <label className="flex flex-col gap-1"><Text size="xsmall">Bu siparişin takip numarası</Text><input value={shipping.tracking} onChange={e=>setOrderShippingDrafts(prev=>({...prev,[id]:{...shipping,tracking:e.target.value}}))} maxLength={120} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3"/></label>
+                  </div>:null}
+                </div>
               })}
-              {!displayedOrders.length ? <Text size="small" className="text-ui-fg-subtle">Henüz sipariş kaydı bulunmuyor.</Text> : null}
-              <Text size="xsmall" className="text-ui-fg-muted">{displayedOrders.length} görünen · API toplamı: {liveOrders?.total ?? "—"} · ilk 12 kayıt içinden</Text>
+              {!displayedOrders.length ? <Text size="small" className="text-ui-fg-subtle">{liveOrders.total===0?"Bu filtreyle eşleşen sipariş yok.":"Bu sayfada kayıt kalmamış; önceki sayfaya dön."}</Text> : null}
+              <div className="flex justify-between gap-2"><Button size="small" variant="secondary" disabled={orderPage<=1} onClick={()=>{clearOrderDrafts();setOrderPage(prev=>prev-1)}}>Önceki</Button><Button size="small" variant="secondary" disabled={orderPage>=liveOrders.totalPages||orderPage>=100000} onClick={()=>{clearOrderDrafts();setOrderPage(prev=>prev+1)}}>Sonraki</Button></div>
+              {adminToken&&selectedOrder?<PopitryOrderDetails key={adminToken+":"+selectedOrder.id+":"+selectedOrder.updatedAt} session={adminToken} order={selectedOrder} request={plusAdminRequest} close={()=>setOrderDetailId("")}/>:null}
             </div>
-          )}
+          ):null}
           {commerceMessage ? <Text size="small" className="text-ui-fg-subtle">{commerceMessage}</Text> : null}
         </div>
       </div>
@@ -3378,18 +3492,15 @@ const PopitryControlCenterPage = () => {
           <Container className="flex flex-col gap-y-3">
             <div className="flex items-center justify-between gap-2">
               <Heading level="h3">İade talepleri</Heading>
-              <Badge color="grey">{formatNumber(liveReturns?.total)} kayıt</Badge>
+              <Badge color="grey">{liveReturnsError||!liveReturns?"Doğrulanamadı":formatNumber(liveReturns.total)+" kayıt"}</Badge>
             </div>
             {returnMessage ? <Text size="small" className="text-ui-fg-subtle">{returnMessage}</Text> : null}
-            {liveReturnsLoading ? <Skeleton className="h-10 w-full" /> : (
+            {liveReturnsError?<Text size="small" className="text-ui-fg-error">İade kayıtları doğrulanamadı.</Text>:liveReturnsLoading ? <Skeleton className="h-10 w-full" /> : (
               <div className="flex flex-col gap-y-2">
                 {(liveReturns?.data || []).map((item) => {
                   const id = item.id || item._id || ""
-                  const actions: Array<{ status: string; label: string }> =
-                    item.status === "requested" ? [{ status: "approved", label: "Onayla" }, { status: "rejected", label: "Reddet" }] :
-                    item.status === "approved" ? [{ status: "item_received", label: "Ürün teslim alındı" }, { status: "rejected", label: "Reddet" }] :
-                    item.status === "item_received" ? [{ status: "refunded", label: "İade ödendi" }, { status: "closed", label: "Kapat" }] :
-                    ["refunded", "rejected"].includes(item.status) ? [{ status: "closed", label: "Kapat" }] : []
+                  const labels:Record<string,string>={approved:"Onayla",rejected:"Reddet",item_received:"Ürün teslim alındı",refunded:"Doğrulanmış iadeyi kaydet",closed:"Kapat"}
+                  const actions=item.allowedStatuses.map(status=>({status,label:labels[status]||status}))
                   return (
                     <div key={id} className="flex flex-col gap-2 rounded-md border p-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -3397,63 +3508,64 @@ const PopitryControlCenterPage = () => {
                         <Badge color={item.status === "refunded" ? "green" : "grey"}>{item.status}</Badge>
                       </div>
                       <Text size="small">{item.reason || "İade nedeni belirtilmemiş."}</Text>
-                      <Text size="xsmall" className="text-ui-fg-muted">Talep tutarı: {formatMoney(item.requestedAmount)} · {formatDate(item.requestedAt)}</Text>
-                      {item.status === "item_received" ? (
-                        <input value={refundReferences[id] || ""} onChange={(event) => setRefundReferences((current) => ({ ...current, [id]: event.target.value }))} maxLength={160} placeholder="Gerçek ödeme sağlayıcısı iade işlem referansı" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
-                      ) : null}
+                      <Text size="xsmall" className="text-ui-fg-muted">Talep tutarı: {formatExactFinanceAmount(item.requestedAmount)} {item.currency} · {formatDate(item.requestedAt)}</Text>
+                      {!item.scopeVerified?<Text size="xsmall" className="text-ui-fg-error">Sipariş bağlantısı doğrulanamadı; salt okunur.</Text>:null}
+                      {item.status==="item_received"&&!item.refundProofId?<Text size="xsmall" className="text-ui-fg-muted">Doğrulanmış aynı tutarlı kart iadesi bekleniyor.</Text>:null}
+                      {item.refundProofId?<Text size="xsmall" className="text-ui-fg-subtle">Doğrulanmış iade kanıtı bulundu.</Text>:null}
+                      {item.verifiedRefundId?<Text size="xsmall" className="text-ui-fg-subtle">Kayda bağlı doğrulanmış ödeme iadesi.</Text>:null}
+                      {item.resolutionNote?<Text size="xsmall" className="text-ui-fg-subtle">{item.resolutionNote}</Text>:null}
+                      {actions.length>0?<textarea value={returnNotes[id]||""} onChange={e=>setReturnNotes(current=>({...current,[id]:e.target.value}))} maxLength={2000} rows={2} placeholder="Çözüm notu (reddet, iade, kapat için zorunlu)" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base rounded-md border p-3 outline-none"/>:null}
                       <div className="flex flex-wrap gap-2">
                         {actions.map((action) => (
-                          <Button key={action.status} size="small" variant={action.status === "rejected" ? "danger" : "secondary"} disabled={returnActionBusyId === id} isLoading={returnActionBusyId === id} onClick={() => updateLiveReturn(item, action.status)}>{action.label}</Button>
+                          <Button key={action.status} size="small" variant={action.status === "rejected" ? "danger" : "secondary"} disabled={Boolean(returnActionBusyId)} isLoading={returnActionBusyId === id} onClick={() => updateLiveReturn(item, action.status)}>{action.label}</Button>
                         ))}
-                        {!actions.length ? <Text size="xsmall" className="text-ui-fg-muted">İşlem tamamlandı.</Text> : null}
+                        {!actions.length ? <Text size="xsmall" className="text-ui-fg-muted">Şu anda doğrulanmış başka işlem yok.</Text> : null}
                       </div>
                     </div>
                   )
                 })}
-                {!liveReturns?.data?.length ? <Text size="small" className="text-ui-fg-subtle">Henüz iade talebi yok.</Text> : null}
+                {!liveReturns?.data?.length ? <Text size="small" className="text-ui-fg-subtle">Bu sayfada iade talebi yok.</Text> : null}
+                {liveReturns?<div className="flex items-center justify-between gap-2"><Text size="xsmall">Sayfa {returnPage}/{liveReturns.pagination?.totalPages??1}</Text><div className="flex gap-2"><Button size="small" disabled={returnPage<=1} onClick={()=>setReturnPage(p=>p-1)}>Önceki</Button><Button size="small" disabled={returnPage>=(liveReturns.pagination?.totalPages??1)} onClick={()=>setReturnPage(p=>p+1)}>Sonraki</Button></div></div>:null}
               </div>
             )}
           </Container>
           <Container className="flex flex-col gap-y-3">
             <div className="flex items-center justify-between gap-2">
               <Heading level="h3">Uyuşmazlıklar</Heading>
-              <Badge color="grey">{formatNumber(liveDisputes?.total)} kayıt</Badge>
+              <Badge color="grey">{liveDisputesError||!liveDisputes?"Doğrulanamadı":formatNumber(liveDisputes.total)+" kayıt"}</Badge>
             </div>
             {disputeMessage ? <Text size="small" className="text-ui-fg-subtle">{disputeMessage}</Text> : null}
-            {liveDisputesLoading ? <Skeleton className="h-10 w-full" /> : (
+            {liveDisputesError?<Text size="small" className="text-ui-fg-error">Uyuşmazlık kayıtları doğrulanamadı.</Text>:liveDisputesLoading ? <Skeleton className="h-10 w-full" /> : (
               <div className="flex flex-col gap-y-2">
                 {(liveDisputes?.data || []).map((item) => {
                   const id = item.id || item._id || ""
                   const currentStatus = disputeStatusDrafts[id] || item.status
+                  const disputeLabels:Record<string,string>={open:"Açık",under_review:"İncelemede",awaiting_customer:"Müşteri bekleniyor",awaiting_seller:"Satıcı bekleniyor",resolved_customer:"Müşteri lehine çözüldü",resolved_seller:"Satıcı lehine çözüldü",closed:"Kapalı"}
                   return (
                     <div key={id} className="flex flex-col gap-2 rounded-md border p-3">
                       <Text size="small" weight="plus">{item.subject || "Uyuşmazlık"} · {item.orderId || "Sipariş yok"}</Text>
                       <Text size="small">{item.description || item.category || "Açıklama yok."}</Text>
                       <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-                        <select value={currentStatus} onChange={(event) => setDisputeStatusDrafts((current) => ({ ...current, [id]: event.target.value }))} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none">
-                          <option value="open">Açık</option>
-                          <option value="under_review">İncelemede</option>
-                          <option value="awaiting_customer">Müşteri bekleniyor</option>
-                          <option value="awaiting_seller">Satıcı bekleniyor</option>
-                          <option value="resolved_customer">Müşteri lehine çözüldü</option>
-                          <option value="resolved_seller">Satıcı lehine çözüldü</option>
-                          <option value="closed">Kapalı</option>
+                        <select disabled={!item.scopeVerified||!item.allowedStatuses.length} value={currentStatus} onChange={(event) => setDisputeStatusDrafts((current) => ({ ...current, [id]: event.target.value }))} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none">
+                          {!item.allowedStatuses.includes(item.status)?<option value={item.status} disabled>{disputeLabels[item.status]||item.status}</option>:null}
+                          {item.allowedStatuses.map(status=><option key={status} value={status}>{disputeLabels[status]||status}</option>)}
                         </select>
-                        <select value={disputePriorityDrafts[id] || item.priority || "normal"} onChange={(event) => setDisputePriorityDrafts((current) => ({ ...current, [id]: event.target.value }))} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none">
+                        <select disabled={!item.scopeVerified||!item.allowedStatuses.length||currentStatus==="closed"} value={currentStatus==="closed"?item.priority:disputePriorityDrafts[id] || item.priority || "normal"} onChange={(event) => setDisputePriorityDrafts((current) => ({ ...current, [id]: event.target.value }))} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none">
                           <option value="low">Düşük öncelik</option>
                           <option value="normal">Normal</option>
                           <option value="high">Yüksek</option>
                           <option value="urgent">Acil</option>
                         </select>
                       </div>
-                      {["resolved_customer", "resolved_seller", "closed"].includes(currentStatus) ? (
-                        <textarea value={disputeResolutionDrafts[id] || item.resolution || ""} onChange={(event) => setDisputeResolutionDrafts((current) => ({ ...current, [id]: event.target.value }))} maxLength={4000} rows={2} placeholder="Çözüm notu (zorunlu)" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base rounded-md border p-3 outline-none" />
+                      {["resolved_customer", "resolved_seller"].includes(currentStatus)&&item.allowedStatuses.includes(currentStatus) ? (
+                        <textarea value={disputeResolutionDrafts[id] ?? ""} onChange={(event) => setDisputeResolutionDrafts((current) => ({ ...current, [id]: event.target.value }))} maxLength={4000} rows={2} placeholder="Çözüm notu (zorunlu)" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base rounded-md border p-3 outline-none" />
                       ) : null}
-                      <Button size="small" variant="secondary" disabled={disputeActionBusyId === id} isLoading={disputeActionBusyId === id} onClick={() => updateLiveDispute(item)}>Uyuşmazlığı kaydet</Button>
+                      <Button size="small" variant="secondary" disabled={Boolean(disputeActionBusyId)||!item.scopeVerified||!item.allowedStatuses.includes(currentStatus)} isLoading={disputeActionBusyId === id} onClick={() => updateLiveDispute(item)}>Uyuşmazlığı kaydet</Button>
                     </div>
                   )
                 })}
-                {!liveDisputes?.data?.length ? <Text size="small" className="text-ui-fg-subtle">Henüz uyuşmazlık kaydı yok.</Text> : null}
+                {!liveDisputes?.data?.length ? <Text size="small" className="text-ui-fg-subtle">Bu sayfada uyuşmazlık kaydı yok.</Text> : null}
+                {liveDisputes?<div className="flex items-center justify-between gap-2"><Text size="xsmall">Sayfa {disputePage}/{liveDisputes.pagination?.totalPages??1}</Text><div className="flex gap-2"><Button size="small" disabled={disputePage<=1} onClick={()=>setDisputePage(p=>p-1)}>Önceki</Button><Button size="small" disabled={disputePage>=(liveDisputes.pagination?.totalPages??1)} onClick={()=>setDisputePage(p=>p+1)}>Sonraki</Button></div></div>:null}
               </div>
             )}
           </Container>
@@ -3470,37 +3582,62 @@ const PopitryControlCenterPage = () => {
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
           <Container className="flex flex-col gap-y-2">
             <Heading level="h2">Finans özeti</Heading>
-            {financeError ? <Text size="small" className="text-ui-fg-error">Finans verisi alınamadı.</Text> : null}
-            <StatCard label="Ödenen sipariş" value={formatNumber(financeSummary?.summary.paidOrderCount)} loading={financeLoading} />
-            <StatCard label="Finans kayıtları" value={formatNumber(financeSummary?.summary.financeRecordCount)} loading={financeLoading} />
-            <StatCard label="Ödeme talepleri" value={formatNumber(financeSummary?.summary.payoutRequestCount)} loading={financeLoading} />
-            <StatCard label="Bekleyen ödemeler" value={formatNumber(financeSummary?.summary.pendingPayoutCount)} loading={financeLoading} />
-            {!financeLoading && financeSummary?.summary.orderRevenueByCurrency ? (
-              <div className="flex flex-wrap gap-2">
-                {Object.entries(financeSummary.summary.orderRevenueByCurrency).map(([currency, value]) => (
-                  <Badge key={currency} color="green">{currency}: {Number(value).toLocaleString("tr-TR")}</Badge>
-                ))}
-              </div>
-            ) : null}
+            {financeError ? <Text size="small" className="text-ui-fg-error">Finans özeti doğrulanamadı; tutar veya kayıt sayısı gösterilmiyor.</Text> : null}
+            {financeLoading ? <Skeleton className="h-24" /> : null}
+            {!financeError && financeSummary ? <>
+              <StatCard label="Ödenen sipariş" value={formatNumber(financeSummary.paidOrderCount)} loading={false} />
+              <StatCard label="Finans kayıtları" value={formatNumber(financeSummary.financeRecordCount)} loading={false} />
+              <StatCard label="Muhasebe kayıtları" value={formatNumber(financeSummary.ledgerEntryCount)} loading={false} />
+              <StatCard label="Ödeme talepleri" value={formatNumber(financeSummary.payoutRequestCount)} loading={false} />
+              <StatCard label="Bekleyen satıcı ödemeleri" value={formatNumber(financeSummary.pendingPayoutCount)} loading={false} />
+              <StatCard label="Tamamlanan iadeler" value={formatNumber(financeSummary.succeededRefundCount)} loading={false} />
+              <StatCard label="Bekleyen iadeler" value={formatNumber(financeSummary.pendingRefundCount)} loading={false} />
+              {([
+                ["Ödenmiş sipariş tutarı (iade öncesi)", financeSummary.orderRevenueByCurrency],
+                ["Kayıtlı finans brüt tutarı", financeSummary.financeGrossByCurrency],
+                ["Kayıtlı komisyon", financeSummary.commissionsByCurrency],
+                ["Kayıtlı satıcı neti", financeSummary.sellerNetByCurrency],
+                ["Bekleyen satıcı ödemesi", financeSummary.pendingPayoutByCurrency],
+                ["Ödenmiş satıcı ödemesi", financeSummary.paidPayoutByCurrency],
+                ["Doğrulanmış tamamlanan iade", financeSummary.succeededRefundByCurrency],
+              ] as const).map(([label, amounts]) => <div key={label} className="flex flex-col gap-1 border-t pt-2">
+                <Text size="xsmall" weight="plus">{label}</Text>
+                <div className="flex flex-wrap gap-2">
+                  {Object.entries(amounts).map(([currency,value]) => <Badge key={currency} color="grey">{currency}: {formatExactFinanceAmount(value)}</Badge>)}
+                  {!Object.keys(amounts).length ? <Text size="xsmall" className="text-ui-fg-muted">Doğrulanmış tutar kaydı yok.</Text> : null}
+                </div>
+              </div>)}
+              {(financeSummary.paidOrderUnverifiedCount || financeSummary.paidClosedOrderCount || financeSummary.financeUnverifiedCount || financeSummary.payoutUnverifiedCount || financeSummary.refundUnverifiedCount) > 0 ?
+                <Text size="small" className="text-ui-fg-error">Kontrol gereken kayıtlar: ödenmiş sipariş {financeSummary.paidOrderUnverifiedCount}, kapanmış ödenmiş sipariş {financeSummary.paidClosedOrderCount}, finans {financeSummary.financeUnverifiedCount}, satıcı ödemesi {financeSummary.payoutUnverifiedCount}, iade {financeSummary.refundUnverifiedCount}. Doğrulanamayan tutarlar toplama eklenmedi.</Text> : null}
+              <Text size="xsmall" className="text-ui-fg-muted">Para birimleri ayrı; kayıtlı tutarlar net kâr veya banka bakiyesi değildir. Veri zamanı: {formatDate(financeSummary.asOf)}</Text>
+            </> : null}
           </Container>
 
           <Container className="flex flex-col gap-y-2">
             <Heading level="h2">Güvenlik merkezi</Heading>
             {securityError ? <Text size="small" className="text-ui-fg-error">Güvenlik verileri alınamadı.</Text> : null}
-            <StatCard label="Aktif yönetici oturumu" value={formatNumber(securityStats?.data.activeSessions)} loading={securityLoading} />
-            <StatCard label="Denetim kaydı" value={formatNumber(securityStats?.data.totalAuditLogs)} loading={securityLoading} />
-            <StatCard label="Engellenen IP" value={formatNumber(securityStats?.data.blockedIpCount)} loading={securityLoading} />
-            <StatCard label="Geçici engelli giriş" value={formatNumber(securityStats?.data.securityEvents)} loading={securityLoading} />
+            <StatCard label="Aktif yönetici oturumu" value={!securityError && securityStats ? formatNumber(securityStats.activeSessions) : "Doğrulanamadı"} loading={securityLoading} />
+            <StatCard label="Denetim kaydı" value={!securityError && securityStats ? formatNumber(securityStats.totalAuditLogs) : "Doğrulanamadı"} loading={securityLoading} />
+            <StatCard label="Engellenen IP" value={!securityError && securityStats ? formatNumber(securityStats.blockedIpCount) : "Doğrulanamadı"} loading={securityLoading} />
+            <StatCard label="Aktif giriş kilidi penceresi" value={!securityError && securityStats ? formatNumber(securityStats.securityEvents) : "Doğrulanamadı"} loading={securityLoading} />
+            {!securityError && securityStats ? <>
+              <StatCard label="Süresi geçen engel işareti" value={formatNumber(securityStats.expiredBlockCount)} loading={false} />
+              <StatCard label="Geçersiz açık oturum kaydı" value={formatNumber(securityStats.unusableUnrevokedSessions)} loading={false} />
+              <Text size="xsmall" className="text-ui-fg-muted">Aktif giriş kilidi, saldırı veya olay sayısı değildir. Veri zamanı: {formatDate(securityStats.asOf)}.</Text>
+            </> : null}
             <Text size="xsmall" className="text-ui-fg-muted">Güvenlik puanı mevcut API tarafından hesaplanmadığı için gösterilmiyor.</Text>
           </Container>
 
           <Container className="flex flex-col gap-y-2">
             <Heading level="h2">Yönetici ve personel</Heading>
             {teamError ? <Text size="small" className="text-ui-fg-error">Ekip listesi alınamadı.</Text> : null}
-            <StatCard label="Toplam yönetici/personel" value={formatNumber(team?.pagination.total)} loading={teamLoading} />
-            <StatCard label="Aktif personel" value={formatNumber(team?.data.filter((item) => item.is_active !== false && !item.is_banned).length)} loading={teamLoading} />
+            <StatCard label="Toplam yönetici/personel" value={!staffOverviewError&&staffOverview ? formatNumber(staffOverview.totalStaff) : "Doğrulanamadı"} loading={staffOverviewLoading} />
+            <StatCard label="Aktif personel" value={!staffOverviewError&&staffOverview ? formatNumber(staffOverview.activeStaff) : "Doğrulanamadı"} loading={staffOverviewLoading} />
+            {!staffOverviewError&&staffOverview ? <Text size="xsmall" className="text-ui-fg-muted">Etkin olmayan: {formatNumber(staffOverview.inactiveStaff)} · Yasaklı: {formatNumber(staffOverview.bannedStaff)} · {formatDate(staffOverview.asOf)}</Text> : null}
+            {staffOverviewError ? <Text size="small" className="text-ui-fg-error">Tam ekip sayıları doğrulanamadı.</Text> : null}
+            <Text size="xsmall" className="text-ui-fg-subtle">Son 5 ekip kaydı (önizleme)</Text>
             <div className="flex flex-col gap-y-2">
-              {team?.data.slice(0, 5).map((member) => (
+              {!teamError && !teamLoading && team?.data.slice(0, 5).map((member) => (
                 <div key={member.id} className="flex items-center justify-between gap-2 border-b pb-2">
                   <div className="flex min-w-0 flex-col">
                     <Text size="small" weight="plus">{member.name || member.email}</Text>
@@ -3509,11 +3646,11 @@ const PopitryControlCenterPage = () => {
                   <Button
                     size="small"
                     variant="secondary"
-                    disabled={member.id === team?.data?.find((item) => item.role === "super_admin")?.id || staffBusyId === member.id}
+                    disabled={!member.canChangeStatus || Boolean(staffBusyId)}
                     isLoading={staffBusyId === member.id}
                     onClick={() => toggleStaff(member)}
                   >
-                    {member.is_active === false ? "Aç" : "Dondur"}
+                    {!member.effectiveActive ? "Aç" : "Dondur"}
                   </Button>
                 </div>
               ))}
@@ -3521,6 +3658,7 @@ const PopitryControlCenterPage = () => {
             {staffActionMessage ? <Text size="xsmall" className="text-ui-fg-subtle">{staffActionMessage}</Text> : null}
           </Container>
         </div>
+        {adminToken ? <PopitryFinanceRecords key={adminToken} session={adminToken} request={plusAdminRequest} /> : null}
       </div>
 
       <Container className="flex flex-col gap-y-3">

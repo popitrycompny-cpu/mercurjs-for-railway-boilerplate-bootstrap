@@ -64,8 +64,8 @@ jobs:
           set +e
           pnpm exec tsc --noEmit --pretty false > /tmp/admin-tsc.log 2>&1
           set -e
-          if grep -Eq 'src/(routes/(popitry/|popitry-editor/|login/|messages/|store/store-detail/store-detail.tsx)|lib/(mercury-health|talkjs-configuration|popitry-settings-save|popitry-web-widget-layout|admin-access|production-records|popitry-hero-products|popitry-home-merchandising|popitry-automation-contract)|hooks/api/(messages|users)|components/authentication/protected-route/)' /tmp/admin-tsc.log; then
-            grep -E 'src/(routes/(popitry/|popitry-editor/|login/|messages/|store/store-detail/store-detail.tsx)|lib/(mercury-health|talkjs-configuration|popitry-settings-save|popitry-web-widget-layout|admin-access|production-records|popitry-hero-products|popitry-home-merchandising|popitry-automation-contract)|hooks/api/(messages|users)|components/authentication/protected-route/)' /tmp/admin-tsc.log
+          if grep -Eq 'src/(routes/(popitry/|popitry-editor/|login/|messages/|store/store-detail/store-detail.tsx)|lib/(mercury-health|talkjs-configuration|popitry-settings-save|popitry-web-widget-layout|popitry-plus-layout|admin-access|production-records|popitry-hero-products|popitry-home-merchandising|popitry-automation-contract)|hooks/api/(messages|users)|components/authentication/protected-route/)' /tmp/admin-tsc.log; then
+            grep -E 'src/(routes/(popitry/|popitry-editor/|login/|messages/|store/store-detail/store-detail.tsx)|lib/(mercury-health|talkjs-configuration|popitry-settings-save|popitry-web-widget-layout|popitry-plus-layout|admin-access|production-records|popitry-hero-products|popitry-home-merchandising|popitry-automation-contract)|hooks/api/(messages|users)|components/authentication/protected-route/)' /tmp/admin-tsc.log
             exit 1
           fi
           echo "Popitry control center, connectivity and editor files have no TypeScript diagnostics."
@@ -75,7 +75,7 @@ jobs:
         env:
           VITE_MEDUSA_PROJECT: ../backend
           VITE_MEDUSA_BACKEND_URL: https://popitry-mercur-api.onrender.com
-          VITE_MEDUSA_STOREFRONT_URL: https://popitry-customer-web.pages.dev
+          VITE_MEDUSA_STOREFRONT_URL: https://popitry-plus.popitrycompny.workers.dev
           VITE_MEDUSA_VENDOR_URL: https://popitry-seller-web.pages.dev
         run: pnpm build
 

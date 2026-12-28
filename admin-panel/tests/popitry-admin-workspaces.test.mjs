@@ -1,7 +1,7 @@
 import {test} from "node:test"
 import assert from "node:assert/strict"
 import {readFileSync} from "node:fs"
-import {POPITRY_WORKSPACES,popitryWorkspaceForHash} from "../src/lib/popitry-admin-workspaces.ts"
+import {POPITRY_WORKSPACES,POPITRY_TASKS,popitryTaskForHash,popitryWorkspaceForHash} from "../src/lib/popitry-admin-workspaces.ts"
 
 const source = readFileSync(new URL("../src/routes/popitry/popitry.tsx",import.meta.url),"utf8")
 test("each existing direct link reaches its new simple workspace",()=>{
@@ -26,4 +26,28 @@ test("important existing controls stay in their original functional bodies",()=>
  assert.match(source,/Ana sayfa düzenini yayınla/)
  assert.match(source,/Yayın API bağlantısı doğrulanmadı/)
  assert.doesNotMatch(source,/onClick=\{(?:deploy|rollback|executeSql|runShell)/)
+})
+
+test("focused subtasks preserve deep links and all 203 existing handlers",()=>{
+ const ids=Object.values(POPITRY_TASKS).flat().map(t=>t.id)
+ assert.equal(ids.length,16)
+ for(const id of ids){
+  assert.equal(popitryTaskForHash("#"+id),id)
+  assert.equal((source.match(new RegExp('<TaskPane id="'+id+'"',"g"))||[]).length,1)
+ }
+ assert.equal(popitryTaskForHash("#web-widget-editor"),"site-settings")
+ assert.equal(popitryTaskForHash("#system"),"security")
+ assert.equal(popitryTaskForHash("#__proto__"),"overview")
+ assert.equal((source.match(/\bonClick=/g)||[]).length,74)
+ assert.equal((source.match(/\bonChange=/g)||[]).length,124)
+ assert.equal((source.match(/\bon(?:DragStart|DragOver|Drop|DragEnd|Load)=/g)||[]).length,5)
+ assert.match(source,/data-task=\{id\} hidden=\{id !== active\}/)
+})
+test("only active workspace reads are automatically scheduled and unavailable lists are explicit",()=>{
+ assert.match(source,/queryKey: \["popitry-control-center", "live-products", adminToken\],\s*enabled: Boolean\(adminToken && activeWorkspace === "catalog"\)/)
+ assert.match(source,/queryKey: \["popitry-control-center", "site-settings", adminToken\],\s*enabled: Boolean\(adminToken && activeWorkspace === "site"\)/)
+ assert.match(source,/queryKey: \["popitry-control-center", "live-orders", adminToken\],\s*enabled: Boolean\(adminToken && activeWorkspace === "orders"\)/)
+ assert.match(source,/liveProductsError \? <Text size="small" className="text-ui-fg-error">Kayıtlar alınamadı/)
+ assert.match(source,/liveStoresError \? <Text size="small" className="text-ui-fg-error">Kayıtlar alınamadı/)
+ assert.match(source,/value == null \|\| !Number.isFinite\(Number\(value\)\) \? "—"/)
 })

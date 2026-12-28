@@ -4,6 +4,8 @@ import {readFileSync} from "node:fs"
 import {POPITRY_WORKSPACES,POPITRY_TASKS,popitryTaskForHash,popitryWorkspaceForHash} from "../src/lib/popitry-admin-workspaces.ts"
 
 const source = readFileSync(new URL("../src/routes/popitry/popitry.tsx",import.meta.url),"utf8")
+const layout = readFileSync(new URL("../src/components/layout/main-layout/main-layout.tsx",import.meta.url),"utf8")
+const shell = readFileSync(new URL("../src/components/layout/shell/shell.tsx",import.meta.url),"utf8")
 test("each existing direct link reaches its new simple workspace",()=>{
  const expected={"#overview":"overview","#site-settings":"site","#web-widget-editor":"site","#products":"catalog","#orders":"orders","#sellers":"catalog","#marketing":"catalog","#finance":"orders","#ai":"system","#apps":"system","#develop":"develop"}
  for (const [hash,id] of Object.entries(expected)) assert.equal(popitryWorkspaceForHash(hash),id)
@@ -13,9 +15,12 @@ test("each existing direct link reaches its new simple workspace",()=>{
 test("each workspace remains mounted with one visible pane and responsive navigation",()=>{
  assert.match(source,/hidden=\{id !== active\}/)
  assert.match(source,/id === active \? "flex min-w-0 flex-col gap-y-4" : "hidden"/)
- assert.match(source,/grid grid-cols-2 gap-2[^"]+md:grid-cols-3 xl:grid-cols-6/)
+ assert.doesNotMatch(source,/aria-label="Popitry çalışma alanları"/)
+ assert.match(layout,/aria-label="Popitry çalışma alanları"/)
+ assert.match(layout,/if \(mobile\) toggle\("mobile"\)/)
+ assert.match(shell,/aria-label="Menü"/)
  for(const p of POPITRY_WORKSPACES) assert.equal((source.match(new RegExp('<WorkspacePane id="'+p.id+'"',"g"))||[]).length,1)
- assert.match(source,/aria-current=\{activeWorkspace === item.id/)
+ assert.match(layout,/aria-current=\{active === item.id/)
  assert.match(source,/adminToken \? popitryWorkspaceForHash\(location.hash\) : "overview"/)
 })
 test("important existing controls stay in their original functional bodies",()=>{
@@ -37,6 +42,7 @@ test("focused subtasks preserve deep links and all 203 existing handlers",()=>{
  }
  assert.equal(popitryTaskForHash("#web-widget-editor"),"site-settings")
  assert.equal(popitryTaskForHash("#system"),"security")
+ assert.equal(popitryTaskForHash("#connection-details"),"security")
  assert.equal(popitryTaskForHash("#__proto__"),"overview")
  assert.equal((source.match(/\bonClick=/g)||[]).length,74)
  assert.equal((source.match(/\bonChange=/g)||[]).length,124)
@@ -50,4 +56,17 @@ test("only active workspace reads are automatically scheduled and unavailable li
  assert.match(source,/liveProductsError \? <Text size="small" className="text-ui-fg-error">Kayıtlar alınamadı/)
  assert.match(source,/liveStoresError \? <Text size="small" className="text-ui-fg-error">Kayıtlar alınamadı/)
  assert.match(source,/value == null \|\| !Number.isFinite\(Number\(value\)\) \? "—"/)
+})
+
+test("compact one-navigation design retains advanced controls and truthful primary metrics",()=>{
+ assert.match(source,/aria-label="Öncelikli mağaza göstergeleri"/)
+ for(const label of ["Bekleyen sipariş","Düşük stok","Ödenmiş satış","Satıcı mağazaları"]) assert.ok(source.includes(label))
+ assert.match(source,/Tüm sayılar ve satış raporu/)
+ assert.match(source,/id="connection-details"/)
+ assert.match(source,/Gelişmiş bağlantılar ve kayıtlar/)
+ assert.match(source,/onClick=\{closeEditorSession\}/)
+ assert.match(source,/details key=\{active\}/)
+ assert.match(source,/to="\/popitry\/editor"/)
+ assert.match(layout,/Gelişmiş sistem araçları/)
+ for(const route of ["/orders","/products","/sellers","/messages","/inventory","/settings"]) assert.ok(layout.includes(route))
 })

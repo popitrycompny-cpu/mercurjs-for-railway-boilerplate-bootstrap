@@ -159,6 +159,17 @@ try{
          }
          await taskNav.scrollIntoViewIfNeeded()
          await page.screenshot({animations:'disabled',path:out+'/'+width+'-task-'+hash+'.png'})
+         if(hash==='apps'){
+           const canvas=task.getByRole('link',{name:'Flutter Canvas girişini aç',exact:true})
+           await canvas.waitFor()
+           assert.equal(await canvas.getAttribute('href'),'https://popitry-canvas-studio.pages.dev/')
+           assert.equal(await canvas.getAttribute('target'),'_blank')
+           assert.equal(await canvas.getAttribute('rel'),'noopener noreferrer')
+           assert.match(await task.getByRole('link',{name:'Popitry görsel düzenleyicisini aç',exact:true}).getAttribute('href'),/#web-widget-editor$/)
+           await task.getByText(/düzenleme belgesi ve Flutter yayınlama akışı henüz doğrulanmadı/).waitFor()
+           assert.equal(await task.locator('a[href*="fluttercanvas-studio.pages.dev"]').count(),0)
+           assert.equal(await task.getByRole('link',{name:'Müşteri sitesini aç',exact:true}).getAttribute('href'),'https://popitry-plus.popitrycompny.workers.dev/')
+         }
          if(hash==='sellers'){
            await task.locator('summary').filter({hasText:'Yeni satıcı ve mağaza oluştur'}).click()
            await task.getByRole('button',{name:'Satıcı ve mağaza oluştur',exact:true}).waitFor()

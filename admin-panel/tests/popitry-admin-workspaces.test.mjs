@@ -70,3 +70,22 @@ test("compact one-navigation design retains advanced controls and truthful prima
  assert.match(layout,/Gelişmiş sistem araçları/)
  for(const route of ["/orders","/products","/sellers","/messages","/inventory","/settings"]) assert.ok(layout.includes(route))
 })
+
+test("native Canvas link has canonical protected destination without replacing the Popitry web editor",()=>{
+ const legacy=readFileSync(new URL("../../backend/src/admin/routes/popitry-control/page.tsx",import.meta.url),"utf8")
+ const ci=readFileSync(new URL("../../.github/workflows/popitry-admin-validation.yml",import.meta.url),"utf8")
+ const editor=readFileSync(new URL("../src/routes/popitry-editor/popitry-editor.tsx",import.meta.url),"utf8")
+ for(const candidate of [source,legacy]){
+  assert.ok(candidate.includes('const CANVAS_URL = "https://popitry-canvas-studio.pages.dev/"'))
+  assert.ok(candidate.includes('href={CANVAS_URL} target="_blank" rel="noopener noreferrer">Flutter Canvas girişini aç'))
+  assert.ok(candidate.includes('Flutter Canvas ayrı ve yetki gerektiren bir çalışma alanıdır'))
+  assert.ok(candidate.includes('düzenleme belgesi ve Flutter yayınlama akışı henüz doğrulanmadı'))
+  assert.ok(!candidate.includes('fluttercanvas-studio.pages.dev'))
+ }
+ assert.ok(source.includes('to={{ hash: "#web-widget-editor" }}'))
+ assert.ok(legacy.includes('https://popitry-mercur-admin.pages.dev/popitry#web-widget-editor'))
+ assert.ok(source.includes('const CUSTOMER_STORE_URL = "https://popitry-plus.popitrycompny.workers.dev/"'))
+ assert.ok(ci.includes('VITE_MEDUSA_STOREFRONT_URL: https://popitry-plus.popitrycompny.workers.dev/'))
+ assert.ok(!ci.includes('popitry-customer-web.pages.dev'))
+ assert.ok(editor.includes('to="/popitry#web-widget-editor"'))
+})

@@ -13,7 +13,7 @@ const COMMERCE_API_URL =
   "https://popitry-api-edge.popitrycompny.workers.dev"
 const CUSTOMER_STORE_URL = "https://popitry-plus.popitrycompny.workers.dev/"
 const SELLER_PORTAL_URL = "https://popitry-seller-web.pages.dev"
-const CANVAS_URL = "https://fluttercanvas-studio.pages.dev"
+const CANVAS_URL = "https://popitry-canvas-studio.pages.dev/"
 const SSO_STORAGE_KEY = "popitry_adminium_sso_token"
 
 type SsoResponse = {
@@ -1967,11 +1967,11 @@ const PopitryControlCenterPage = () => {
       <Container className="flex flex-col gap-y-3">
         <Heading level="h2">Görsel düzenleyici bağlantısı</Heading>
         <Text size="small" className="text-ui-fg-subtle">
-          Harici FlutterCanvas ayrı bir servistir ve son kontrolde yanıt vermedi. Web widget sırası ve görünüm ayarları için mevcut Mercury editörünü kullan; harici Flutter ekranlarını düzenleme bağlantısı doğrulanmış değil.
+          Web widget sırası ve görünüm ayarları için Popitry içindeki düzenleyiciyi kullan. Taslak önizleme yayın değildir. Flutter Canvas ayrı ve yetki gerektiren bir çalışma alanıdır; giriş ekranı erişilebilir, ancak düzenleme belgesi ve Flutter yayınlama akışı henüz doğrulanmadı.
         </Text>
         <div className="flex flex-wrap gap-2">
-          <Button size="small" asChild><a href="https://popitry-mercur-admin.pages.dev/popitry#web-widget-editor">Mercury web widget editörünü aç</a></Button>
-          <Button size="small" variant="secondary" asChild><a href={CANVAS_URL} target="_blank" rel="noopener noreferrer">Harici FlutterCanvas durumunu kontrol et</a></Button>
+          <Button size="small" asChild><a href="https://popitry-mercur-admin.pages.dev/popitry#web-widget-editor">Popitry web widget editörünü aç</a></Button>
+          <Button size="small" variant="secondary" asChild><a href={CANVAS_URL} target="_blank" rel="noopener noreferrer">Flutter Canvas girişini aç</a></Button>
         </div>
       </Container>
 

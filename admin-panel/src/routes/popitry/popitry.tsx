@@ -30,7 +30,7 @@ const ADMINIUM_PUBLISHABLE_KEY =
   "sb_publishable_BOcuwjz6IVhXDnEozivW7g__3ef4xFw"
 const CUSTOMER_STORE_URL = "https://popitry-plus.popitrycompny.workers.dev/"
 const SELLER_PORTAL_URL = "https://popitry-seller-web.pages.dev"
-const CANVAS_URL = "https://fluttercanvas-studio.pages.dev"
+const CANVAS_URL = "https://popitry-canvas-studio.pages.dev/"
 const PUBLIC_SETTINGS_URL = "https://xakkmdhjsfajsgqbeqdt.supabase.co/functions/v1/popitry-commerce-api/api/settings/public"
 const PUBLIC_PRODUCTS_URL = new URL("../products/public", PUBLIC_SETTINGS_URL).href
 const PUBLIC_BANNERS_URL = new URL("../banners/active", PUBLIC_SETTINGS_URL).href
@@ -3789,11 +3789,11 @@ const PopitryControlCenterPage = () => {
       <Container className="flex flex-col gap-y-3">
         <Heading level="h2">Görsel düzenleyici bağlantısı</Heading>
         <Text size="small" className="text-ui-fg-subtle">
-          Harici FlutterCanvas ayrı bir servistir ve son kontrolde yanıt vermedi. Mevcut web ana sayfa widget’larını ve görünüm ayarlarını Popitry içindeki editörden düzenleyip kalıcı olarak kaydedebilirsin. Harici servis çalışmadıkça Flutter ekranlarını düzenlemek mümkün değil.
+          Web ana sayfa widget’larını Popitry içindeki düzenleyicide yönetebilirsin. Taslak önizleme yayın değildir. Flutter Canvas ayrı ve yetki gerektiren bir çalışma alanıdır; giriş ekranı erişilebilir, ancak düzenleme belgesi ve Flutter yayınlama akışı henüz doğrulanmadı.
         </Text>
         <div className="flex flex-wrap gap-2">
           <Button size="small" asChild><Link to={{ hash: "#web-widget-editor" }}>Popitry görsel düzenleyicisini aç</Link></Button>
-          <Button size="small" variant="secondary" asChild><a href={CANVAS_URL} target="_blank" rel="noopener noreferrer">Harici FlutterCanvas durumunu kontrol et</a></Button>
+          <Button size="small" variant="secondary" asChild><a href={CANVAS_URL} target="_blank" rel="noopener noreferrer">Flutter Canvas girişini aç</a></Button>
         </div>
       </Container>
       <Container className="flex flex-col gap-y-2">

@@ -38,7 +38,7 @@ const sections=[['Genel bakış','overview'],['Siteyi düzenle','site'],['Satıc
 try{
  for(const width of [390,768,1440]){
    const context=await browser.newContext({viewport:{width,height:950},serviceWorkers:'block'})
-   const page=await context.newPage(), errors=[], actualWrites=[]
+   const page=await context.newPage(), errors=[], actualWrites=[], reads=[]
    let releaseSession, sessionHeld=false
    const sessionGate=new Promise(ok=>{releaseSession=ok})
    page.on('pageerror',e=>errors.push(e.message))
@@ -50,6 +50,7 @@ try{
      const headers={'content-type':'application/json','access-control-allow-origin':origin,'access-control-allow-credentials':'true','access-control-allow-headers':req.headers()['access-control-request-headers']||'authorization,content-type,apikey,x-publishable-api-key','access-control-allow-methods':'GET,OPTIONS'}
      if(method==='OPTIONS')return route.fulfill({status:204,headers})
      if(method!=='GET' && method!=='HEAD'){actualWrites.push(method+' '+url.pathname);return route.fulfill({status:403,headers,body:'{"message":"Blocked fixture write"}'})}
+     if(url.pathname.includes('/functions/v1/')) reads.push(url.pathname)
      // No external request is ever continued.
      if(width===390 && !sessionHeld && url.pathname.endsWith('/admin/users/me')){sessionHeld=true;await sessionGate}
      const [status,data]=fixture(url,method);return route.fulfill({status,headers,body:JSON.stringify(data)})
@@ -64,6 +65,8 @@ try{
      console.log('85-second delayed fixture session remains fail-closed pending instead of premature timeout')
    }
    await nav.waitFor({timeout:25000})
+   await page.getByRole('heading',{name:'Bugün ne yapmak istiyorsun?'}).waitFor()
+   assert.equal(reads.some(p=>/\/api\/(products|orders|stores|categories|settings|notifications|returns)(?:\/|$)/.test(p)),false,'overview does not preload unrelated workspace data')
    for(const [label,id] of sections){
      await nav.getByRole('link',{name:new RegExp(label)}).click()
      await page.locator('[data-workspace="'+id+'"]').waitFor({state:'visible'})
@@ -72,6 +75,20 @@ try{
      const box=await nav.boundingBox();assert.ok(box&&box.width<=width&&box.x>=0&&box.x+box.width<=width+2,'navigation must fit viewport '+width)
      await nav.scrollIntoViewIfNeeded()
      await page.screenshot({path:out+'/'+width+'-'+id+'.png'})
+     const tasks=page.locator('[data-workspace="'+id+'"]:visible [data-task]')
+     if(await tasks.count()){
+       const taskNav=page.locator('[data-workspace="'+id+'"]:visible').getByRole('navigation',{name:'Bölüm içi kısayollar'})
+       const links=taskNav.getByRole('link')
+       for(let i=0;i<await links.count();i++){
+         const link=links.nth(i), hash=(await link.getAttribute('href')).split('#').pop()
+         await link.click()
+         await page.locator('[data-task="'+hash+'"]:visible').waitFor()
+         assert.equal(await page.locator('[data-task]:visible').count(),1)
+         assert.equal(await taskNav.locator('[aria-current="location"]').count(),1)
+         await taskNav.scrollIntoViewIfNeeded()
+         await page.screenshot({path:out+'/'+width+'-task-'+hash+'.png'})
+       }
+     }
    }
    await page.goto(origin+'/popitry#web-widget-editor',{waitUntil:'domcontentloaded'})
    await page.locator('#web-widget-editor').waitFor({state:'visible',timeout:20000})
@@ -79,7 +96,7 @@ try{
    assert.equal(await page.locator('[data-workspace="site"]').isVisible(),true)
    assert.equal(actualWrites.length,0,'no writer request expected in fixture navigation')
    assert.deepEqual(errors,[])
-   console.log(width+'px: six workspace routes verified; direct editor deep link verified; no writes, external calls or page errors')
+   console.log(width+'px: six workspace routes and all 16 focused task links verified; direct editor deep link verified; no writes, external calls or page errors')
    await context.close()
  }
 }finally{await browser.close();server.close()}

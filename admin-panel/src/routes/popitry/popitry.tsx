@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query"
 import { useCallback, useEffect, useRef, useState } from "react"
 
 import { backendUrl, sdk } from "../../lib/client"
+import { describePopiReadiness, requirePopiSave, describePopiTest, requirePopiReply } from "../../lib/popi-ai-readiness"
 import { readMercuryHealth } from "../../lib/mercury-health"
 import { visibleRecords, mayManageRecord } from "../../lib/production-records"
 import { layoutPayload, moveWidget, readWidgetLayout } from "../../lib/popitry-web-widget-layout"
@@ -201,6 +202,9 @@ type IntegrationInfo = {
   has_secret: boolean
   last_test_status?: string | null
   last_tested_at?: string | null
+  updated_at?: string | null
+  auth_type?: string
+  config?: { healthPath?: string }
 }
 
 type IntegrationsResponse = {
@@ -1232,6 +1236,7 @@ const PopitryControlCenterPage = () => {
   })
 
   const popiIntegration = integrations?.integrations?.find((item) => item.integration_key === "popi")
+  const popiReadiness = describePopiReadiness(popiIntegration)
 
   useEffect(() => {
     if (!uiTheme) return
@@ -1249,8 +1254,8 @@ const PopitryControlCenterPage = () => {
     setPopiProvider(popiIntegration.provider || "openai-compatible")
     setPopiBaseUrl(popiIntegration.base_url || "https://api.openai.com/v1")
     setPopiModel(popiIntegration.model || "")
-    setPopiHealthPath("/models")
-  }, [popiIntegration?.integration_key, popiIntegration?.provider, popiIntegration?.base_url, popiIntegration?.model])
+    setPopiHealthPath(popiIntegration.config?.healthPath || "/models")
+  }, [popiIntegration?.integration_key, popiIntegration?.provider, popiIntegration?.base_url, popiIntegration?.model, popiIntegration?.config?.healthPath])
 
   useEffect(() => {
     const settings = siteSettings?.settings
@@ -2238,7 +2243,7 @@ const PopitryControlCenterPage = () => {
     setPopiConfigBusy(true)
     setPopiConfigMessage("")
     try {
-      await adminRequest("/api/admin-v2/integrations", "POST", {
+      const saved = await adminRequest("/api/admin-v2/integrations", "POST", {
         integrationKey: "popi",
         name: "Popi AI",
         category: "ai",
@@ -2250,8 +2255,9 @@ const PopitryControlCenterPage = () => {
         enabled: true,
         config: { healthPath: popiHealthPath.trim() || "/models" },
       })
+      const message = requirePopiSave(saved)
       setPopiApiKey("")
-      setPopiConfigMessage("Popi AI bağlantısı güvenli biçimde kaydedildi. Anahtar sunucuda şifreli saklanır.")
+      setPopiConfigMessage(message)
       await refetchIntegrations()
     } catch (error) {
       setPopiConfigMessage(error instanceof Error ? error.message : "Popi AI kaydedilemedi.")
@@ -2269,10 +2275,11 @@ const PopitryControlCenterPage = () => {
         "POST",
         { integrationKey: "popi" },
       )
-      setPopiConfigMessage(result.message || "Bağlantı testi tamamlandı.")
+      setPopiConfigMessage(describePopiTest(result))
       await refetchIntegrations()
     } catch (error) {
       setPopiConfigMessage(error instanceof Error ? error.message : "Bağlantı testi başarısız.")
+      await refetchIntegrations()
     } finally {
       setPopiConfigBusy(false)
     }
@@ -2292,7 +2299,8 @@ const PopitryControlCenterPage = () => {
         "POST",
         { message, history },
       )
-      setPopiChatMessages((current) => [...current, { role: "assistant", content: result.content }])
+      const content = requirePopiReply(result)
+      setPopiChatMessages((current) => [...current, { role: "assistant", content }])
     } catch (error) {
       setPopiChatError(error instanceof Error ? error.message : "Popi AI yanıt veremedi.")
     } finally {
@@ -3525,8 +3533,7 @@ const PopitryControlCenterPage = () => {
           </div>
           {integrationsLoading ? <Badge color="grey">Yükleniyor</Badge>
             : integrationsError ? <Badge color="red">Entegrasyon API hatası</Badge>
-            : popiIntegration?.enabled ? <Badge color="green">Popi AI etkin</Badge>
-            : <Badge color="grey">AI sağlayıcısı bekleniyor</Badge>}
+            : <Badge color={popiReadiness.color}>{popiReadiness.label}</Badge>}
         </div>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           <div className="flex flex-col gap-y-1">
@@ -3566,11 +3573,7 @@ const PopitryControlCenterPage = () => {
         <div className="flex flex-wrap items-center gap-2">
           <Button size="small" onClick={savePopiIntegration} isLoading={popiConfigBusy}>Popi AI'ı kaydet</Button>
           <Button size="small" variant="secondary" onClick={testPopiIntegration} disabled={!popiIntegration?.enabled || popiConfigBusy} isLoading={popiConfigBusy}>Bağlantıyı test et</Button>
-          {popiIntegration?.last_test_status ? (
-            <Badge color={popiIntegration.last_test_status === "ok" ? "green" : "red"}>
-              Son test: {popiIntegration.last_test_status}
-            </Badge>
-          ) : null}
+          {!integrationsLoading && !integrationsError ? <Text size="xsmall" className="text-ui-fg-muted">{popiReadiness.detail}</Text> : null}
         </div>
         {popiConfigMessage ? <Text size="small" className="text-ui-fg-subtle">{popiConfigMessage}</Text> : null}
         <div className="rounded-lg border p-3 flex flex-col gap-y-3">

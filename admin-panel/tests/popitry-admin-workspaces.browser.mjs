@@ -34,7 +34,7 @@ const fixture=(url,method)=>{
  }
  return [200,{user,store,stores:[store],count:0,notifications:[],regions:[],sales_channels:[],plugins:[],currencies:[],locales:[]}]
 }
-const sections=[['Genel bakış','overview'],['Siteyi düzenle','site'],['Satıcılar ve ürünler','catalog'],['Sipariş ve finans','orders'],['Sistem ve güvenlik','system'],['Geliştir ve yayınla','develop']]
+const sections=[['Genel bakış','overview'],['Siteyi düzenle','site'],['Ürün ve satıcı','catalog'],['Siparişler','orders'],['Sistem','system'],['Geliştir ve yayınla','develop']]
 try{
  for(const width of [390,768,1440]){
    const context=await browser.newContext({viewport:{width,height:950},serviceWorkers:'block'})
@@ -64,33 +64,44 @@ try{
      try{assert.equal(await pending.isVisible(),true);assert.equal(await nav.count(),0);assert.equal(sessionHeld,true)}finally{releaseSession()}
      console.log('85-second delayed fixture session remains fail-closed pending instead of premature timeout')
    }
-   await nav.waitFor({timeout:25000})
-   await page.getByRole('heading',{name:'Bugün ne yapmak istiyorsun?'}).waitFor()
+   const mobile=width<1024
+   await page.getByRole('heading',{name:'Hızlı işlemler'}).waitFor({timeout:25000})
+   if(mobile){await page.getByRole('button',{name:'Menü',exact:true}).click();await nav.waitFor();await page.screenshot({path:out+'/'+width+'-menu.png'});await page.getByRole('button',{name:'Gelişmiş sistem araçları'}).click();await page.getByRole('link',{name:'Mesajlar',exact:true}).waitFor();await page.getByRole('button',{name:'Gelişmiş sistem araçları'}).click()}
+   else await nav.waitFor({timeout:25000})
    assert.equal(reads.some(p=>/\/api\/(products|orders|stores|categories|settings|notifications|returns)(?:\/|$)/.test(p)),false,'overview does not preload unrelated workspace data')
    for(const [label,id] of sections){
-     await nav.getByRole('link',{name:new RegExp(label)}).click()
+     if(mobile && !await nav.isVisible()){await page.getByRole('button',{name:'Menü',exact:true}).click();await nav.waitFor()}
+     await nav.getByRole('link',{name:label,exact:true}).click()
      await page.locator('[data-workspace="'+id+'"]').waitFor({state:'visible'})
      assert.equal(await page.locator('[data-workspace]:visible').count(),1)
-     assert.equal(await nav.locator('[aria-current="page"]').count(),1)
-     const box=await nav.boundingBox();assert.ok(box&&box.width<=width&&box.x>=0&&box.x+box.width<=width+2,'navigation must fit viewport '+width)
-     await nav.scrollIntoViewIfNeeded()
+     if(mobile) await nav.waitFor({state:'hidden'})
+     else {assert.equal(await nav.locator('[aria-current="page"]').count(),1);const box=await nav.boundingBox();assert.ok(box&&box.width<=width&&box.x>=0&&box.x+box.width<=width+2,'navigation must fit viewport '+width)}
+     await page.locator('#popitry-workspace-top').scrollIntoViewIfNeeded()
      await page.screenshot({path:out+'/'+width+'-'+id+'.png'})
      const tasks=page.locator('[data-workspace="'+id+'"]:visible [data-task]')
      if(await tasks.count()){
        const taskNav=page.locator('[data-workspace="'+id+'"]:visible').getByRole('navigation',{name:'Bölüm içi kısayollar'})
-       const links=taskNav.getByRole('link')
+       const links=taskNav.locator('a[href*="#"]')
        for(let i=0;i<await links.count();i++){
+         if(!await taskNav.locator('details').evaluate(el=>el.open)) await taskNav.locator('summary').click()
          const link=links.nth(i), hash=(await link.getAttribute('href')).split('#').pop()
          await link.click()
          await page.locator('[data-task="'+hash+'"]:visible').waitFor()
          assert.equal(await page.locator('[data-task]:visible').count(),1)
          assert.equal(await taskNav.locator('[aria-current="location"]').count(),1)
+         if(await taskNav.locator('details').evaluate(el=>el.open)) await taskNav.locator('summary').click()
          const task=page.locator('[data-task="'+hash+'"]:visible')
          if(['banners','sellers','stores','products','marketing','reviews','orders','aftercare','notifications'].includes(hash)){
            await task.getByText('Kayıtlar alınamadı. Bu bölümdeki verileri yeniden yükle.',{exact:true}).first().waitFor({timeout:15000})
          }
          await taskNav.scrollIntoViewIfNeeded()
          await page.screenshot({path:out+'/'+width+'-task-'+hash+'.png'})
+         if(hash==='sellers'){
+           await task.locator('summary').filter({hasText:'Yeni satıcı ve mağaza oluştur'}).click()
+           await task.getByRole('button',{name:'Satıcı ve mağaza oluştur',exact:true}).waitFor()
+           await page.screenshot({path:out+'/'+width+'-seller-form.png'})
+           await task.locator('summary').filter({hasText:'Yeni satıcı ve mağaza oluştur'}).click()
+         }
          if(hash==='products'){
            await task.getByRole('button',{name:'Yeni ürün ekle'}).click()
            await task.getByRole('heading',{name:'Yeni Popitry ürünü'}).waitFor()
@@ -106,6 +117,10 @@ try{
    await page.locator('#web-widget-editor').waitFor({state:'visible',timeout:20000})
    assert.equal(await page.locator('[data-workspace]:visible').count(),1)
    assert.equal(await page.locator('[data-workspace="site"]').isVisible(),true)
+   await page.goto(origin+'/popitry#connection-details',{waitUntil:'domcontentloaded'})
+   await page.locator('#connection-details').waitFor({state:'visible',timeout:20000})
+   await page.waitForFunction(()=>document.getElementById('connection-details')?.open===true)
+   assert.equal(await page.locator('#connection-details').evaluate(el=>el.open),true)
    assert.equal(actualWrites.length,0,'no writer request expected in fixture navigation')
    assert.deepEqual(errors,[])
    console.log(width+'px: six workspace routes and all 16 focused task links verified; direct editor deep link verified; no writes, external calls or page errors')

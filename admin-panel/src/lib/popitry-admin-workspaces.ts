@@ -15,5 +15,5 @@ const anchors: Record<string, PopitryWorkspace> = {
   banners: "site", reviews: "catalog", notifications: "system",
 }
 export function popitryWorkspaceForHash(hash: string): PopitryWorkspace {
-  return Object.hasOwn(anchors, hash.replace(/^#/, "")) ? anchors[hash.replace(/^#/, "")] : "overview"
+  return Object.prototype.hasOwnProperty.call(anchors, hash.replace(/^#/, "")) ? anchors[hash.replace(/^#/, "")] : "overview"
 }

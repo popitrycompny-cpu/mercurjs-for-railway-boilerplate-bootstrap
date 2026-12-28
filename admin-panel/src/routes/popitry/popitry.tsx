@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query"
 import { useCallback, useEffect, useRef, useState } from "react"
 import type { ReactNode } from "react"
 import { Link, useLocation } from "react-router-dom"
-import { POPITRY_WORKSPACES, popitryWorkspaceForHash } from "../../lib/popitry-admin-workspaces"
+import { POPITRY_WORKSPACES, POPITRY_TASKS, popitryTaskForHash, popitryWorkspaceForHash } from "../../lib/popitry-admin-workspaces"
 import type { PopitryWorkspace } from "../../lib/popitry-admin-workspaces"
 
 import { backendUrl, sdk } from "../../lib/client"
@@ -441,14 +441,14 @@ type LiveNotification = {
 
 
 const formatNumber = (value?: number) =>
-  Number(value || 0).toLocaleString("tr-TR")
+  value == null || !Number.isFinite(Number(value)) ? "—" : Number(value).toLocaleString("tr-TR")
 
 const formatMoney = (value?: number) =>
-  new Intl.NumberFormat("tr-TR", {
+  value == null || !Number.isFinite(Number(value)) ? "—" : new Intl.NumberFormat("tr-TR", {
     style: "currency",
     currency: "TRY",
     maximumFractionDigits: 2,
-  }).format(Number(value || 0))
+  }).format(Number(value))
 
 const formatDate = (value?: string) => {
   if (!value) return "—"
@@ -551,6 +551,14 @@ const WorkspacePane = ({ id, active, children }: { id: PopitryWorkspace; active:
   <section aria-label={POPITRY_WORKSPACES.find(item => item.id === id)?.label} data-workspace={id} hidden={id !== active} className={id === active ? "flex min-w-0 flex-col gap-y-4" : "hidden"}>{children}</section>
 )
 
+const TaskPane = ({ id, active, children }: { id: string; active: string; children: ReactNode }) => (
+  <section data-task={id} hidden={id !== active} className={id === active ? "flex min-w-0 flex-col gap-y-3" : "hidden"}>{children}</section>
+)
+const TaskNav = ({ workspace, active }: { workspace: PopitryWorkspace; active: string }) => (
+  <nav aria-label="Bölüm içi kısayollar" className="flex flex-wrap gap-2 border-b pb-2">
+    {POPITRY_TASKS[workspace].map(item => <Link key={item.id} to={{ hash: "#" + item.id }} aria-current={active === item.id ? "location" : undefined} className={active === item.id ? "rounded-lg border border-ui-border-interactive bg-ui-bg-base px-3 py-2 text-sm font-medium text-ui-fg-interactive" : "rounded-lg border bg-ui-bg-base px-3 py-2 text-sm hover:bg-ui-bg-subtle"}>{item.label}</Link>)}
+  </nav>
+)
 const PopitryControlCenterPage = () => {
   const location = useLocation()
   const [adminToken, setAdminToken] = useState<string | null>(() => getPopitryAdminToken())
@@ -629,8 +637,9 @@ const PopitryControlCenterPage = () => {
     webWidgetOrder, webShowHero, useCmsHeroImageLink, webShowFeaturedProducts, webShowCategories, webShowRecentProducts, webHeroProductId, webHeroSideProductId, featuredProductIds, homeCategoryIds, announcementText, logoUrl, faviconUrl, themePrimaryColor, themeSecondaryColor,
     themeAccentColor, themeFontFamily, themeButtonRadius, themeCardRadius, themeDarkMode])
   const activeWorkspace = adminToken ? popitryWorkspaceForHash(location.hash) : "overview"
+  const activeTask = popitryTaskForHash(adminToken ? location.hash : "#overview")
   useEffect(() => {
-    if (!location.hash || !adminToken) return
+    if (location.hash !== "#web-widget-editor" || !adminToken) return
     const id = location.hash.slice(1)
     const frame = requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: "start" }))
     return () => cancelAnimationFrame(frame)
@@ -948,7 +957,7 @@ const PopitryControlCenterPage = () => {
     isFetching: salesAnalyticsFetching,
   } = useQuery({
     queryKey: ["popitry-control-center", "sales-analytics", adminToken],
-    enabled: Boolean(adminToken),
+    enabled: Boolean(adminToken && activeWorkspace === "overview"),
     queryFn: async () => {
       const response = await fetch(ADMINIUM_FUNCTION_URL + "/api/analytics/summary?days=30", {
         method: "GET",
@@ -983,7 +992,7 @@ const PopitryControlCenterPage = () => {
     refetch: refetchSecurity,
   } = useQuery({
     queryKey: ["popitry-control-center", "security", adminToken],
-    enabled: Boolean(adminToken),
+    enabled: Boolean(adminToken && activeWorkspace === "system"),
     queryFn: () => adminRequest<SecurityStatsResponse>("/api/security/stats"),
     staleTime: 30_000,
     refetchInterval: 60_000,
@@ -997,7 +1006,7 @@ const PopitryControlCenterPage = () => {
     refetch: refetchFinance,
   } = useQuery({
     queryKey: ["popitry-control-center", "finance", adminToken],
-    enabled: Boolean(adminToken),
+    enabled: Boolean(adminToken && activeWorkspace === "orders"),
     queryFn: () => adminRequest<FinanceSummaryResponse>("/api/finance/summary"),
     staleTime: 30_000,
     refetchInterval: 60_000,
@@ -1011,7 +1020,7 @@ const PopitryControlCenterPage = () => {
     refetch: refetchIntegrations,
   } = useQuery({
     queryKey: ["popitry-control-center", "integrations", adminToken],
-    enabled: Boolean(adminToken),
+    enabled: Boolean(adminToken && activeWorkspace === "system"),
     queryFn: () => adminRequest<IntegrationsResponse>("/api/admin-v2/integrations"),
     staleTime: 30_000,
     refetchInterval: 60_000,
@@ -1025,7 +1034,7 @@ const PopitryControlCenterPage = () => {
     refetch: refetchAutomations,
   } = useQuery({
     queryKey: ["popitry-control-center", "automations", adminToken],
-    enabled: Boolean(adminToken),
+    enabled: Boolean(adminToken && activeWorkspace === "system"),
     queryFn: async () => {
       const response = await adminRequest<AutomationsResponse>("/api/admin-v2/automations")
       return { success: true, data: readAutomationFlows<AutomationInfo>(response) }
@@ -1042,7 +1051,7 @@ const PopitryControlCenterPage = () => {
     refetch: refetchTeam,
   } = useQuery({
     queryKey: ["popitry-control-center", "team", adminToken],
-    enabled: Boolean(adminToken),
+    enabled: Boolean(adminToken && activeWorkspace === "system"),
     queryFn: () => adminRequest<StaffResponse>("/api/admin-v2/staff?limit=100"),
     staleTime: 30_000,
     refetchInterval: 60_000,
@@ -1056,7 +1065,7 @@ const PopitryControlCenterPage = () => {
     refetch: refetchLiveProducts,
   } = useQuery({
     queryKey: ["popitry-control-center", "live-products", adminToken],
-    enabled: Boolean(adminToken),
+    enabled: Boolean(adminToken && activeWorkspace === "catalog"),
     queryFn: () => adminRequest<EntityListResponse<LiveProduct>>("/api/products?limit=50&page=1"),
     staleTime: 20_000,
     refetchInterval: 60_000,
@@ -1070,7 +1079,7 @@ const PopitryControlCenterPage = () => {
     refetch: refetchLiveOrders,
   } = useQuery({
     queryKey: ["popitry-control-center", "live-orders", adminToken],
-    enabled: Boolean(adminToken),
+    enabled: Boolean(adminToken && activeWorkspace === "orders"),
     queryFn: () => adminRequest<EntityListResponse<LiveOrder>>("/api/orders?limit=12&page=1"),
     staleTime: 20_000,
     refetchInterval: 60_000,
@@ -1080,10 +1089,11 @@ const PopitryControlCenterPage = () => {
   const {
     data: liveCategories,
     isPending: liveCategoriesLoading,
+    isError: liveCategoriesError,
     refetch: refetchLiveCategories,
   } = useQuery({
     queryKey: ["popitry-control-center", "live-categories", adminToken],
-    enabled: Boolean(adminToken),
+    enabled: Boolean(adminToken && activeWorkspace === "catalog"),
     queryFn: () => adminRequest<EntityListResponse<LiveCategory>>("/api/categories?limit=100&page=1"),
     staleTime: 60_000,
     retry: 1,
@@ -1092,10 +1102,11 @@ const PopitryControlCenterPage = () => {
   const {
     data: liveStores,
     isPending: liveStoresLoading,
+    isError: liveStoresError,
     refetch: refetchLiveStores,
   } = useQuery({
     queryKey: ["popitry-control-center", "live-stores", adminToken],
-    enabled: Boolean(adminToken),
+    enabled: Boolean(adminToken && activeWorkspace === "catalog"),
     queryFn: () => adminRequest<EntityListResponse<LiveStore>>("/api/stores?limit=100&page=1"),
     staleTime: 60_000,
     retry: 1,
@@ -1104,10 +1115,11 @@ const PopitryControlCenterPage = () => {
   const {
     data: liveUsers,
     isPending: liveUsersLoading,
+    isError: liveUsersError,
     refetch: refetchLiveUsers,
   } = useQuery({
     queryKey: ["popitry-control-center", "live-users", adminToken, userRoleFilter, userSearch],
-    enabled: Boolean(adminToken),
+    enabled: Boolean(adminToken && activeWorkspace === "catalog"),
     queryFn: () => adminRequest<EntityListResponse<LiveUser>>(
       "/api/admin/users?role=" + encodeURIComponent(userRoleFilter) +
       "&search=" + encodeURIComponent(userSearch.trim()) + "&limit=50&page=1",
@@ -1119,10 +1131,11 @@ const PopitryControlCenterPage = () => {
   const {
     data: mediaAssets,
     isPending: mediaAssetsLoading,
+    isError: mediaAssetsError,
     refetch: refetchMediaAssets,
   } = useQuery({
     queryKey: ["popitry-control-center", "media-assets", adminToken],
-    enabled: Boolean(adminToken),
+    enabled: Boolean(adminToken && (activeWorkspace === "site" || activeWorkspace === "catalog")),
     queryFn: () => adminRequest<EntityListResponse<LiveMediaAsset>>("/api/media/assets?limit=60&page=1"),
     staleTime: 30_000,
     retry: 1,
@@ -1131,10 +1144,11 @@ const PopitryControlCenterPage = () => {
   const {
     data: liveBanners,
     isPending: liveBannersLoading,
+    isError: liveBannersError,
     refetch: refetchLiveBanners,
   } = useQuery({
     queryKey: ["popitry-control-center", "live-banners", adminToken],
-    enabled: Boolean(adminToken),
+    enabled: Boolean(adminToken && activeWorkspace === "site"),
     queryFn: () => adminRequest<EntityListResponse<LiveBanner>>("/api/banners?limit=12&page=1"),
     staleTime: 30_000,
     retry: 1,
@@ -1143,10 +1157,11 @@ const PopitryControlCenterPage = () => {
   const {
     data: liveReviews,
     isPending: liveReviewsLoading,
+    isError: liveReviewsError,
     refetch: refetchLiveReviews,
   } = useQuery({
     queryKey: ["popitry-control-center", "live-reviews", adminToken],
-    enabled: Boolean(adminToken),
+    enabled: Boolean(adminToken && activeWorkspace === "catalog"),
     queryFn: () => adminRequest<EntityListResponse<LiveReview>>("/api/reviews?limit=50&page=1"),
     staleTime: 30_000,
     retry: 1,
@@ -1155,10 +1170,11 @@ const PopitryControlCenterPage = () => {
   const {
     data: liveCoupons,
     isPending: liveCouponsLoading,
+    isError: liveCouponsError,
     refetch: refetchLiveCoupons,
   } = useQuery({
     queryKey: ["popitry-control-center", "live-coupons", adminToken],
-    enabled: Boolean(adminToken),
+    enabled: Boolean(adminToken && activeWorkspace === "catalog"),
     queryFn: () => adminRequest<EntityListResponse<LiveCoupon>>("/api/coupons?limit=50&page=1"),
     staleTime: 30_000,
     retry: 1,
@@ -1167,10 +1183,11 @@ const PopitryControlCenterPage = () => {
   const {
     data: liveReturns,
     isPending: liveReturnsLoading,
+    isError: liveReturnsError,
     refetch: refetchLiveReturns,
   } = useQuery({
     queryKey: ["popitry-control-center", "live-returns", adminToken],
-    enabled: Boolean(adminToken),
+    enabled: Boolean(adminToken && activeWorkspace === "orders"),
     queryFn: () => adminRequest<EntityListResponse<LiveReturn>>("/api/returns?limit=50&page=1"),
     staleTime: 30_000,
     retry: 1,
@@ -1179,10 +1196,11 @@ const PopitryControlCenterPage = () => {
   const {
     data: liveDisputes,
     isPending: liveDisputesLoading,
+    isError: liveDisputesError,
     refetch: refetchLiveDisputes,
   } = useQuery({
     queryKey: ["popitry-control-center", "live-disputes", adminToken],
-    enabled: Boolean(adminToken),
+    enabled: Boolean(adminToken && activeWorkspace === "orders"),
     queryFn: () => adminRequest<EntityListResponse<LiveDispute>>("/api/disputes?limit=50&page=1"),
     staleTime: 30_000,
     retry: 1,
@@ -1191,10 +1209,11 @@ const PopitryControlCenterPage = () => {
   const {
     data: liveNotifications,
     isPending: liveNotificationsLoading,
+    isError: liveNotificationsError,
     refetch: refetchLiveNotifications,
   } = useQuery({
     queryKey: ["popitry-control-center", "live-notifications", adminToken],
-    enabled: Boolean(adminToken),
+    enabled: Boolean(adminToken && activeWorkspace === "system"),
     queryFn: () => adminRequest<EntityListResponse<LiveNotification>>("/api/notifications?limit=30&page=1"),
     staleTime: 20_000,
     retry: 1,
@@ -1208,7 +1227,7 @@ const PopitryControlCenterPage = () => {
     refetch: refetchSiteSettings,
   } = useQuery({
     queryKey: ["popitry-control-center", "site-settings", adminToken],
-    enabled: Boolean(adminToken),
+    enabled: Boolean(adminToken && activeWorkspace === "site"),
     queryFn: async () => {
       const response = await fetch(ADMINIUM_FUNCTION_URL + "/api/settings", {
         method: "GET",
@@ -1241,7 +1260,7 @@ const PopitryControlCenterPage = () => {
     refetch: refetchUiTheme,
   } = useQuery({
     queryKey: ["popitry-control-center", "ui-theme", adminToken],
-    enabled: Boolean(adminToken),
+    enabled: Boolean(adminToken && activeWorkspace === "site"),
     queryFn: () => adminRequest<UiThemeSettings>("/api/ui/theme"),
     staleTime: 15_000,
   })
@@ -1573,25 +1592,12 @@ const PopitryControlCenterPage = () => {
   }
 
   const refreshAll = async () => {
-    await Promise.all([
-      refetchDashboard(),
-      refetchMercuryHealth(),
-      refetchSiteSettings(),
-      refetchUiTheme(),
-      refetchSalesAnalytics(),
-      refetchSecurity(),
-      refetchFinance(),
-      refetchIntegrations(),
-      refetchAutomations(),
-      refetchTeam(),
-      refetchLiveProducts(),
-      refetchLiveOrders(),
-      refetchLiveCategories(),
-      refetchLiveStores(),
-      refetchLiveUsers(),
-      refetchMediaAssets(),
-      refetchLiveBanners(),
-    ])
+    const current = activeWorkspace === "overview" ? [refetchSalesAnalytics]
+      : activeWorkspace === "site" ? [refetchSiteSettings, refetchUiTheme, refetchLiveBanners, refetchMediaAssets]
+      : activeWorkspace === "catalog" ? [refetchLiveProducts, refetchLiveCategories, refetchLiveStores, refetchLiveUsers, refetchMediaAssets, refetchLiveReviews, refetchLiveCoupons]
+      : activeWorkspace === "orders" ? [refetchLiveOrders, refetchFinance, refetchLiveReturns, refetchLiveDisputes]
+      : activeWorkspace === "system" ? [refetchSecurity, refetchIntegrations, refetchAutomations, refetchTeam, refetchLiveNotifications] : []
+    await Promise.all([refetchMercuryHealth(), ...(adminToken ? [refetchDashboard(), ...current.map(read => read())] : [])])
   }
 
   const resetProductForm = () => {
@@ -2343,7 +2349,7 @@ const PopitryControlCenterPage = () => {
 
   const { data: heroCatalog, isPending: heroCatalogLoading, isError: heroCatalogError, refetch: refetchHeroCatalog } = useQuery({
     queryKey: ["popitry-public-hero-catalog", heroProductPage],
-    enabled: Boolean(adminToken && (webShowHero || webShowFeaturedProducts)),
+    enabled: Boolean(adminToken && activeWorkspace === "site" && (webShowHero || webShowFeaturedProducts)),
     queryFn: () => readPublicHeroCatalog(PUBLIC_PRODUCTS_URL, heroProductPage),
     retry: false,
     staleTime: 15_000,
@@ -2351,7 +2357,7 @@ const PopitryControlCenterPage = () => {
   const heroOptions = heroCatalog?.products || []
   const { data: homeCategories, isPending: homeCategoriesLoading, isError: homeCategoriesError, refetch: refetchHomeCategories } = useQuery({
     queryKey: ["popitry-public-home-categories"],
-    enabled: Boolean(adminToken && webShowCategories),
+    enabled: Boolean(adminToken && activeWorkspace === "site" && webShowCategories),
     queryFn: () => readPublicHomeCategories(PUBLIC_CATEGORIES_URL),
     retry: false,
     staleTime: 15_000,
@@ -2370,11 +2376,13 @@ const PopitryControlCenterPage = () => {
         <div className="min-w-0">
           <Text size="xsmall" weight="plus" className="text-ui-fg-muted">POPITRY · YÖNETİM</Text>
           <Heading level="h1">Popitry Yönetim Paneli</Heading>
-          <Text size="small" className="text-ui-fg-subtle">Müşteri mağazası, satıcılar ve sistem tek merkezde.</Text>
+          <Text size="small" className="text-ui-fg-subtle">Mağazanı yönet; günlük işleri ve ayarları tek yerden aç.</Text>
         </div>
-        <Button size="small" variant="secondary" onClick={refreshAll} isLoading={dashboardFetching || mercuryHealthFetching}>Verileri yenile</Button>
+        <Button size="small" variant="secondary" onClick={refreshAll} isLoading={dashboardFetching || mercuryHealthFetching}>Bu bölümü yenile</Button>
       </div>
-      <div className="flex flex-wrap items-center gap-2" aria-label="Bağlantı durumu">
+      <details className="rounded-lg border px-3 py-2">
+        <summary className="cursor-pointer text-sm font-medium">Bağlantı durumu · {!adminToken ? "Hesabı bağla" : dashboardError || mercuryHealthError ? "Kontrol gerekli" : dashboardLoading || mercuryHealthLoading || mercuryHealthFetching ? "Kontrol ediliyor" : stats && mercuryHealth ? "Her iki bağlantı yanıt verdi" : "Doğrulanamadı"}</summary>
+      <div className="mt-2 flex flex-wrap items-center gap-2" aria-label="Bağlantı durumu">
         {mercuryHealthLoading || mercuryHealthFetching ? <Badge color="grey">Yönetim API kontrol ediliyor</Badge>
           : mercuryHealthError || !mercuryHealth ? <Badge color="red">Yönetim API doğrulanamadı</Badge>
           : <Badge color="green">Yönetim API yanıt verdi</Badge>}
@@ -2382,11 +2390,11 @@ const PopitryControlCenterPage = () => {
           : dashboardLoading ? <Badge color="grey">Üretim verisi okunuyor</Badge>
           : dashboardError || !stats ? <Badge color="red">Üretim verisi doğrulanamadı</Badge>
           : <Badge color="green">Üretim veri yanıtı alındı</Badge>}
-      </div>
+      </div></details>
       <nav aria-label="Popitry çalışma alanları" className="grid grid-cols-2 gap-2 rounded-xl border bg-ui-bg-subtle p-2 md:grid-cols-3 xl:grid-cols-6">
         {POPITRY_WORKSPACES.map(item => <Link key={item.id} to={{ hash: item.hash }} aria-current={activeWorkspace === item.id ? "page" : undefined}
-          className={activeWorkspace === item.id ? "flex min-w-0 flex-col gap-1 rounded-lg border border-ui-border-interactive bg-ui-bg-base p-3 font-medium text-ui-fg-interactive" : "flex min-w-0 flex-col gap-1 rounded-lg border bg-ui-bg-base p-3 text-ui-fg-base hover:bg-ui-bg-subtle"}>
-          <span className="text-sm leading-tight">{item.label}</span><span className="hidden text-xs text-ui-fg-subtle sm:block">{item.description}</span>
+          className={activeWorkspace === item.id ? "flex min-w-0 flex-col gap-1 rounded-lg border border-ui-border-interactive bg-ui-bg-base p-2 font-medium text-ui-fg-interactive" : "flex min-w-0 flex-col gap-1 rounded-lg border bg-ui-bg-base p-2 text-ui-fg-base hover:bg-ui-bg-subtle"}>
+          <span className="text-sm leading-tight">{item.label}</span>
         </Link>)}
       </nav>
       {!adminToken && location.hash && popitryWorkspaceForHash(location.hash) !== "overview" ? <Text size="small" className="text-ui-fg-subtle">Seçtiğin bölüme geçmek için önce mevcut Popitry hesabını bağla.</Text> : null}
@@ -2415,7 +2423,13 @@ const PopitryControlCenterPage = () => {
           </Container>
         ) : (
           <>
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+            <Container className="flex flex-col gap-3">
+              <Heading level="h2">Bugün ne yapmak istiyorsun?</Heading>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
+                {[["#web-widget-editor","Ana sayfayı düzenle","Widget ve vitrin"],["#products","Ürünleri yönet","Katalog ve stok"],["#orders","Siparişleri aç","Bekleyen işlemler"],["#sellers","Satıcıları yönet","Başvurular ve hesaplar"]].map(([hash,label,description]) => <Link key={hash} to={{ hash }} className="flex min-w-0 flex-col gap-1 rounded-lg border p-3 hover:bg-ui-bg-subtle"><Text weight="plus" size="small">{label}</Text><Text size="xsmall" className="text-ui-fg-subtle">{description}</Text></Link>)}
+              </div>
+            </Container>
+            <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
               <StatCard label="Ürün" value={formatNumber(stats?.totalProducts)} loading={dashboardLoading} />
               <StatCard label="Sipariş" value={formatNumber(stats?.totalOrders)} loading={dashboardLoading} />
               <StatCard label="Müşteri" value={formatNumber(stats?.totalCustomers)} loading={dashboardLoading} />
@@ -2425,6 +2439,7 @@ const PopitryControlCenterPage = () => {
               <StatCard label="Düşük stoklu ürün" value={formatNumber(stats?.lowStockProducts)} loading={dashboardLoading} />
               <StatCard label="Kayıtlı kullanıcı" value={formatNumber(stats?.totalUsers)} loading={dashboardLoading} />
             </div>
+            <details className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">Son 30 gün satış analitiği</summary><div className="mt-3">
             <Container className="flex flex-col gap-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex flex-col gap-y-1">
@@ -2459,7 +2474,7 @@ const PopitryControlCenterPage = () => {
                   ) : null}
                 </div>
               ) : null}
-            </Container>
+            </Container></div></details>
             {dashboardError ? (
               <Container className="flex flex-col gap-y-2">
                 <Text size="small">{dashboardErrorValue instanceof Error ? dashboardErrorValue.message : "Dashboard verisi alınamadı."}</Text>
@@ -2507,8 +2522,8 @@ const PopitryControlCenterPage = () => {
         <Container className="flex flex-col gap-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-col gap-y-1">
-              <Heading level="h2">Mercury yönetim API'si</Heading>
-              <Text size="small" className="text-ui-fg-subtle">Render · mevcut yönetim backend’i · teknik bağlantı</Text>
+              <Heading level="h2">Popitry yönetim bağlantısı</Heading>
+              <Text size="small" className="text-ui-fg-subtle">Render · mevcut yönetim sunucusu · teknik ayrıntı</Text>
             </div>
             {mercuryHealthLoading ? <Badge color="grey">Kontrol ediliyor</Badge>
               : mercuryHealthError ? <Badge color="red">Bağlantı sorunu</Badge>
@@ -2525,7 +2540,8 @@ const PopitryControlCenterPage = () => {
       </div></details>
       </WorkspacePane>
       <WorkspacePane id="site" active={activeWorkspace}>
-        <nav aria-label="Bölüm içi kısayollar" className="flex flex-wrap gap-2 rounded-lg border bg-ui-bg-subtle p-2"><Link to={{ hash: "#site-settings" }} className="rounded-md border bg-ui-bg-base px-3 py-2 text-xs font-medium">Widget ve ayarlar</Link><Link to={{ hash: "#theme" }} className="rounded-md border bg-ui-bg-base px-3 py-2 text-xs font-medium">Tema</Link><Link to={{ hash: "#banners" }} className="rounded-md border bg-ui-bg-base px-3 py-2 text-xs font-medium">Banner</Link></nav>
+        <TaskNav workspace="site" active={activeTask} />
+      <TaskPane id="site-settings" active={activeTask}>
       <Container className="flex flex-col gap-y-4">
         <div id="site-settings" className="flex flex-col gap-y-1">
           <Heading level="h2">Site ve uygulama kontrolü</Heading>
@@ -2670,6 +2686,7 @@ const PopitryControlCenterPage = () => {
             className="border-ui-border-base bg-ui-bg-field text-ui-fg-base rounded-md border px-3 py-2 outline-none" />
         </div>
 
+        <details className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">Bakım ve acil durdurma · gelişmiş</summary><div className="mt-3">
         <div className="rounded-lg border p-3 flex flex-col gap-y-3">
           <Heading level="h3">Bakım ve acil durdurma</Heading>
           <label className="flex items-start gap-3">
@@ -2699,7 +2716,9 @@ const PopitryControlCenterPage = () => {
             </div>
           </div>
         </div>
+        </div></details>
 
+        <details className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">Mobil açılış ekranı · uygulama ayarları</summary><div className="mt-3">
         <div className="rounded-lg border p-3 flex flex-col gap-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Heading level="h3">Mobil uygulama açılış ekranı ayarları</Heading>
@@ -2766,6 +2785,8 @@ const PopitryControlCenterPage = () => {
             </div>
           </div>
         </div>
+        </div></details>
+        <details className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">Kargo ve vergi ayarları</summary><div className="mt-3">
         <div className="rounded-lg border p-3 flex flex-col gap-y-3">
           <Heading level="h3">Türkiye kargo ve vergi ayarları</Heading>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -2791,6 +2812,8 @@ const PopitryControlCenterPage = () => {
           {logisticsSaveMessage ? <Text size="small" className="text-ui-fg-subtle">{logisticsSaveMessage}</Text> : null}
           <div className="flex justify-end"><Button size="small" onClick={saveLogisticsSettings} isLoading={logisticsSaveBusy} disabled={siteSettingsLoading || !siteSettings}>Kargo ve vergi ayarlarını kaydet</Button></div>
         </div>
+        </div></details>
+        <details className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">Ödeme yöntemleri</summary><div className="mt-3">
         <div className="rounded-lg border p-3 flex flex-col gap-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Heading level="h3">Ödeme yöntemi yönetimi</Heading>
@@ -2817,6 +2840,7 @@ const PopitryControlCenterPage = () => {
             {paymentSaveMessage ? <Text size="small" className="text-ui-fg-subtle">{paymentSaveMessage}</Text> : null}
           </div>
         </div>
+        </div></details>
         <div className="flex flex-wrap items-center gap-3">
           <Button size="small" onClick={saveSiteControls} isLoading={siteSaveBusy} disabled={siteSettingsLoading || siteSettingsError || !siteSettings?.settings || !adminToken}>
             Site ayarlarını kaydet
@@ -2827,6 +2851,8 @@ const PopitryControlCenterPage = () => {
           {siteSaveMessage ? <Text size="small" className="text-ui-fg-subtle">{siteSaveMessage}</Text> : null}
         </div>
       </Container>
+      </TaskPane>
+      <TaskPane id="theme" active={activeTask}>
       <Container id="theme" className="flex flex-col gap-y-4">
         <div className="flex flex-col gap-y-1">
           <Heading level="h2">Mağaza görünümü ve tema</Heading>
@@ -2867,6 +2893,8 @@ const PopitryControlCenterPage = () => {
           <div className="mt-3 flex flex-wrap gap-2"><span className="rounded-md px-3 py-2 text-sm text-white" style={{ backgroundColor: themePrimaryColor, borderRadius: `${Math.max(0, Math.min(80, Number(themeButtonRadius) || 0))}px` }}>Ana buton</span><span className="rounded-md px-3 py-2 text-sm" style={{ backgroundColor: themeSecondaryColor, color: "white" }}>İkincil</span></div>
         </div>
       </Container>
+      </TaskPane>
+      <TaskPane id="banners" active={activeTask}>
       <Container id="banners" className="flex flex-col gap-y-3">
         <Heading level="h2">Ana sayfa banner yönetimi</Heading>
         <Text size="small" className="text-ui-fg-subtle">CMS; başlık, görsel, hedef bağlantısı ve yerleşimi saklar. Web ana vitrini kampanya metni ve gerçek ürünleri kullanır. CMS görseli ve buton hedefini kullanmak için ana sayfa düzenleyicisindeki isteğe bağlı ayarı aç; desteklenmeyen hedeflerde kaynak davranış korunur. Diğer yerleşimlerin web’de birebir uygulanması doğrulanmamıştır.</Text>
@@ -2892,7 +2920,7 @@ const PopitryControlCenterPage = () => {
           <Button size="small" onClick={saveLiveBanner} isLoading={bannerSaveBusy}>Banner ekle</Button>
           {bannerMessage ? <Text size="small" className="text-ui-fg-subtle">{bannerMessage}</Text> : null}
         </div>
-        {liveBannersLoading ? <Skeleton className="h-8 w-full" /> : (
+        {liveBannersLoading ? <Skeleton className="h-8 w-full" /> : liveBannersError ? <Text size="small" className="text-ui-fg-error">Kayıtlar alınamadı. Bu bölümdeki verileri yeniden yükle.</Text> : (
           <div className="flex flex-col gap-y-2">
             {liveBanners?.data?.map((banner) => (
               <div key={banner._id || banner.id} className="flex items-center gap-3 border-b pb-2">
@@ -2904,10 +2932,12 @@ const PopitryControlCenterPage = () => {
           </div>
         )}
       </Container>
+      </TaskPane>
       </WorkspacePane>
       <WorkspacePane id="catalog" active={activeWorkspace}>
 <div className="flex flex-wrap items-center gap-2 rounded-lg border p-3"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={includeArchive} onChange={event => setIncludeArchive(event.target.checked)} />Arşiv ve test kayıtlarını göster</label><Text size="xsmall" className="text-ui-fg-muted">Test kayıtları salt okunur.</Text></div>
-        <nav aria-label="Bölüm içi kısayollar" className="flex flex-wrap gap-2 rounded-lg border bg-ui-bg-subtle p-2"><Link to={{ hash: "#sellers" }} className="rounded-md border bg-ui-bg-base px-3 py-2 text-xs font-medium">Satıcı hesapları</Link><Link to={{ hash: "#stores" }} className="rounded-md border bg-ui-bg-base px-3 py-2 text-xs font-medium">Mağazalar</Link><Link to={{ hash: "#products" }} className="rounded-md border bg-ui-bg-base px-3 py-2 text-xs font-medium">Ürünler</Link><Link to={{ hash: "#marketing" }} className="rounded-md border bg-ui-bg-base px-3 py-2 text-xs font-medium">Kategoriler</Link><Link to={{ hash: "#reviews" }} className="rounded-md border bg-ui-bg-base px-3 py-2 text-xs font-medium">Yorum ve kupon</Link></nav>
+        <TaskNav workspace="catalog" active={activeTask} />
+      <TaskPane id="sellers" active={activeTask}>
       <Container className="flex flex-col gap-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div id="sellers" className="flex flex-col gap-y-1">
@@ -2949,7 +2979,7 @@ const PopitryControlCenterPage = () => {
           </select>
         </div>
         {userMessage ? <Text size="small" className="text-ui-fg-subtle">{userMessage}</Text> : null}
-        {liveUsersLoading ? <Skeleton className="h-20 w-full" /> : (
+        {liveUsersLoading ? <Skeleton className="h-20 w-full" /> : liveUsersError ? <Text size="small" className="text-ui-fg-error">Kayıtlar alınamadı. Bu bölümdeki verileri yeniden yükle.</Text> : (
           <div className="flex flex-col gap-y-2">
             {displayedUsers.map((user) => {
               const id = user.id || user._id || ""
@@ -2974,10 +3004,12 @@ const PopitryControlCenterPage = () => {
           </div>
         )}
       </Container>
+      </TaskPane>
+      <TaskPane id="stores" active={activeTask}>
       <Container id="stores" className="flex flex-col gap-y-3">
         <Heading level="h2">Satıcı mağazaları ve vitrin tasarımı</Heading>
         <Text size="small" className="text-ui-fg-subtle">Mağaza durumu, komisyon oranı, logo/kapak ve vitrin renkleri gerçek mağaza kaydına yazılır. Satıcı durumu da API tarafından eşitlenir.</Text>
-        {liveStoresLoading ? <Skeleton className="h-8 w-full" /> : (
+        {liveStoresLoading ? <Skeleton className="h-8 w-full" /> : liveStoresError ? <Text size="small" className="text-ui-fg-error">Kayıtlar alınamadı. Bu bölümdeki verileri yeniden yükle.</Text> : (
           <div className="flex flex-col gap-y-2">
             {displayedStores.map((store) => (
               <div key={store._id || store.id} className="flex flex-wrap items-center justify-between gap-3 border-b pb-2">
@@ -3065,6 +3097,8 @@ const PopitryControlCenterPage = () => {
           </div>
         ) : null}
       </Container>
+      </TaskPane>
+      <TaskPane id="products" active={activeTask}>
       <div className="flex flex-col gap-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div id="products" className="flex flex-col gap-y-1">
@@ -3076,7 +3110,7 @@ const PopitryControlCenterPage = () => {
           <Button size="small" onClick={() => openProductForm()}>Yeni ürün ekle</Button>
         </div>
         {liveProductsError ? <Text size="small" className="text-ui-fg-error">Popitry ürün API'si yanıt vermedi.</Text> : null}
-        {liveProductsLoading ? <Skeleton className="h-20 w-full" /> : (
+        {liveProductsLoading ? <Skeleton className="h-20 w-full" /> : liveProductsError ? <Text size="small" className="text-ui-fg-error">Kayıtlar alınamadı. Bu bölümdeki verileri yeniden yükle.</Text> : (
           <div className="flex flex-col gap-y-2">
             {displayedProducts.map((product) => (
               <div key={product._id || product.id} className="flex flex-wrap items-center gap-3 rounded-lg border p-3">
@@ -3168,7 +3202,7 @@ const PopitryControlCenterPage = () => {
                 {mediaPickerOpen ? (
                   <div className="border-ui-border-base grid max-h-64 grid-cols-2 gap-2 overflow-y-auto rounded-lg border p-2 sm:grid-cols-4">
                     {mediaAssetsLoading ? <Text size="small">Medya kütüphanesi yükleniyor…</Text>
-                      : mediaAssets?.data?.length ? mediaAssets.data.map((asset) => (
+                      : mediaAssetsError ? <Text size="small" className="text-ui-fg-error">Medya kayıtları alınamadı.</Text> : mediaAssets?.data?.length ? mediaAssets.data.map((asset) => (
                         <button key={asset.id} type="button" onClick={() => { setProductImageUrl(asset.url); setMediaMessage(asset.original_name + " seçildi."); setMediaPickerOpen(false); }} className="border-ui-border-base hover:bg-ui-bg-subtle flex min-w-0 flex-col gap-1 rounded-md border p-1 text-left">
                           <img src={asset.url} alt={asset.original_name} className="h-20 w-full rounded object-cover" />
                           <span className="truncate text-xs">{asset.original_name}</span>
@@ -3186,6 +3220,8 @@ const PopitryControlCenterPage = () => {
           </Container>
         ) : null}
       </div>
+      </TaskPane>
+      <TaskPane id="marketing" active={activeTask}>
       <Container id="marketing" className="flex flex-col gap-y-3">
         <Heading level="h2">Kategori yönetimi</Heading>
         <Text size="small" className="text-ui-fg-subtle">Kategori listesi canlı üretim tablosundan gelir; yeni kategoriler müşteri kataloğuna kaydedilir.</Text>
@@ -3195,7 +3231,7 @@ const PopitryControlCenterPage = () => {
           {categoryEditId ? <Button size="small" variant="secondary" onClick={() => { setCategoryEditId(""); setCategoryName(""); }}>Vazgeç</Button> : null}
         </div>
         {categoryMessage ? <Text size="small" className="text-ui-fg-subtle">{categoryMessage}</Text> : null}
-        {liveCategoriesLoading ? <Skeleton className="h-8 w-full" /> : (
+        {liveCategoriesLoading ? <Skeleton className="h-8 w-full" /> : liveCategoriesError ? <Text size="small" className="text-ui-fg-error">Kayıtlar alınamadı. Bu bölümdeki verileri yeniden yükle.</Text> : (
           <div className="flex flex-col gap-y-2">
             {liveCategories?.data?.map((category) => {
               const id = category._id || category.id || ""
@@ -3211,6 +3247,8 @@ const PopitryControlCenterPage = () => {
           </div>
         )}
       </Container>
+      </TaskPane>
+      <TaskPane id="reviews" active={activeTask}>
       <Container id="reviews" className="flex flex-col gap-y-3">
         <Heading level="h2">Yorum moderasyonu ve kuponlar</Heading>
         <Text size="small" className="text-ui-fg-subtle">Yorumları yayınla veya gizle; indirim kuponlarını gerçek üretim tablosunda oluştur ve gerektiğinde pasifleştir.</Text>
@@ -3221,7 +3259,7 @@ const PopitryControlCenterPage = () => {
               <Badge color="grey">{displayedReviews.length} görünen · API toplamı: {liveReviews?.total ?? "—"}</Badge>
             </div>
             {reviewMessage ? <Text size="small" className="text-ui-fg-subtle">{reviewMessage}</Text> : null}
-            {liveReviewsLoading ? <Skeleton className="h-10 w-full" /> : (
+            {liveReviewsLoading ? <Skeleton className="h-10 w-full" /> : liveReviewsError ? <Text size="small" className="text-ui-fg-error">Kayıtlar alınamadı. Bu bölümdeki verileri yeniden yükle.</Text> : (
               <div className="flex flex-col gap-y-2">
                 {displayedReviews.map((review) => {
                   const id = review.id || review._id
@@ -3265,7 +3303,7 @@ const PopitryControlCenterPage = () => {
               {couponMessage ? <Text size="small" className="text-ui-fg-subtle">{couponMessage}</Text> : null}
             </div>
             <Heading level="h3">Mevcut kuponlar</Heading>
-            {liveCouponsLoading ? <Skeleton className="h-10 w-full" /> : (
+            {liveCouponsLoading ? <Skeleton className="h-10 w-full" /> : liveCouponsError ? <Text size="small" className="text-ui-fg-error">Kayıtlar alınamadı. Bu bölümdeki verileri yeniden yükle.</Text> : (
               <div className="flex flex-col gap-y-2">
                 {(liveCoupons?.data || []).map((coupon) => {
                   const id = coupon.id || coupon._id || ""
@@ -3286,10 +3324,12 @@ const PopitryControlCenterPage = () => {
           </Container>
         </div>
       </Container>
+      </TaskPane>
       </WorkspacePane>
       <WorkspacePane id="orders" active={activeWorkspace}>
 <div className="flex flex-wrap items-center gap-2 rounded-lg border p-3"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={includeArchive} onChange={event => setIncludeArchive(event.target.checked)} />Arşiv ve test kayıtlarını göster</label><Text size="xsmall" className="text-ui-fg-muted">Test kayıtları salt okunur.</Text></div>
-        <nav aria-label="Bölüm içi kısayollar" className="flex flex-wrap gap-2 rounded-lg border bg-ui-bg-subtle p-2"><Link to={{ hash: "#orders" }} className="rounded-md border bg-ui-bg-base px-3 py-2 text-xs font-medium">Siparişler</Link><Link to={{ hash: "#aftercare" }} className="rounded-md border bg-ui-bg-base px-3 py-2 text-xs font-medium">İade ve uyuşmazlık</Link><Link to={{ hash: "#finance" }} className="rounded-md border bg-ui-bg-base px-3 py-2 text-xs font-medium">Finans</Link></nav>
+        <TaskNav workspace="orders" active={activeTask} />
+      <TaskPane id="orders" active={activeTask}>
       <div className="flex flex-col gap-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div id="orders" className="flex flex-col gap-y-1">
@@ -3306,7 +3346,7 @@ const PopitryControlCenterPage = () => {
             <input value={orderCarrier} onChange={(event) => setOrderCarrier(event.target.value)} maxLength={120} placeholder="Kargo firması (kargoya verirken)" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
             <input value={orderTracking} onChange={(event) => setOrderTracking(event.target.value)} maxLength={120} placeholder="Takip numarası (kargoya verirken)" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
           </div>
-          {liveOrdersLoading ? <Skeleton className="h-20 w-full" /> : (
+          {liveOrdersLoading ? <Skeleton className="h-20 w-full" /> : liveOrdersError ? <Text size="small" className="text-ui-fg-error">Kayıtlar alınamadı. Bu bölümdeki verileri yeniden yükle.</Text> : (
             <div className="flex flex-col gap-y-2">
               {displayedOrders.map((order) => {
                 const id = order._id || order.id || ""
@@ -3334,6 +3374,8 @@ const PopitryControlCenterPage = () => {
           {commerceMessage ? <Text size="small" className="text-ui-fg-subtle">{commerceMessage}</Text> : null}
         </div>
       </div>
+      </TaskPane>
+      <TaskPane id="aftercare" active={activeTask}>
       <Container id="aftercare" className="flex flex-col gap-y-3">
         <Heading level="h2">İade ve uyuşmazlık yönetimi</Heading>
         <Text size="small" className="text-ui-fg-subtle">İade akışını durum geçişleriyle yönet. Gerçek ödeme sağlayıcısında iade yapılmadan siparişi “iade edildi” olarak işaretleme.</Text>
@@ -3344,7 +3386,7 @@ const PopitryControlCenterPage = () => {
               <Badge color="grey">{formatNumber(liveReturns?.total)} kayıt</Badge>
             </div>
             {returnMessage ? <Text size="small" className="text-ui-fg-subtle">{returnMessage}</Text> : null}
-            {liveReturnsLoading ? <Skeleton className="h-10 w-full" /> : (
+            {liveReturnsLoading ? <Skeleton className="h-10 w-full" /> : liveReturnsError ? <Text size="small" className="text-ui-fg-error">Kayıtlar alınamadı. Bu bölümdeki verileri yeniden yükle.</Text> : (
               <div className="flex flex-col gap-y-2">
                 {(liveReturns?.data || []).map((item) => {
                   const id = item.id || item._id || ""
@@ -3383,7 +3425,7 @@ const PopitryControlCenterPage = () => {
               <Badge color="grey">{formatNumber(liveDisputes?.total)} kayıt</Badge>
             </div>
             {disputeMessage ? <Text size="small" className="text-ui-fg-subtle">{disputeMessage}</Text> : null}
-            {liveDisputesLoading ? <Skeleton className="h-10 w-full" /> : (
+            {liveDisputesLoading ? <Skeleton className="h-10 w-full" /> : liveDisputesError ? <Text size="small" className="text-ui-fg-error">Kayıtlar alınamadı. Bu bölümdeki verileri yeniden yükle.</Text> : (
               <div className="flex flex-col gap-y-2">
                 {(liveDisputes?.data || []).map((item) => {
                   const id = item.id || item._id || ""
@@ -3422,6 +3464,8 @@ const PopitryControlCenterPage = () => {
           </Container>
         </div>
       </Container>
+      </TaskPane>
+      <TaskPane id="finance" active={activeTask}>
       <div className="flex flex-col gap-y-3">
         <div id="finance" className="flex flex-col gap-y-1">
           <Heading level="h2">Finans ve ödeme kayıtları</Heading>
@@ -3449,10 +3493,12 @@ const PopitryControlCenterPage = () => {
 
         </div>
       </div>
+      </TaskPane>
       </WorkspacePane>
       <WorkspacePane id="system" active={activeWorkspace}>
 <Heading level="h2"><span id="system">Sistem ve güvenlik</span></Heading>
-        <nav aria-label="Bölüm içi kısayollar" className="flex flex-wrap gap-2 rounded-lg border bg-ui-bg-subtle p-2"><Link to={{ hash: "#security" }} className="rounded-md border bg-ui-bg-base px-3 py-2 text-xs font-medium">Ekip ve güvenlik</Link><Link to={{ hash: "#notifications" }} className="rounded-md border bg-ui-bg-base px-3 py-2 text-xs font-medium">Duyurular</Link><Link to={{ hash: "#ai" }} className="rounded-md border bg-ui-bg-base px-3 py-2 text-xs font-medium">AI</Link><Link to={{ hash: "#automations" }} className="rounded-md border bg-ui-bg-base px-3 py-2 text-xs font-medium">Otomasyon</Link><Link to={{ hash: "#apps" }} className="rounded-md border bg-ui-bg-base px-3 py-2 text-xs font-medium">Uygulamalar</Link></nav>
+        <TaskNav workspace="system" active={activeTask} />
+      <TaskPane id="security" active={activeTask}>
 <div id="security" className="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-2">
           <Container className="flex flex-col gap-y-2">
             <Heading level="h2">Güvenlik merkezi</Heading>
@@ -3491,6 +3537,8 @@ const PopitryControlCenterPage = () => {
             {staffActionMessage ? <Text size="xsmall" className="text-ui-fg-subtle">{staffActionMessage}</Text> : null}
           </Container>
         </div>
+      </TaskPane>
+      <TaskPane id="notifications" active={activeTask}>
       <Container id="notifications" className="flex flex-col gap-y-3">
         <Heading level="h2">Uygulama içi duyurular</Heading>
         <Text size="small" className="text-ui-fg-subtle">Müşteri ve satıcılara uygulama içi bildirim oluştur. Bildirimler gerçek kullanıcı hesaplarına kaydedilir.</Text>
@@ -3516,7 +3564,7 @@ const PopitryControlCenterPage = () => {
               <Heading level="h3">Son bildirimler</Heading>
               <Badge color="grey">{formatNumber(liveNotifications?.total)} kayıt</Badge>
             </div>
-            {liveNotificationsLoading ? <Skeleton className="h-10 w-full" /> : (
+            {liveNotificationsLoading ? <Skeleton className="h-10 w-full" /> : liveNotificationsError ? <Text size="small" className="text-ui-fg-error">Kayıtlar alınamadı. Bu bölümdeki verileri yeniden yükle.</Text> : (
               <div className="flex flex-col gap-y-2">
                 {(liveNotifications?.data || []).slice(0, 8).map((item) => (
                   <div key={item.id || item._id} className="rounded-md border p-2">
@@ -3531,6 +3579,8 @@ const PopitryControlCenterPage = () => {
           </Container>
         </div>
       </Container>
+      </TaskPane>
+      <TaskPane id="ai" active={activeTask}>
       <Container className="flex flex-col gap-y-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div id="ai" className="flex flex-col gap-y-1">
@@ -3606,6 +3656,8 @@ const PopitryControlCenterPage = () => {
           {popiChatError ? <Text size="small" className="text-ui-fg-error">{popiChatError}</Text> : null}
         </div>
       </Container>
+      </TaskPane>
+      <TaskPane id="automations" active={activeTask}>
       <Container id="automations" className="flex flex-col gap-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-col gap-y-1">
@@ -3701,6 +3753,8 @@ const PopitryControlCenterPage = () => {
         )}
         {automationMessage ? <Text size="small" className="text-ui-fg-subtle">{automationMessage}</Text> : null}
       </Container>
+      </TaskPane>
+      <TaskPane id="apps" active={activeTask}>
       <div id="apps" className="flex flex-col gap-y-2">
         <Heading level="h2">Canlı Popitry uygulamaları</Heading>
         <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
@@ -3740,6 +3794,7 @@ const PopitryControlCenterPage = () => {
           Bu merkezdeki ürün, sipariş, mağaza, kategori, banner, satış ve finans kayıtları Popitry üretim Supabase veritabanından okunur. Eski Mercury örnek veritabanının kayıtları Popitry müşteri verisi olarak gösterilmez.
         </Text>
       </Container>
+      </TaskPane>
       </WorkspacePane>
       <WorkspacePane id="develop" active={activeWorkspace}>
         <Container id="develop" className="flex min-w-0 flex-col gap-y-3">

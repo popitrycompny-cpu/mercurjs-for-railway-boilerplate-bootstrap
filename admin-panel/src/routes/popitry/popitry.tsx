@@ -1,6 +1,10 @@
 import { Badge, Button, Container, Heading, Skeleton, Text } from "@medusajs/ui"
 import { useQuery } from "@tanstack/react-query"
 import { useCallback, useEffect, useRef, useState } from "react"
+import type { ReactNode } from "react"
+import { Link, useLocation } from "react-router-dom"
+import { POPITRY_WORKSPACES, popitryWorkspaceForHash } from "../../lib/popitry-admin-workspaces"
+import type { PopitryWorkspace } from "../../lib/popitry-admin-workspaces"
 
 import { backendUrl, sdk } from "../../lib/client"
 import { describePopiReadiness, requirePopiSave, describePopiTest, requirePopiReply } from "../../lib/popi-ai-readiness"
@@ -543,7 +547,12 @@ const OrderedMerchandisePicker = ({
   </div>
 )
 
+const WorkspacePane = ({ id, active, children }: { id: PopitryWorkspace; active: PopitryWorkspace; children: ReactNode }) => (
+  <section aria-label={POPITRY_WORKSPACES.find(item => item.id === id)?.label} data-workspace={id} hidden={id !== active} className={id === active ? "flex min-w-0 flex-col gap-y-4" : "hidden"}>{children}</section>
+)
+
 const PopitryControlCenterPage = () => {
+  const location = useLocation()
   const [adminToken, setAdminToken] = useState<string | null>(() => getPopitryAdminToken())
   const [includeArchive, setIncludeArchive] = useState(false)
   const ssoAutoAttempted = useRef(false)
@@ -619,11 +628,13 @@ const PopitryControlCenterPage = () => {
   }, [headerBrandName, headerSearchPlaceholder, headerShowFavorites, headerShowNotifications, headerShowCart,
     webWidgetOrder, webShowHero, useCmsHeroImageLink, webShowFeaturedProducts, webShowCategories, webShowRecentProducts, webHeroProductId, webHeroSideProductId, featuredProductIds, homeCategoryIds, announcementText, logoUrl, faviconUrl, themePrimaryColor, themeSecondaryColor,
     themeAccentColor, themeFontFamily, themeButtonRadius, themeCardRadius, themeDarkMode])
+  const activeWorkspace = adminToken ? popitryWorkspaceForHash(location.hash) : "overview"
   useEffect(() => {
-    if (window.location.hash === "#web-widget-editor") {
-      requestAnimationFrame(() => document.getElementById("web-widget-editor")?.scrollIntoView({ block: "start" }))
-    }
-  }, [])
+    if (!location.hash || !adminToken) return
+    const id = location.hash.slice(1)
+    const frame = requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: "start" }))
+    return () => cancelAnimationFrame(frame)
+  }, [location.hash, adminToken])
   useEffect(() => {
     if (!webPreviewOpen) return
     sendWebPreview()
@@ -2354,67 +2365,32 @@ const PopitryControlCenterPage = () => {
   const selectableStores = (liveStores?.data || []).filter(store => mayManageRecord(store) && (visibleRecords([store], "store", false).length > 0 || (productEditId && (store._id || store.id) === productStoreId)))
 
   return (
-    <div className="flex flex-col gap-y-6">
+    <div className="flex min-w-0 flex-col gap-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex flex-col gap-y-1">
-          <Heading level="h1">Popitry Yönetim Merkezi</Heading>
-          <Text size="small" className="text-ui-fg-subtle">
-            Canlı mağaza verileri, müşteri ve satıcı siteleri, görsel düzenleyici ve Mercury bağlantısı.
-          </Text>
+        <div className="min-w-0">
+          <Text size="xsmall" weight="plus" className="text-ui-fg-muted">POPITRY · YÖNETİM</Text>
+          <Heading level="h1">Popitry Yönetim Paneli</Heading>
+          <Text size="small" className="text-ui-fg-subtle">Müşteri mağazası, satıcılar ve sistem tek merkezde.</Text>
         </div>
-        <Button size="small" variant="secondary" onClick={refreshAll} isLoading={dashboardFetching || mercuryHealthFetching}>
-          Verileri yenile
-        </Button>
+        <Button size="small" variant="secondary" onClick={refreshAll} isLoading={dashboardFetching || mercuryHealthFetching}>Verileri yenile</Button>
       </div>
-
-      <nav aria-label="Popitry yönetim bölümleri" className="sticky top-0 z-10 flex flex-wrap gap-2 rounded-lg border bg-ui-bg-base/95 p-2 backdrop-blur">
-        {[
-          ["#overview", "Genel Bakış"],
-          ["#site-settings", "Site ve Görünüm"],
-          ["#products", "Ürünler"],
-          ["#orders", "Siparişler"],
-          ["#sellers", "Satıcılar"],
-          ["#marketing", "Pazarlama"],
-          ["#finance", "Finans ve Güvenlik"],
-          ["#ai", "Popi AI"],
-          ["#apps", "Uygulamalar"],
-        ].map(([href, label]) => (
-          <a key={href} href={href} className="rounded-md border px-3 py-2 text-xs font-medium text-ui-fg-subtle transition-colors hover:bg-ui-bg-subtle hover:text-ui-fg-base">
-            {label}
-          </a>
-        ))}
-        <a href="/popitry/editor" className="rounded-md border border-ui-border-interactive px-3 py-2 text-xs font-medium text-ui-fg-interactive hover:bg-ui-bg-subtle">
-          Görsel Düzenleyici
-        </a>
+      <div className="flex flex-wrap items-center gap-2" aria-label="Bağlantı durumu">
+        {mercuryHealthLoading || mercuryHealthFetching ? <Badge color="grey">Yönetim API kontrol ediliyor</Badge>
+          : mercuryHealthError || !mercuryHealth ? <Badge color="red">Yönetim API doğrulanamadı</Badge>
+          : <Badge color="green">Yönetim API yanıt verdi</Badge>}
+        {!adminToken ? <Badge color="grey">Popitry hesabını bağla</Badge>
+          : dashboardLoading ? <Badge color="grey">Üretim verisi okunuyor</Badge>
+          : dashboardError || !stats ? <Badge color="red">Üretim verisi doğrulanamadı</Badge>
+          : <Badge color="green">Üretim veri yanıtı alındı</Badge>}
+      </div>
+      <nav aria-label="Popitry çalışma alanları" className="grid grid-cols-2 gap-2 rounded-xl border bg-ui-bg-subtle p-2 md:grid-cols-3 xl:grid-cols-6">
+        {POPITRY_WORKSPACES.map(item => <Link key={item.id} to={{ hash: item.hash }} aria-current={activeWorkspace === item.id ? "page" : undefined}
+          className={activeWorkspace === item.id ? "flex min-w-0 flex-col gap-1 rounded-lg border border-ui-border-interactive bg-ui-bg-base p-3 font-medium text-ui-fg-interactive" : "flex min-w-0 flex-col gap-1 rounded-lg border bg-ui-bg-base p-3 text-ui-fg-base hover:bg-ui-bg-subtle"}>
+          <span className="text-sm leading-tight">{item.label}</span><span className="hidden text-xs text-ui-fg-subtle sm:block">{item.description}</span>
+        </Link>)}
       </nav>
-      <Container className="flex flex-col gap-2">
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={includeArchive} onChange={(event) => setIncludeArchive(event.target.checked)} />
-          Arşiv ve test kayıtlarını göster
-        </label>
-        <Text size="xsmall" className="text-ui-fg-muted">Varsayılan listede arşivlenmiş, taslak ve API tarafından test olarak işaretlenen kayıtlar gizlenir. Test kayıtları salt okunur; gerçek arşiv kayıtları yönetilebilir. Toplamlar API'nin tüm kayıtlarını kapsar.</Text>
-      </Container>
-      <div className="grid grid-cols-1 gap-3 xl:grid-cols-1">
-        <Container className="flex flex-col gap-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-col gap-y-1">
-              <Heading level="h2">Mercury yönetim API'si</Heading>
-              <Text size="small" className="text-ui-fg-subtle">Render · Mercury backend · yönetim işlemleri</Text>
-            </div>
-            {mercuryHealthLoading ? <Badge color="grey">Kontrol ediliyor</Badge>
-              : mercuryHealthError ? <Badge color="red">Bağlantı sorunu</Badge>
-              : <Badge color="green">Çalışıyor</Badge>}
-          </div>
-          <Text size="small" className="text-ui-fg-subtle">
-            {mercuryHealthLoading ? "Mercury API kontrol ediliyor…"
-              : mercuryHealthError ? "Mercury API /health yanıt vermedi."
-              : `${mercuryHealth?.service || "Mercury API"} · ${mercuryHealth?.status || "ok"} · ${formatDate(mercuryHealth?.timestamp)}`}
-          </Text>
-          <div><Button size="small" variant="secondary" onClick={() => refetchMercuryHealth()} isLoading={mercuryHealthFetching}>Tekrar kontrol et</Button></div>
-        </Container>
-
-      </div>
-
+      {!adminToken && location.hash && popitryWorkspaceForHash(location.hash) !== "overview" ? <Text size="small" className="text-ui-fg-subtle">Seçtiğin bölüme geçmek için önce mevcut Popitry hesabını bağla.</Text> : null}
+      <WorkspacePane id="overview" active={activeWorkspace}>
       <div className="flex flex-col gap-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div id="overview" className="flex flex-col gap-y-1">
@@ -2429,7 +2405,7 @@ const PopitryControlCenterPage = () => {
         {!adminToken ? (
           <Container className="flex flex-col gap-y-3">
             <Text size="small" className="text-ui-fg-subtle">
-              Canlı satış, ürün, sipariş, satıcı ve ciro sayılarını görmek için Mercury hesabını mevcut Popitry yönetici hesabına güvenli şekilde bağla.
+              Canlı satış, ürün, sipariş, satıcı ve ciro sayılarını görmek için Mevcut yönetici hesabını Popitry yönetim verilerine güvenli şekilde bağla.
             </Text>
             <div>
               <Button size="small" onClick={connectPopitry} isLoading={ssoBusy}>
@@ -2520,7 +2496,36 @@ const PopitryControlCenterPage = () => {
         ) : null}
         {ssoError ? <Text size="small" className="text-ui-fg-error">{ssoError}</Text> : null}
       </div>
+<details className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">Arşiv / test ve teknik bağlantı ayrıntıları</summary>      <Container className="flex flex-col gap-2">
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={includeArchive} onChange={(event) => setIncludeArchive(event.target.checked)} />
+          Arşiv ve test kayıtlarını göster
+        </label>
+        <Text size="xsmall" className="text-ui-fg-muted">Varsayılan listede arşivlenmiş, taslak ve API tarafından test olarak işaretlenen kayıtlar gizlenir. Test kayıtları salt okunur; gerçek arşiv kayıtları yönetilebilir. Toplamlar API'nin tüm kayıtlarını kapsar.</Text>
+      </Container>
+      <div className="grid grid-cols-1 gap-3 xl:grid-cols-1">
+        <Container className="flex flex-col gap-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-col gap-y-1">
+              <Heading level="h2">Mercury yönetim API'si</Heading>
+              <Text size="small" className="text-ui-fg-subtle">Render · mevcut yönetim backend’i · teknik bağlantı</Text>
+            </div>
+            {mercuryHealthLoading ? <Badge color="grey">Kontrol ediliyor</Badge>
+              : mercuryHealthError ? <Badge color="red">Bağlantı sorunu</Badge>
+              : <Badge color="green">Çalışıyor</Badge>}
+          </div>
+          <Text size="small" className="text-ui-fg-subtle">
+            {mercuryHealthLoading ? "Mercury API kontrol ediliyor…"
+              : mercuryHealthError ? "Mercury API /health yanıt vermedi."
+              : `${mercuryHealth?.service || "Mercury API"} · ${mercuryHealth?.status || "ok"} · ${formatDate(mercuryHealth?.timestamp)}`}
+          </Text>
+          <div><Button size="small" variant="secondary" onClick={() => refetchMercuryHealth()} isLoading={mercuryHealthFetching}>Tekrar kontrol et</Button></div>
+        </Container>
 
+      </div></details>
+      </WorkspacePane>
+      <WorkspacePane id="site" active={activeWorkspace}>
+        <nav aria-label="Bölüm içi kısayollar" className="flex flex-wrap gap-2 rounded-lg border bg-ui-bg-subtle p-2"><Link to={{ hash: "#site-settings" }} className="rounded-md border bg-ui-bg-base px-3 py-2 text-xs font-medium">Widget ve ayarlar</Link><Link to={{ hash: "#theme" }} className="rounded-md border bg-ui-bg-base px-3 py-2 text-xs font-medium">Tema</Link><Link to={{ hash: "#banners" }} className="rounded-md border bg-ui-bg-base px-3 py-2 text-xs font-medium">Banner</Link></nav>
       <Container className="flex flex-col gap-y-4">
         <div id="site-settings" className="flex flex-col gap-y-1">
           <Heading level="h2">Site ve uygulama kontrolü</Heading>
@@ -2822,8 +2827,7 @@ const PopitryControlCenterPage = () => {
           {siteSaveMessage ? <Text size="small" className="text-ui-fg-subtle">{siteSaveMessage}</Text> : null}
         </div>
       </Container>
-
-      <Container className="flex flex-col gap-y-4">
+      <Container id="theme" className="flex flex-col gap-y-4">
         <div className="flex flex-col gap-y-1">
           <Heading level="h2">Mağaza görünümü ve tema</Heading>
           <Text size="small" className="text-ui-fg-subtle">Tema verilerini gerçek API üzerinden yönet. Aşağıdaki örnek bir önizlemedir; web ve mobil uygulamada alan bazında destek farklı olabilir.</Text>
@@ -2863,7 +2867,204 @@ const PopitryControlCenterPage = () => {
           <div className="mt-3 flex flex-wrap gap-2"><span className="rounded-md px-3 py-2 text-sm text-white" style={{ backgroundColor: themePrimaryColor, borderRadius: `${Math.max(0, Math.min(80, Number(themeButtonRadius) || 0))}px` }}>Ana buton</span><span className="rounded-md px-3 py-2 text-sm" style={{ backgroundColor: themeSecondaryColor, color: "white" }}>İkincil</span></div>
         </div>
       </Container>
-
+      <Container id="banners" className="flex flex-col gap-y-3">
+        <Heading level="h2">Ana sayfa banner yönetimi</Heading>
+        <Text size="small" className="text-ui-fg-subtle">CMS; başlık, görsel, hedef bağlantısı ve yerleşimi saklar. Web ana vitrini kampanya metni ve gerçek ürünleri kullanır. CMS görseli ve buton hedefini kullanmak için ana sayfa düzenleyicisindeki isteğe bağlı ayarı aç; desteklenmeyen hedeflerde kaynak davranış korunur. Diğer yerleşimlerin web’de birebir uygulanması doğrulanmamıştır.</Text>
+        <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
+          <input value={bannerTitle} onChange={(event) => setBannerTitle(event.target.value)} maxLength={180} placeholder="Banner başlığı" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+          <div className="flex flex-col gap-1">
+            <input value={bannerImage} onChange={(event) => setBannerImage(event.target.value)} maxLength={2000} placeholder="Görsel HTTPS URL" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+            <div className="flex gap-2">
+              <select aria-label="Banner görselini medya kütüphanesinden seç" value={bannerImage} onChange={(event) => setBannerImage(event.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 min-w-0 flex-1 rounded-md border px-2 text-xs">
+                <option value="">Medya kütüphanesinden seç</option>
+                {(mediaAssets?.data || []).map((asset) => <option key={asset.id} value={asset.url}>{asset.original_name}</option>)}
+              </select>
+              <label className="border-ui-border-base bg-ui-bg-field text-ui-fg-base inline-flex h-9 cursor-pointer items-center rounded-md border px-3 text-xs">
+                {mediaUploadBusy ? "Yükleniyor…" : "Yükle"}
+                <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" disabled={mediaUploadBusy} className="hidden" onChange={(event) => { const f = event.target.files?.[0]; if (f) void uploadMediaAsset(f, setBannerImage, setBannerMessage, "banner'a"); event.currentTarget.value = ""; }} />
+              </label>
+            </div>
+          </div>
+          <input value={bannerTarget} onChange={(event) => setBannerTarget(event.target.value)} maxLength={2000} placeholder="Hedef bağlantı" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+        </div>
+        <div className="flex flex-wrap gap-2 items-center">
+          <select value={bannerPlacement} onChange={(event) => setBannerPlacement(event.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none"><option value="home">Ana sayfa</option><option value="category">Kategori</option><option value="campaign">Kampanya</option></select>
+          <Button size="small" onClick={saveLiveBanner} isLoading={bannerSaveBusy}>Banner ekle</Button>
+          {bannerMessage ? <Text size="small" className="text-ui-fg-subtle">{bannerMessage}</Text> : null}
+        </div>
+        {liveBannersLoading ? <Skeleton className="h-8 w-full" /> : (
+          <div className="flex flex-col gap-y-2">
+            {liveBanners?.data?.map((banner) => (
+              <div key={banner._id || banner.id} className="flex items-center gap-3 border-b pb-2">
+                {banner.image ? <img src={banner.image} alt="" className="h-10 w-16 rounded object-cover" /> : null}
+                <div className="min-w-0 flex-1"><Text size="small" weight="plus">{banner.title}</Text><Text size="xsmall" className="text-ui-fg-muted">{banner.placement || "yerleşim yok"} · {banner.status || "durum bilinmiyor"}</Text></div>
+              </div>
+            ))}
+            {!liveBanners?.data?.length ? <Text size="small" className="text-ui-fg-subtle">Henüz banner yok.</Text> : null}
+          </div>
+        )}
+      </Container>
+      </WorkspacePane>
+      <WorkspacePane id="catalog" active={activeWorkspace}>
+<div className="flex flex-wrap items-center gap-2 rounded-lg border p-3"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={includeArchive} onChange={event => setIncludeArchive(event.target.checked)} />Arşiv ve test kayıtlarını göster</label><Text size="xsmall" className="text-ui-fg-muted">Test kayıtları salt okunur.</Text></div>
+        <nav aria-label="Bölüm içi kısayollar" className="flex flex-wrap gap-2 rounded-lg border bg-ui-bg-subtle p-2"><Link to={{ hash: "#sellers" }} className="rounded-md border bg-ui-bg-base px-3 py-2 text-xs font-medium">Satıcı hesapları</Link><Link to={{ hash: "#stores" }} className="rounded-md border bg-ui-bg-base px-3 py-2 text-xs font-medium">Mağazalar</Link><Link to={{ hash: "#products" }} className="rounded-md border bg-ui-bg-base px-3 py-2 text-xs font-medium">Ürünler</Link><Link to={{ hash: "#marketing" }} className="rounded-md border bg-ui-bg-base px-3 py-2 text-xs font-medium">Kategoriler</Link><Link to={{ hash: "#reviews" }} className="rounded-md border bg-ui-bg-base px-3 py-2 text-xs font-medium">Yorum ve kupon</Link></nav>
+      <Container className="flex flex-col gap-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div id="sellers" className="flex flex-col gap-y-1">
+            <Heading level="h2">Kullanıcı ve satıcı hesapları</Heading>
+            <Text size="small" className="text-ui-fg-subtle">Gerçek kullanıcı hesaplarını ve satıcı başvurularını yönet.</Text>
+          </div>
+          <Button size="small" variant="secondary" onClick={() => refetchLiveUsers()}>Yenile</Button>
+        </div>
+        <div className="rounded-lg border p-3 flex flex-col gap-y-2">
+          <Text size="small" weight="plus">Yeni satıcı hesabı oluştur</Text>
+          <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+            <input value={sellerName} onChange={(event) => setSellerName(event.target.value)} maxLength={120} placeholder="Mağaza adı" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+            <input value={sellerOwnerName} onChange={(event) => setSellerOwnerName(event.target.value)} maxLength={120} placeholder="Mağaza yetkilisinin adı" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+            <input type="email" value={sellerEmail} onChange={(event) => setSellerEmail(event.target.value)} maxLength={254} placeholder="Satıcı e-posta adresi" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+            <input value={sellerPhone} onChange={(event) => setSellerPhone(event.target.value)} maxLength={40} placeholder="Telefon (isteğe bağlı)" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+            <input value={sellerTaxNumber} onChange={(event) => setSellerTaxNumber(event.target.value)} maxLength={80} placeholder="Vergi / TCKN (isteğe bağlı)" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+            <label className="flex items-center gap-2 text-xs">Komisyon oranı (%)
+              <input type="number" min="0" max="100" step="0.1" value={sellerCommissionRate} onChange={(event) => setSellerCommissionRate(event.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 w-24 rounded-md border px-3 outline-none" />
+            </label>
+            <textarea value={sellerDescription} onChange={(event) => setSellerDescription(event.target.value)} maxLength={2000} rows={2} placeholder="Mağaza açıklaması (isteğe bağlı)" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base rounded-md border p-3 outline-none md:col-span-2" />
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Text size="xsmall" className="text-ui-fg-muted">Tek işlemde satıcı hesabı ve bekleyen mağaza kaydı açılır; geçici parola güvenli biçimde üretilir.</Text>
+            <Button size="small" onClick={createSellerAccount} isLoading={sellerCreateBusy}>Satıcı ve mağaza oluştur</Button>
+          </div>
+          {sellerTempPassword ? <div className="rounded-md border p-3">
+            <Text size="small" weight="plus">Tek seferlik geçici parola · {sellerTempPasswordFor}</Text>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <code className="rounded bg-ui-bg-subtle px-2 py-1 text-sm">{sellerTempPassword}</code>
+              <Button size="small" variant="secondary" onClick={() => { void navigator.clipboard?.writeText(sellerTempPassword); }}>Parolayı kopyala</Button>
+            </div>
+            <Text size="xsmall" className="text-ui-fg-muted">Parola tekrar gösterilmez; satıcıya güvenli kanaldan ilet ve ilk girişte değiştirmesini iste.</Text>
+          </div> : null}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <input value={userSearch} onChange={(event) => setUserSearch(event.target.value)} maxLength={100} placeholder="Ad veya e-posta ara" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 min-w-[220px] flex-1 rounded-md border px-3 outline-none" />
+          <select value={userRoleFilter} onChange={(event) => setUserRoleFilter(event.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3">
+            <option value="all">Tüm hesaplar</option><option value="customer">Müşteriler</option><option value="seller">Satıcılar</option>
+          </select>
+        </div>
+        {userMessage ? <Text size="small" className="text-ui-fg-subtle">{userMessage}</Text> : null}
+        {liveUsersLoading ? <Skeleton className="h-20 w-full" /> : (
+          <div className="flex flex-col gap-y-2">
+            {displayedUsers.map((user) => {
+              const id = user.id || user._id || ""
+              const seller = user.role === "seller"
+              const banned = user.isBanned === true || user.isActive === false || user.status === "suspended"
+              return (
+                <div key={id} className="flex flex-wrap items-center gap-3 rounded-md border p-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2"><Text size="small" weight="plus">{user.name || "İsimsiz kullanıcı"}</Text>{user.isDemo ? <Badge color="orange">Test · salt okunur</Badge> : null}</div>
+                    <Text size="xsmall" className="text-ui-fg-muted">{user.email} · {seller ? "Satıcı" : user.role === "customer" ? "Müşteri" : user.role} · {formatDate(user.createdAt)}</Text>
+                    <Text size="xsmall" className="text-ui-fg-muted">{seller ? "Satıcı başvurusu: " + (user.sellerStatus || "bekleniyor") : "Hesap durumu: " + (user.status || "aktif")}</Text>
+                  </div>
+                  {seller && user.sellerStatus !== "approved" ? <Button size="small" onClick={() => updateAdminUser(user, { sellerStatus: "approved", isActive: true, status: "active" }, "Satıcı başvurusu onaylandı.")} disabled={!mayManageRecord(user)} isLoading={userActionBusyId === id}>Onayla</Button> : null}
+                  {seller && user.sellerStatus === "pending" ? <Button size="small" variant="danger" onClick={() => updateAdminUser(user, { sellerStatus: "rejected" }, "Satıcı başvurusu reddedildi.")} disabled={!mayManageRecord(user)} isLoading={userActionBusyId === id}>Reddet</Button> : null}
+                  <Badge color={banned ? "red" : "green"}>{banned ? "Askıda / kapalı" : "Aktif"}</Badge>
+                  {(seller || user.role === "customer") ? <Button size="small" variant={banned ? "secondary" : "danger"} onClick={() => updateAdminUser(user, banned ? { isBanned: false, isActive: true, status: "active" } : { isBanned: true, isActive: false, status: "banned" }, banned ? "Hesap yeniden etkinleştirildi." : "Hesap güvenlik amacıyla kapatıldı.")} disabled={!mayManageRecord(user)} isLoading={userActionBusyId === id}>{banned ? "Hesabı aç" : "Askıya al"}</Button> : null}
+                </div>
+              )
+            })}
+            {!displayedUsers.length ? <Text size="small" className="text-ui-fg-subtle">Bu filtrede kullanıcı kaydı bulunmuyor.</Text> : null}
+            <Text size="xsmall" className="text-ui-fg-muted">{displayedUsers.length} görünen · API toplamı: {liveUsers?.total ?? "—"} · ilk 50 kayıt içinden</Text>
+          </div>
+        )}
+      </Container>
+      <Container id="stores" className="flex flex-col gap-y-3">
+        <Heading level="h2">Satıcı mağazaları ve vitrin tasarımı</Heading>
+        <Text size="small" className="text-ui-fg-subtle">Mağaza durumu, komisyon oranı, logo/kapak ve vitrin renkleri gerçek mağaza kaydına yazılır. Satıcı durumu da API tarafından eşitlenir.</Text>
+        {liveStoresLoading ? <Skeleton className="h-8 w-full" /> : (
+          <div className="flex flex-col gap-y-2">
+            {displayedStores.map((store) => (
+              <div key={store._id || store.id} className="flex flex-wrap items-center justify-between gap-3 border-b pb-2">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2"><Text size="small" weight="plus">{store.name}</Text>{store.isDemo ? <Badge color="orange">Test · salt okunur</Badge> : null}</div>
+                  <Text size="xsmall" className="text-ui-fg-muted">{store.slug || "adres yok"} · {store.status || "durum yok"} · Komisyon %{Number(store.commissionRate ?? store.commission_rate ?? 0)}</Text>
+                </div>
+                <Button size="small" variant="secondary" disabled={!mayManageRecord(store)} onClick={() => openStoreEditor(store)}>Mağazayı yönet</Button>
+              </div>
+            ))}
+            {!displayedStores.length ? <Text size="small" className="text-ui-fg-subtle">Bu görünümde mağaza kaydı bulunmuyor.</Text> : null}
+            <Text size="xsmall" className="text-ui-fg-muted">{displayedStores.length} görünen · API toplamı: {liveStores?.total ?? "—"} · ilk 100 kayıt içinden</Text>
+          </div>
+        )}
+        {storeEditId ? (
+          <div className="rounded-lg border p-3 flex flex-col gap-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <Heading level="h3">Mağaza ayarları</Heading>
+              <Button size="small" variant="secondary" onClick={() => setStoreEditId("")}>Kapat</Button>
+            </div>
+            <div className="rounded-md border p-3 flex flex-col gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Heading level="h3">Satıcı başvuru ve KYC bilgileri</Heading>
+                <Badge color={String(storeKycDetails.kycStatus || "pending") === "approved" ? "green" : "grey"}>{String(storeKycDetails.kycStatus || "pending")}</Badge>
+              </div>
+              <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+                <div><Text size="xsmall" className="text-ui-fg-muted">Yetkili</Text><Text size="small">{String(storeKycDetails.ownerName || "—")}</Text></div>
+                <div><Text size="xsmall" className="text-ui-fg-muted">E-posta</Text><Text size="small">{String(storeKycDetails.ownerEmail || "—")}</Text></div>
+                <div><Text size="xsmall" className="text-ui-fg-muted">Telefon</Text><Text size="small">{String(storeKycDetails.ownerPhone || storeKycDetails.phone || "—")}</Text></div>
+                <div><Text size="xsmall" className="text-ui-fg-muted">Şirket</Text><Text size="small">{String(storeKycDetails.companyName || "—")}</Text></div>
+                <div><Text size="xsmall" className="text-ui-fg-muted">Vergi numarası</Text><Text size="small">{String(storeKycDetails.taxNumber || "—")}</Text></div>
+                <div><Text size="xsmall" className="text-ui-fg-muted">Vergi dairesi</Text><Text size="small">{String(storeKycDetails.taxOffice || "—")}</Text></div>
+                <div><Text size="xsmall" className="text-ui-fg-muted">IBAN</Text><Text size="small">{String(storeKycDetails.iban || "—")}</Text></div>
+                <div><Text size="xsmall" className="text-ui-fg-muted">Kategori</Text><Text size="small">{String(storeKycDetails.category || "—")}</Text></div>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <div className="flex flex-col gap-y-1"><Text size="small" weight="plus">Mağaza adı</Text><input value={storeName} onChange={(e) => setStoreName(e.target.value)} maxLength={140} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" /></div>
+              <div className="flex flex-col gap-y-1"><Text size="small" weight="plus">Mağaza URL slug</Text><input value={storeSlug} onChange={(e) => setStoreSlug(e.target.value)} maxLength={80} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" /></div>
+              <div className="flex flex-col gap-y-1">
+                <Text size="small" weight="plus">Satıcı / mağaza durumu</Text>
+                <select value={storeStatus} onChange={(e) => setStoreStatus(e.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none">
+                  <option value="pending">İncelemede</option><option value="approved">Onaylandı</option><option value="active">Aktif</option><option value="rejected">Reddedildi</option><option value="suspended">Askıya alındı</option><option value="inactive">Pasif</option>
+                </select>
+              </div>
+              <div className="flex flex-col gap-y-1"><Text size="small" weight="plus">Komisyon (%)</Text><input type="number" min="0" max="100" step="0.1" value={storeCommission} onChange={(e) => setStoreCommission(e.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" /></div>
+              <div className="flex flex-col gap-y-1">
+                <Text size="small" weight="plus">Mağaza logosu</Text>
+                <input value={storeLogo} onChange={(e) => setStoreLogo(e.target.value)} maxLength={4000} placeholder="Logo URL'si" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+                <select aria-label="Mağaza logosunu medya kütüphanesinden seç" value={storeLogo} onChange={(e) => setStoreLogo(e.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-2 text-xs">
+                  <option value="">Medya kütüphanesinden logo seç</option>
+                  {(mediaAssets?.data || []).map((asset) => <option key={asset.id} value={asset.url}>{asset.original_name}</option>)}
+                </select>
+                <label className="border-ui-border-base bg-ui-bg-field text-ui-fg-base inline-flex h-8 cursor-pointer items-center self-start rounded-md border px-3 text-xs">
+                  Logo yükle
+                  <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" disabled={mediaUploadBusy} className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void uploadMediaAsset(f, setStoreLogo, setStoreMediaMessage, "mağaza logosuna"); e.currentTarget.value = ""; }} />
+                </label>
+                {storeLogo ? <img src={storeLogo} alt="Mağaza logosu önizlemesi" className="h-16 w-16 rounded-md border object-contain" /> : null}
+              </div>
+              <div className="flex flex-col gap-y-1">
+                <Text size="small" weight="plus">Mağaza kapak görseli</Text>
+                <input value={storeCover} onChange={(e) => setStoreCover(e.target.value)} maxLength={4000} placeholder="Kapak görseli URL'si" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+                <select aria-label="Mağaza kapak görselini medya kütüphanesinden seç" value={storeCover} onChange={(e) => setStoreCover(e.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-2 text-xs">
+                  <option value="">Medya kütüphanesinden kapak seç</option>
+                  {(mediaAssets?.data || []).map((asset) => <option key={asset.id} value={asset.url}>{asset.original_name}</option>)}
+                </select>
+                <label className="border-ui-border-base bg-ui-bg-field text-ui-fg-base inline-flex h-8 cursor-pointer items-center self-start rounded-md border px-3 text-xs">
+                  Kapak yükle
+                  <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" disabled={mediaUploadBusy} className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void uploadMediaAsset(f, setStoreCover, setStoreMediaMessage, "mağaza kapağına"); e.currentTarget.value = ""; }} />
+                </label>
+                {storeCover ? <img src={storeCover} alt="Mağaza kapağı önizlemesi" className="h-20 w-full rounded-md border object-cover" /> : null}
+              </div>
+              <div className="flex flex-col gap-y-1"><Text size="small" weight="plus">Slogan</Text><input value={storeSlogan} onChange={(e) => setStoreSlogan(e.target.value)} maxLength={180} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" /></div>
+              <div className="flex flex-col gap-y-1"><Text size="small" weight="plus">Rozet yazısı</Text><input value={storeBadgeText} onChange={(e) => setStoreBadgeText(e.target.value)} maxLength={100} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" /></div>
+              <div className="flex flex-col gap-y-1"><Text size="small" weight="plus">Arka plan rengi</Text><input type="color" value={storeBackgroundColor} onChange={(e) => setStoreBackgroundColor(e.target.value)} className="h-9 w-full" /></div>
+              <div className="flex flex-col gap-y-1"><Text size="small" weight="plus">Ana renk</Text><input type="color" value={storePrimaryColor} onChange={(e) => setStorePrimaryColor(e.target.value)} className="h-9 w-full" /></div>
+              <div className="flex flex-col gap-y-1"><Text size="small" weight="plus">Vurgu rengi</Text><input type="color" value={storeAccentColor} onChange={(e) => setStoreAccentColor(e.target.value)} className="h-9 w-full" /></div>
+              <div className="flex flex-col gap-y-1"><Text size="small" weight="plus">Metin rengi</Text><input type="color" value={storeTextColor} onChange={(e) => setStoreTextColor(e.target.value)} className="h-9 w-full" /></div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button size="small" onClick={saveStoreSettings} isLoading={storeSaveBusy}>Mağaza ayarlarını kaydet</Button>
+              {storeMessage ? <Text size="small" className="text-ui-fg-subtle">{storeMessage}</Text> : null}
+              {storeMediaMessage ? <Text size="xsmall" className="text-ui-fg-subtle">{storeMediaMessage}</Text> : null}
+            </div>
+          </div>
+        ) : null}
+      </Container>
       <div className="flex flex-col gap-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div id="products" className="flex flex-col gap-y-1">
@@ -2985,211 +3186,6 @@ const PopitryControlCenterPage = () => {
           </Container>
         ) : null}
       </div>
-
-      <div className="flex flex-col gap-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div id="orders" className="flex flex-col gap-y-1">
-            <Heading level="h2">Canlı siparişler</Heading>
-            <Text size="small" className="text-ui-fg-subtle">
-              Popitry üretim siparişleri. Kargoya verme işlemi taşıyıcı ve takip numarası olmadan kabul edilmez.
-            </Text>
-          </div>
-          <Button size="small" variant="secondary" onClick={() => refetchLiveOrders()}>Yenile</Button>
-        </div>
-        {liveOrdersError ? <Text size="small" className="text-ui-fg-error">Popitry sipariş API'si yanıt vermedi.</Text> : null}
-        <div className="rounded-lg border p-3 flex flex-col gap-y-3">
-          <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-            <input value={orderCarrier} onChange={(event) => setOrderCarrier(event.target.value)} maxLength={120} placeholder="Kargo firması (kargoya verirken)" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
-            <input value={orderTracking} onChange={(event) => setOrderTracking(event.target.value)} maxLength={120} placeholder="Takip numarası (kargoya verirken)" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
-          </div>
-          {liveOrdersLoading ? <Skeleton className="h-20 w-full" /> : (
-            <div className="flex flex-col gap-y-2">
-              {displayedOrders.map((order) => {
-                const id = order._id || order.id || ""
-                return (
-                  <div key={id} className="flex flex-wrap items-center gap-3 border-b pb-3">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2"><Text size="small" weight="plus">{order.orderNumber || order.order_number || id}</Text>{order.isDemo ? <Badge color="orange">Test · salt okunur</Badge> : null}</div>
-                      <Text size="xsmall" className="text-ui-fg-subtle">{order.userName || order.userEmail || "Müşteri belirtilmemiş"} · {formatMoney(Number(order.totalAmount ?? order.total))} {order.currency || "TRY"}</Text>
-                      <Text size="xsmall" className="text-ui-fg-muted">Ödeme: {order.paymentStatus || order.payment_status || "bilinmiyor"} · Sipariş: {order.status}</Text>
-                    </div>
-                    <select disabled={!mayManageRecord(order)} value={orderStatusDrafts[id] || order.status} onChange={(event) => setOrderStatusDrafts((current) => ({ ...current, [id]: event.target.value }))} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-2 outline-none">
-                      <option value="pending">Bekliyor</option><option value="processing">Hazırlanıyor</option><option value="shipped">Kargoda</option><option value="delivered">Teslim edildi</option><option value="cancelled">İptal</option>
-                    </select>
-                    <Button size="small" variant="secondary" disabled={!mayManageRecord(order) || (orderStatusDrafts[id] || order.status) === order.status || orderSaveBusyId === id} isLoading={orderSaveBusyId === id} onClick={() => updateLiveOrder(order)}>Durumu kaydet</Button>
-                    {order.paymentMethod === "cash_on_delivery" && order.status === "delivered" && (order.paymentStatus || order.payment_status) === "pending" ? (
-                      <Button size="small" variant="secondary" disabled={!mayManageRecord(order) || orderSaveBusyId === id} isLoading={orderSaveBusyId === id} onClick={() => confirmCashOnDeliveryPayment(order)}>Ödeme tahsil edildi</Button>
-                    ) : null}
-                  </div>
-                )
-              })}
-              {!displayedOrders.length ? <Text size="small" className="text-ui-fg-subtle">Henüz sipariş kaydı bulunmuyor.</Text> : null}
-              <Text size="xsmall" className="text-ui-fg-muted">{displayedOrders.length} görünen · API toplamı: {liveOrders?.total ?? "—"} · ilk 12 kayıt içinden</Text>
-            </div>
-          )}
-          {commerceMessage ? <Text size="small" className="text-ui-fg-subtle">{commerceMessage}</Text> : null}
-        </div>
-      </div>
-
-      <Container className="flex flex-col gap-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div id="sellers" className="flex flex-col gap-y-1">
-            <Heading level="h2">Kullanıcı ve satıcı hesapları</Heading>
-            <Text size="small" className="text-ui-fg-subtle">Gerçek kullanıcı hesaplarını ve satıcı başvurularını yönet.</Text>
-          </div>
-          <Button size="small" variant="secondary" onClick={() => refetchLiveUsers()}>Yenile</Button>
-        </div>
-        <div className="rounded-lg border p-3 flex flex-col gap-y-2">
-          <Text size="small" weight="plus">Yeni satıcı hesabı oluştur</Text>
-          <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-            <input value={sellerName} onChange={(event) => setSellerName(event.target.value)} maxLength={120} placeholder="Mağaza adı" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
-            <input value={sellerOwnerName} onChange={(event) => setSellerOwnerName(event.target.value)} maxLength={120} placeholder="Mağaza yetkilisinin adı" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
-            <input type="email" value={sellerEmail} onChange={(event) => setSellerEmail(event.target.value)} maxLength={254} placeholder="Satıcı e-posta adresi" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
-            <input value={sellerPhone} onChange={(event) => setSellerPhone(event.target.value)} maxLength={40} placeholder="Telefon (isteğe bağlı)" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
-            <input value={sellerTaxNumber} onChange={(event) => setSellerTaxNumber(event.target.value)} maxLength={80} placeholder="Vergi / TCKN (isteğe bağlı)" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
-            <label className="flex items-center gap-2 text-xs">Komisyon oranı (%)
-              <input type="number" min="0" max="100" step="0.1" value={sellerCommissionRate} onChange={(event) => setSellerCommissionRate(event.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 w-24 rounded-md border px-3 outline-none" />
-            </label>
-            <textarea value={sellerDescription} onChange={(event) => setSellerDescription(event.target.value)} maxLength={2000} rows={2} placeholder="Mağaza açıklaması (isteğe bağlı)" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base rounded-md border p-3 outline-none md:col-span-2" />
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <Text size="xsmall" className="text-ui-fg-muted">Tek işlemde satıcı hesabı ve bekleyen mağaza kaydı açılır; geçici parola güvenli biçimde üretilir.</Text>
-            <Button size="small" onClick={createSellerAccount} isLoading={sellerCreateBusy}>Satıcı ve mağaza oluştur</Button>
-          </div>
-          {sellerTempPassword ? <div className="rounded-md border p-3">
-            <Text size="small" weight="plus">Tek seferlik geçici parola · {sellerTempPasswordFor}</Text>
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              <code className="rounded bg-ui-bg-subtle px-2 py-1 text-sm">{sellerTempPassword}</code>
-              <Button size="small" variant="secondary" onClick={() => { void navigator.clipboard?.writeText(sellerTempPassword); }}>Parolayı kopyala</Button>
-            </div>
-            <Text size="xsmall" className="text-ui-fg-muted">Parola tekrar gösterilmez; satıcıya güvenli kanaldan ilet ve ilk girişte değiştirmesini iste.</Text>
-          </div> : null}
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <input value={userSearch} onChange={(event) => setUserSearch(event.target.value)} maxLength={100} placeholder="Ad veya e-posta ara" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 min-w-[220px] flex-1 rounded-md border px-3 outline-none" />
-          <select value={userRoleFilter} onChange={(event) => setUserRoleFilter(event.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3">
-            <option value="all">Tüm hesaplar</option><option value="customer">Müşteriler</option><option value="seller">Satıcılar</option>
-          </select>
-        </div>
-        {userMessage ? <Text size="small" className="text-ui-fg-subtle">{userMessage}</Text> : null}
-        {liveUsersLoading ? <Skeleton className="h-20 w-full" /> : (
-          <div className="flex flex-col gap-y-2">
-            {displayedUsers.map((user) => {
-              const id = user.id || user._id || ""
-              const seller = user.role === "seller"
-              const banned = user.isBanned === true || user.isActive === false || user.status === "suspended"
-              return (
-                <div key={id} className="flex flex-wrap items-center gap-3 rounded-md border p-3">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2"><Text size="small" weight="plus">{user.name || "İsimsiz kullanıcı"}</Text>{user.isDemo ? <Badge color="orange">Test · salt okunur</Badge> : null}</div>
-                    <Text size="xsmall" className="text-ui-fg-muted">{user.email} · {seller ? "Satıcı" : user.role === "customer" ? "Müşteri" : user.role} · {formatDate(user.createdAt)}</Text>
-                    <Text size="xsmall" className="text-ui-fg-muted">{seller ? "Satıcı başvurusu: " + (user.sellerStatus || "bekleniyor") : "Hesap durumu: " + (user.status || "aktif")}</Text>
-                  </div>
-                  {seller && user.sellerStatus !== "approved" ? <Button size="small" onClick={() => updateAdminUser(user, { sellerStatus: "approved", isActive: true, status: "active" }, "Satıcı başvurusu onaylandı.")} disabled={!mayManageRecord(user)} isLoading={userActionBusyId === id}>Onayla</Button> : null}
-                  {seller && user.sellerStatus === "pending" ? <Button size="small" variant="danger" onClick={() => updateAdminUser(user, { sellerStatus: "rejected" }, "Satıcı başvurusu reddedildi.")} disabled={!mayManageRecord(user)} isLoading={userActionBusyId === id}>Reddet</Button> : null}
-                  <Badge color={banned ? "red" : "green"}>{banned ? "Askıda / kapalı" : "Aktif"}</Badge>
-                  {(seller || user.role === "customer") ? <Button size="small" variant={banned ? "secondary" : "danger"} onClick={() => updateAdminUser(user, banned ? { isBanned: false, isActive: true, status: "active" } : { isBanned: true, isActive: false, status: "banned" }, banned ? "Hesap yeniden etkinleştirildi." : "Hesap güvenlik amacıyla kapatıldı.")} disabled={!mayManageRecord(user)} isLoading={userActionBusyId === id}>{banned ? "Hesabı aç" : "Askıya al"}</Button> : null}
-                </div>
-              )
-            })}
-            {!displayedUsers.length ? <Text size="small" className="text-ui-fg-subtle">Bu filtrede kullanıcı kaydı bulunmuyor.</Text> : null}
-            <Text size="xsmall" className="text-ui-fg-muted">{displayedUsers.length} görünen · API toplamı: {liveUsers?.total ?? "—"} · ilk 50 kayıt içinden</Text>
-          </div>
-        )}
-      </Container>
-
-      <Container className="flex flex-col gap-y-3">
-        <Heading level="h2">Satıcı mağazaları ve vitrin tasarımı</Heading>
-        <Text size="small" className="text-ui-fg-subtle">Mağaza durumu, komisyon oranı, logo/kapak ve vitrin renkleri gerçek mağaza kaydına yazılır. Satıcı durumu da API tarafından eşitlenir.</Text>
-        {liveStoresLoading ? <Skeleton className="h-8 w-full" /> : (
-          <div className="flex flex-col gap-y-2">
-            {displayedStores.map((store) => (
-              <div key={store._id || store.id} className="flex flex-wrap items-center justify-between gap-3 border-b pb-2">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2"><Text size="small" weight="plus">{store.name}</Text>{store.isDemo ? <Badge color="orange">Test · salt okunur</Badge> : null}</div>
-                  <Text size="xsmall" className="text-ui-fg-muted">{store.slug || "adres yok"} · {store.status || "durum yok"} · Komisyon %{Number(store.commissionRate ?? store.commission_rate ?? 0)}</Text>
-                </div>
-                <Button size="small" variant="secondary" disabled={!mayManageRecord(store)} onClick={() => openStoreEditor(store)}>Mağazayı yönet</Button>
-              </div>
-            ))}
-            {!displayedStores.length ? <Text size="small" className="text-ui-fg-subtle">Bu görünümde mağaza kaydı bulunmuyor.</Text> : null}
-            <Text size="xsmall" className="text-ui-fg-muted">{displayedStores.length} görünen · API toplamı: {liveStores?.total ?? "—"} · ilk 100 kayıt içinden</Text>
-          </div>
-        )}
-        {storeEditId ? (
-          <div className="rounded-lg border p-3 flex flex-col gap-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <Heading level="h3">Mağaza ayarları</Heading>
-              <Button size="small" variant="secondary" onClick={() => setStoreEditId("")}>Kapat</Button>
-            </div>
-            <div className="rounded-md border p-3 flex flex-col gap-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <Heading level="h3">Satıcı başvuru ve KYC bilgileri</Heading>
-                <Badge color={String(storeKycDetails.kycStatus || "pending") === "approved" ? "green" : "grey"}>{String(storeKycDetails.kycStatus || "pending")}</Badge>
-              </div>
-              <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-                <div><Text size="xsmall" className="text-ui-fg-muted">Yetkili</Text><Text size="small">{String(storeKycDetails.ownerName || "—")}</Text></div>
-                <div><Text size="xsmall" className="text-ui-fg-muted">E-posta</Text><Text size="small">{String(storeKycDetails.ownerEmail || "—")}</Text></div>
-                <div><Text size="xsmall" className="text-ui-fg-muted">Telefon</Text><Text size="small">{String(storeKycDetails.ownerPhone || storeKycDetails.phone || "—")}</Text></div>
-                <div><Text size="xsmall" className="text-ui-fg-muted">Şirket</Text><Text size="small">{String(storeKycDetails.companyName || "—")}</Text></div>
-                <div><Text size="xsmall" className="text-ui-fg-muted">Vergi numarası</Text><Text size="small">{String(storeKycDetails.taxNumber || "—")}</Text></div>
-                <div><Text size="xsmall" className="text-ui-fg-muted">Vergi dairesi</Text><Text size="small">{String(storeKycDetails.taxOffice || "—")}</Text></div>
-                <div><Text size="xsmall" className="text-ui-fg-muted">IBAN</Text><Text size="small">{String(storeKycDetails.iban || "—")}</Text></div>
-                <div><Text size="xsmall" className="text-ui-fg-muted">Kategori</Text><Text size="small">{String(storeKycDetails.category || "—")}</Text></div>
-              </div>
-            </div>
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              <div className="flex flex-col gap-y-1"><Text size="small" weight="plus">Mağaza adı</Text><input value={storeName} onChange={(e) => setStoreName(e.target.value)} maxLength={140} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" /></div>
-              <div className="flex flex-col gap-y-1"><Text size="small" weight="plus">Mağaza URL slug</Text><input value={storeSlug} onChange={(e) => setStoreSlug(e.target.value)} maxLength={80} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" /></div>
-              <div className="flex flex-col gap-y-1">
-                <Text size="small" weight="plus">Satıcı / mağaza durumu</Text>
-                <select value={storeStatus} onChange={(e) => setStoreStatus(e.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none">
-                  <option value="pending">İncelemede</option><option value="approved">Onaylandı</option><option value="active">Aktif</option><option value="rejected">Reddedildi</option><option value="suspended">Askıya alındı</option><option value="inactive">Pasif</option>
-                </select>
-              </div>
-              <div className="flex flex-col gap-y-1"><Text size="small" weight="plus">Komisyon (%)</Text><input type="number" min="0" max="100" step="0.1" value={storeCommission} onChange={(e) => setStoreCommission(e.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" /></div>
-              <div className="flex flex-col gap-y-1">
-                <Text size="small" weight="plus">Mağaza logosu</Text>
-                <input value={storeLogo} onChange={(e) => setStoreLogo(e.target.value)} maxLength={4000} placeholder="Logo URL'si" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
-                <select aria-label="Mağaza logosunu medya kütüphanesinden seç" value={storeLogo} onChange={(e) => setStoreLogo(e.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-2 text-xs">
-                  <option value="">Medya kütüphanesinden logo seç</option>
-                  {(mediaAssets?.data || []).map((asset) => <option key={asset.id} value={asset.url}>{asset.original_name}</option>)}
-                </select>
-                <label className="border-ui-border-base bg-ui-bg-field text-ui-fg-base inline-flex h-8 cursor-pointer items-center self-start rounded-md border px-3 text-xs">
-                  Logo yükle
-                  <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" disabled={mediaUploadBusy} className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void uploadMediaAsset(f, setStoreLogo, setStoreMediaMessage, "mağaza logosuna"); e.currentTarget.value = ""; }} />
-                </label>
-                {storeLogo ? <img src={storeLogo} alt="Mağaza logosu önizlemesi" className="h-16 w-16 rounded-md border object-contain" /> : null}
-              </div>
-              <div className="flex flex-col gap-y-1">
-                <Text size="small" weight="plus">Mağaza kapak görseli</Text>
-                <input value={storeCover} onChange={(e) => setStoreCover(e.target.value)} maxLength={4000} placeholder="Kapak görseli URL'si" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
-                <select aria-label="Mağaza kapak görselini medya kütüphanesinden seç" value={storeCover} onChange={(e) => setStoreCover(e.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-2 text-xs">
-                  <option value="">Medya kütüphanesinden kapak seç</option>
-                  {(mediaAssets?.data || []).map((asset) => <option key={asset.id} value={asset.url}>{asset.original_name}</option>)}
-                </select>
-                <label className="border-ui-border-base bg-ui-bg-field text-ui-fg-base inline-flex h-8 cursor-pointer items-center self-start rounded-md border px-3 text-xs">
-                  Kapak yükle
-                  <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" disabled={mediaUploadBusy} className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void uploadMediaAsset(f, setStoreCover, setStoreMediaMessage, "mağaza kapağına"); e.currentTarget.value = ""; }} />
-                </label>
-                {storeCover ? <img src={storeCover} alt="Mağaza kapağı önizlemesi" className="h-20 w-full rounded-md border object-cover" /> : null}
-              </div>
-              <div className="flex flex-col gap-y-1"><Text size="small" weight="plus">Slogan</Text><input value={storeSlogan} onChange={(e) => setStoreSlogan(e.target.value)} maxLength={180} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" /></div>
-              <div className="flex flex-col gap-y-1"><Text size="small" weight="plus">Rozet yazısı</Text><input value={storeBadgeText} onChange={(e) => setStoreBadgeText(e.target.value)} maxLength={100} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" /></div>
-              <div className="flex flex-col gap-y-1"><Text size="small" weight="plus">Arka plan rengi</Text><input type="color" value={storeBackgroundColor} onChange={(e) => setStoreBackgroundColor(e.target.value)} className="h-9 w-full" /></div>
-              <div className="flex flex-col gap-y-1"><Text size="small" weight="plus">Ana renk</Text><input type="color" value={storePrimaryColor} onChange={(e) => setStorePrimaryColor(e.target.value)} className="h-9 w-full" /></div>
-              <div className="flex flex-col gap-y-1"><Text size="small" weight="plus">Vurgu rengi</Text><input type="color" value={storeAccentColor} onChange={(e) => setStoreAccentColor(e.target.value)} className="h-9 w-full" /></div>
-              <div className="flex flex-col gap-y-1"><Text size="small" weight="plus">Metin rengi</Text><input type="color" value={storeTextColor} onChange={(e) => setStoreTextColor(e.target.value)} className="h-9 w-full" /></div>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button size="small" onClick={saveStoreSettings} isLoading={storeSaveBusy}>Mağaza ayarlarını kaydet</Button>
-              {storeMessage ? <Text size="small" className="text-ui-fg-subtle">{storeMessage}</Text> : null}
-              {storeMediaMessage ? <Text size="xsmall" className="text-ui-fg-subtle">{storeMediaMessage}</Text> : null}
-            </div>
-          </div>
-        ) : null}
-      </Container>
-
       <Container id="marketing" className="flex flex-col gap-y-3">
         <Heading level="h2">Kategori yönetimi</Heading>
         <Text size="small" className="text-ui-fg-subtle">Kategori listesi canlı üretim tablosundan gelir; yeni kategoriler müşteri kataloğuna kaydedilir.</Text>
@@ -3215,46 +3211,7 @@ const PopitryControlCenterPage = () => {
           </div>
         )}
       </Container>
-
-      <Container className="flex flex-col gap-y-3">
-        <Heading level="h2">Ana sayfa banner yönetimi</Heading>
-        <Text size="small" className="text-ui-fg-subtle">CMS; başlık, görsel, hedef bağlantısı ve yerleşimi saklar. Web ana vitrini kampanya metni ve gerçek ürünleri kullanır. CMS görseli ve buton hedefini kullanmak için ana sayfa düzenleyicisindeki isteğe bağlı ayarı aç; desteklenmeyen hedeflerde kaynak davranış korunur. Diğer yerleşimlerin web’de birebir uygulanması doğrulanmamıştır.</Text>
-        <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
-          <input value={bannerTitle} onChange={(event) => setBannerTitle(event.target.value)} maxLength={180} placeholder="Banner başlığı" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
-          <div className="flex flex-col gap-1">
-            <input value={bannerImage} onChange={(event) => setBannerImage(event.target.value)} maxLength={2000} placeholder="Görsel HTTPS URL" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
-            <div className="flex gap-2">
-              <select aria-label="Banner görselini medya kütüphanesinden seç" value={bannerImage} onChange={(event) => setBannerImage(event.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 min-w-0 flex-1 rounded-md border px-2 text-xs">
-                <option value="">Medya kütüphanesinden seç</option>
-                {(mediaAssets?.data || []).map((asset) => <option key={asset.id} value={asset.url}>{asset.original_name}</option>)}
-              </select>
-              <label className="border-ui-border-base bg-ui-bg-field text-ui-fg-base inline-flex h-9 cursor-pointer items-center rounded-md border px-3 text-xs">
-                {mediaUploadBusy ? "Yükleniyor…" : "Yükle"}
-                <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" disabled={mediaUploadBusy} className="hidden" onChange={(event) => { const f = event.target.files?.[0]; if (f) void uploadMediaAsset(f, setBannerImage, setBannerMessage, "banner'a"); event.currentTarget.value = ""; }} />
-              </label>
-            </div>
-          </div>
-          <input value={bannerTarget} onChange={(event) => setBannerTarget(event.target.value)} maxLength={2000} placeholder="Hedef bağlantı" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
-        </div>
-        <div className="flex flex-wrap gap-2 items-center">
-          <select value={bannerPlacement} onChange={(event) => setBannerPlacement(event.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none"><option value="home">Ana sayfa</option><option value="category">Kategori</option><option value="campaign">Kampanya</option></select>
-          <Button size="small" onClick={saveLiveBanner} isLoading={bannerSaveBusy}>Banner ekle</Button>
-          {bannerMessage ? <Text size="small" className="text-ui-fg-subtle">{bannerMessage}</Text> : null}
-        </div>
-        {liveBannersLoading ? <Skeleton className="h-8 w-full" /> : (
-          <div className="flex flex-col gap-y-2">
-            {liveBanners?.data?.map((banner) => (
-              <div key={banner._id || banner.id} className="flex items-center gap-3 border-b pb-2">
-                {banner.image ? <img src={banner.image} alt="" className="h-10 w-16 rounded object-cover" /> : null}
-                <div className="min-w-0 flex-1"><Text size="small" weight="plus">{banner.title}</Text><Text size="xsmall" className="text-ui-fg-muted">{banner.placement || "yerleşim yok"} · {banner.status || "durum bilinmiyor"}</Text></div>
-              </div>
-            ))}
-            {!liveBanners?.data?.length ? <Text size="small" className="text-ui-fg-subtle">Henüz banner yok.</Text> : null}
-          </div>
-        )}
-      </Container>
-
-      <Container className="flex flex-col gap-y-3">
+      <Container id="reviews" className="flex flex-col gap-y-3">
         <Heading level="h2">Yorum moderasyonu ve kuponlar</Heading>
         <Text size="small" className="text-ui-fg-subtle">Yorumları yayınla veya gizle; indirim kuponlarını gerçek üretim tablosunda oluştur ve gerektiğinde pasifleştir.</Text>
         <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
@@ -3329,49 +3286,55 @@ const PopitryControlCenterPage = () => {
           </Container>
         </div>
       </Container>
-
-      <Container className="flex flex-col gap-y-3">
-        <Heading level="h2">Uygulama içi duyurular</Heading>
-        <Text size="small" className="text-ui-fg-subtle">Müşteri ve satıcılara uygulama içi bildirim oluştur. Bildirimler gerçek kullanıcı hesaplarına kaydedilir.</Text>
-        <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
-          <Container className="flex flex-col gap-y-2">
-            <input value={notificationTitle} onChange={(event) => setNotificationTitle(event.target.value)} maxLength={160} placeholder="Bildirim başlığı" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
-            <textarea value={notificationBody} onChange={(event) => setNotificationBody(event.target.value)} maxLength={2000} rows={3} placeholder="Bildirim mesajı" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base rounded-md border p-3 outline-none" />
-            <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-              <select value={notificationTarget} onChange={(event) => setNotificationTarget(event.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none">
-                <option value="all">Tüm müşteriler ve satıcılar</option>
-                <option value="customers">Yalnızca müşteriler</option>
-                <option value="sellers">Yalnızca satıcılar</option>
-              </select>
-              <input value={notificationLink} onChange={(event) => setNotificationLink(event.target.value)} maxLength={500} placeholder="Uygulama içi yol (isteğe bağlı)" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button size="small" onClick={sendLiveNotification} isLoading={notificationBusy}>Bildirimi kaydet ve gönder</Button>
-              {notificationMessage ? <Text size="small" className="text-ui-fg-subtle">{notificationMessage}</Text> : null}
-            </div>
-          </Container>
-          <Container className="flex flex-col gap-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <Heading level="h3">Son bildirimler</Heading>
-              <Badge color="grey">{formatNumber(liveNotifications?.total)} kayıt</Badge>
-            </div>
-            {liveNotificationsLoading ? <Skeleton className="h-10 w-full" /> : (
-              <div className="flex flex-col gap-y-2">
-                {(liveNotifications?.data || []).slice(0, 8).map((item) => (
-                  <div key={item.id || item._id} className="rounded-md border p-2">
-                    <Text size="small" weight="plus">{item.title}</Text>
-                    <Text size="small">{item.message}</Text>
-                    <Text size="xsmall" className="text-ui-fg-muted">{item.target || item.type || "Bildirim"} · {formatDate(item.createdAt)}</Text>
-                  </div>
-                ))}
-                {!liveNotifications?.data?.length ? <Text size="small" className="text-ui-fg-subtle">Henüz bildirim kaydı yok.</Text> : null}
-              </div>
-            )}
-          </Container>
+      </WorkspacePane>
+      <WorkspacePane id="orders" active={activeWorkspace}>
+<div className="flex flex-wrap items-center gap-2 rounded-lg border p-3"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={includeArchive} onChange={event => setIncludeArchive(event.target.checked)} />Arşiv ve test kayıtlarını göster</label><Text size="xsmall" className="text-ui-fg-muted">Test kayıtları salt okunur.</Text></div>
+        <nav aria-label="Bölüm içi kısayollar" className="flex flex-wrap gap-2 rounded-lg border bg-ui-bg-subtle p-2"><Link to={{ hash: "#orders" }} className="rounded-md border bg-ui-bg-base px-3 py-2 text-xs font-medium">Siparişler</Link><Link to={{ hash: "#aftercare" }} className="rounded-md border bg-ui-bg-base px-3 py-2 text-xs font-medium">İade ve uyuşmazlık</Link><Link to={{ hash: "#finance" }} className="rounded-md border bg-ui-bg-base px-3 py-2 text-xs font-medium">Finans</Link></nav>
+      <div className="flex flex-col gap-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div id="orders" className="flex flex-col gap-y-1">
+            <Heading level="h2">Canlı siparişler</Heading>
+            <Text size="small" className="text-ui-fg-subtle">
+              Popitry üretim siparişleri. Kargoya verme işlemi taşıyıcı ve takip numarası olmadan kabul edilmez.
+            </Text>
+          </div>
+          <Button size="small" variant="secondary" onClick={() => refetchLiveOrders()}>Yenile</Button>
         </div>
-      </Container>
-
-      <Container className="flex flex-col gap-y-3">
+        {liveOrdersError ? <Text size="small" className="text-ui-fg-error">Popitry sipariş API'si yanıt vermedi.</Text> : null}
+        <div className="rounded-lg border p-3 flex flex-col gap-y-3">
+          <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+            <input value={orderCarrier} onChange={(event) => setOrderCarrier(event.target.value)} maxLength={120} placeholder="Kargo firması (kargoya verirken)" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+            <input value={orderTracking} onChange={(event) => setOrderTracking(event.target.value)} maxLength={120} placeholder="Takip numarası (kargoya verirken)" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+          </div>
+          {liveOrdersLoading ? <Skeleton className="h-20 w-full" /> : (
+            <div className="flex flex-col gap-y-2">
+              {displayedOrders.map((order) => {
+                const id = order._id || order.id || ""
+                return (
+                  <div key={id} className="flex flex-wrap items-center gap-3 border-b pb-3">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2"><Text size="small" weight="plus">{order.orderNumber || order.order_number || id}</Text>{order.isDemo ? <Badge color="orange">Test · salt okunur</Badge> : null}</div>
+                      <Text size="xsmall" className="text-ui-fg-subtle">{order.userName || order.userEmail || "Müşteri belirtilmemiş"} · {formatMoney(Number(order.totalAmount ?? order.total))} {order.currency || "TRY"}</Text>
+                      <Text size="xsmall" className="text-ui-fg-muted">Ödeme: {order.paymentStatus || order.payment_status || "bilinmiyor"} · Sipariş: {order.status}</Text>
+                    </div>
+                    <select disabled={!mayManageRecord(order)} value={orderStatusDrafts[id] || order.status} onChange={(event) => setOrderStatusDrafts((current) => ({ ...current, [id]: event.target.value }))} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-2 outline-none">
+                      <option value="pending">Bekliyor</option><option value="processing">Hazırlanıyor</option><option value="shipped">Kargoda</option><option value="delivered">Teslim edildi</option><option value="cancelled">İptal</option>
+                    </select>
+                    <Button size="small" variant="secondary" disabled={!mayManageRecord(order) || (orderStatusDrafts[id] || order.status) === order.status || orderSaveBusyId === id} isLoading={orderSaveBusyId === id} onClick={() => updateLiveOrder(order)}>Durumu kaydet</Button>
+                    {order.paymentMethod === "cash_on_delivery" && order.status === "delivered" && (order.paymentStatus || order.payment_status) === "pending" ? (
+                      <Button size="small" variant="secondary" disabled={!mayManageRecord(order) || orderSaveBusyId === id} isLoading={orderSaveBusyId === id} onClick={() => confirmCashOnDeliveryPayment(order)}>Ödeme tahsil edildi</Button>
+                    ) : null}
+                  </div>
+                )
+              })}
+              {!displayedOrders.length ? <Text size="small" className="text-ui-fg-subtle">Henüz sipariş kaydı bulunmuyor.</Text> : null}
+              <Text size="xsmall" className="text-ui-fg-muted">{displayedOrders.length} görünen · API toplamı: {liveOrders?.total ?? "—"} · ilk 12 kayıt içinden</Text>
+            </div>
+          )}
+          {commerceMessage ? <Text size="small" className="text-ui-fg-subtle">{commerceMessage}</Text> : null}
+        </div>
+      </div>
+      <Container id="aftercare" className="flex flex-col gap-y-3">
         <Heading level="h2">İade ve uyuşmazlık yönetimi</Heading>
         <Text size="small" className="text-ui-fg-subtle">İade akışını durum geçişleriyle yönet. Gerçek ödeme sağlayıcısında iade yapılmadan siparişi “iade edildi” olarak işaretleme.</Text>
         <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
@@ -3459,15 +3422,14 @@ const PopitryControlCenterPage = () => {
           </Container>
         </div>
       </Container>
-
       <div className="flex flex-col gap-y-3">
         <div id="finance" className="flex flex-col gap-y-1">
-          <Heading level="h2">Finans, güvenlik ve ekip</Heading>
+          <Heading level="h2">Finans ve ödeme kayıtları</Heading>
           <Text size="small" className="text-ui-fg-subtle">
             Canlı üretim API'sinden gelen yönetici verileri. Ziyaretçi trafiği henüz ayrı bir ölçüm kaynağı olarak kurulmadı.
           </Text>
         </div>
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3">
           <Container className="flex flex-col gap-y-2">
             <Heading level="h2">Finans özeti</Heading>
             {financeError ? <Text size="small" className="text-ui-fg-error">Finans verisi alınamadı.</Text> : null}
@@ -3484,6 +3446,14 @@ const PopitryControlCenterPage = () => {
             ) : null}
           </Container>
 
+
+        </div>
+      </div>
+      </WorkspacePane>
+      <WorkspacePane id="system" active={activeWorkspace}>
+<Heading level="h2"><span id="system">Sistem ve güvenlik</span></Heading>
+        <nav aria-label="Bölüm içi kısayollar" className="flex flex-wrap gap-2 rounded-lg border bg-ui-bg-subtle p-2"><Link to={{ hash: "#security" }} className="rounded-md border bg-ui-bg-base px-3 py-2 text-xs font-medium">Ekip ve güvenlik</Link><Link to={{ hash: "#notifications" }} className="rounded-md border bg-ui-bg-base px-3 py-2 text-xs font-medium">Duyurular</Link><Link to={{ hash: "#ai" }} className="rounded-md border bg-ui-bg-base px-3 py-2 text-xs font-medium">AI</Link><Link to={{ hash: "#automations" }} className="rounded-md border bg-ui-bg-base px-3 py-2 text-xs font-medium">Otomasyon</Link><Link to={{ hash: "#apps" }} className="rounded-md border bg-ui-bg-base px-3 py-2 text-xs font-medium">Uygulamalar</Link></nav>
+<div id="security" className="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-2">
           <Container className="flex flex-col gap-y-2">
             <Heading level="h2">Güvenlik merkezi</Heading>
             {securityError ? <Text size="small" className="text-ui-fg-error">Güvenlik verileri alınamadı.</Text> : null}
@@ -3521,8 +3491,46 @@ const PopitryControlCenterPage = () => {
             {staffActionMessage ? <Text size="xsmall" className="text-ui-fg-subtle">{staffActionMessage}</Text> : null}
           </Container>
         </div>
-      </div>
-
+      <Container id="notifications" className="flex flex-col gap-y-3">
+        <Heading level="h2">Uygulama içi duyurular</Heading>
+        <Text size="small" className="text-ui-fg-subtle">Müşteri ve satıcılara uygulama içi bildirim oluştur. Bildirimler gerçek kullanıcı hesaplarına kaydedilir.</Text>
+        <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+          <Container className="flex flex-col gap-y-2">
+            <input value={notificationTitle} onChange={(event) => setNotificationTitle(event.target.value)} maxLength={160} placeholder="Bildirim başlığı" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+            <textarea value={notificationBody} onChange={(event) => setNotificationBody(event.target.value)} maxLength={2000} rows={3} placeholder="Bildirim mesajı" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base rounded-md border p-3 outline-none" />
+            <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+              <select value={notificationTarget} onChange={(event) => setNotificationTarget(event.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none">
+                <option value="all">Tüm müşteriler ve satıcılar</option>
+                <option value="customers">Yalnızca müşteriler</option>
+                <option value="sellers">Yalnızca satıcılar</option>
+              </select>
+              <input value={notificationLink} onChange={(event) => setNotificationLink(event.target.value)} maxLength={500} placeholder="Uygulama içi yol (isteğe bağlı)" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button size="small" onClick={sendLiveNotification} isLoading={notificationBusy}>Bildirimi kaydet ve gönder</Button>
+              {notificationMessage ? <Text size="small" className="text-ui-fg-subtle">{notificationMessage}</Text> : null}
+            </div>
+          </Container>
+          <Container className="flex flex-col gap-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <Heading level="h3">Son bildirimler</Heading>
+              <Badge color="grey">{formatNumber(liveNotifications?.total)} kayıt</Badge>
+            </div>
+            {liveNotificationsLoading ? <Skeleton className="h-10 w-full" /> : (
+              <div className="flex flex-col gap-y-2">
+                {(liveNotifications?.data || []).slice(0, 8).map((item) => (
+                  <div key={item.id || item._id} className="rounded-md border p-2">
+                    <Text size="small" weight="plus">{item.title}</Text>
+                    <Text size="small">{item.message}</Text>
+                    <Text size="xsmall" className="text-ui-fg-muted">{item.target || item.type || "Bildirim"} · {formatDate(item.createdAt)}</Text>
+                  </div>
+                ))}
+                {!liveNotifications?.data?.length ? <Text size="small" className="text-ui-fg-subtle">Henüz bildirim kaydı yok.</Text> : null}
+              </div>
+            )}
+          </Container>
+        </div>
+      </Container>
       <Container className="flex flex-col gap-y-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div id="ai" className="flex flex-col gap-y-1">
@@ -3598,8 +3606,7 @@ const PopitryControlCenterPage = () => {
           {popiChatError ? <Text size="small" className="text-ui-fg-error">{popiChatError}</Text> : null}
         </div>
       </Container>
-
-      <Container className="flex flex-col gap-y-3">
+      <Container id="automations" className="flex flex-col gap-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-col gap-y-1">
             <Heading level="h2">Otomasyonlar</Heading>
@@ -3694,7 +3701,6 @@ const PopitryControlCenterPage = () => {
         )}
         {automationMessage ? <Text size="small" className="text-ui-fg-subtle">{automationMessage}</Text> : null}
       </Container>
-
       <div id="apps" className="flex flex-col gap-y-2">
         <Heading level="h2">Canlı Popitry uygulamaları</Heading>
         <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
@@ -3718,24 +3724,41 @@ const PopitryControlCenterPage = () => {
           />
         </div>
       </div>
-
       <Container className="flex flex-col gap-y-3">
         <Heading level="h2">Görsel düzenleyici bağlantısı</Heading>
         <Text size="small" className="text-ui-fg-subtle">
-          Harici FlutterCanvas ayrı bir servistir ve son kontrolde yanıt vermedi. Mevcut web ana sayfa widget’larını ve görünüm ayarlarını Mercury içindeki editörden düzenleyip kalıcı olarak kaydedebilirsin. Harici servis çalışmadıkça Flutter ekranlarını düzenlemek mümkün değil.
+          Harici FlutterCanvas ayrı bir servistir ve son kontrolde yanıt vermedi. Mevcut web ana sayfa widget’larını ve görünüm ayarlarını Popitry içindeki editörden düzenleyip kalıcı olarak kaydedebilirsin. Harici servis çalışmadıkça Flutter ekranlarını düzenlemek mümkün değil.
         </Text>
         <div className="flex flex-wrap gap-2">
-          <Button size="small" asChild><a href="#web-widget-editor">Mercury web widget editörünü aç</a></Button>
+          <Button size="small" asChild><Link to={{ hash: "#web-widget-editor" }}>Popitry görsel düzenleyicisini aç</Link></Button>
           <Button size="small" variant="secondary" asChild><a href={CANVAS_URL} target="_blank" rel="noopener noreferrer">Harici FlutterCanvas durumunu kontrol et</a></Button>
         </div>
       </Container>
-
       <Container className="flex flex-col gap-y-2">
         <Heading level="h2">Veri kaynağı ve yönetim kapsamı</Heading>
         <Text size="small" className="text-ui-fg-subtle">
           Bu merkezdeki ürün, sipariş, mağaza, kategori, banner, satış ve finans kayıtları Popitry üretim Supabase veritabanından okunur. Eski Mercury örnek veritabanının kayıtları Popitry müşteri verisi olarak gösterilmez.
         </Text>
       </Container>
+      </WorkspacePane>
+      <WorkspacePane id="develop" active={activeWorkspace}>
+        <Container id="develop" className="flex min-w-0 flex-col gap-y-3">
+          <Heading level="h2">Geliştir ve yayınla</Heading>
+          <Text size="small" className="text-ui-fg-subtle">Kod, test, canlı sürüm ve dağıtım yönetimi için mevcut hizmetlere git. Bu ekrandan canlıya alma veya geri alma henüz bağlı değil.</Text>
+          <Badge color="grey">Yayın API bağlantısı doğrulanmadı</Badge>
+          <div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2">
+            <LinkCard title="Müşteri mağazası · GitHub" description="Kaynak, dallar, PR ve test sonuçları. Canlı sürüm için ayrıca dağıtımı doğrula." href="https://github.com/popitrycompny-cpu/popitry-plus" action="Depoyu aç" />
+            <LinkCard title="Commerce · GitHub" description="Sipariş, stok, finans, müşteri ve satıcı iş mantığı." href="https://github.com/popitrycompny-cpu/popitry-ecommerce" action="Depoyu aç" />
+            <LinkCard title="Popitry yönetim · GitHub" description="Yönetim paneli ve mevcut altyapı kaynakları." href="https://github.com/popitrycompny-cpu/mercurjs-for-railway-boilerplate-bootstrap" action="Depoyu aç" />
+            <LinkCard title="Cloudflare yayını" description="Mağaza ve yönetim arayüzü dağıtım panosu. Bu bağlantı yayının başarılı olduğunu kanıtlamaz." href="https://dash.cloudflare.com/" action="Cloudflare’ı aç" />
+            <LinkCard title="Render backend" description="Mevcut API derleme ve yayın durumu; canlı sürümü sağlayıcıda doğrula." href="https://dashboard.render.com/web/srv-dcfagbl6e07s73c3vs30" action="Render’ı aç" />
+          </div>
+          <details className="rounded-lg border p-3">
+            <summary className="cursor-pointer text-sm font-medium">Güvenli yayın yönetimi için eksikler</summary>
+            <Text size="small" className="mt-2 text-ui-fg-subtle">GitHub, Cloudflare ve Render işlemleri için doğrulanmış sunucu bağlantıları, ayrı rol kontrolleri, test sonucu, sürüm onayı ve denetim kaydı gerekir. Ham SQL, terminal veya erişim anahtarları bu ekrana taşınmaz. Oracle geçişi planlanabilir; şu anda canlı altyapı değiştirilmedi.</Text>
+          </details>
+        </Container>
+      </WorkspacePane>
     </div>
   )
 }

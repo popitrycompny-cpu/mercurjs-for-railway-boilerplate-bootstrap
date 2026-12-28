@@ -9,8 +9,8 @@ export const POPITRY_WORKSPACES = [
 
 export type PopitryWorkspace = typeof POPITRY_WORKSPACES[number]["id"]
 const anchors: Record<string, PopitryWorkspace> = {
-  overview: "overview", "site-settings": "site", "web-widget-editor": "site", theme: "site", marketing: "catalog",
-  products: "catalog", sellers: "catalog", stores: "catalog", orders: "orders", aftercare: "orders", finance: "orders",
+  overview: "overview", "all-actions": "overview", "site-settings": "site", "web-widget-editor": "site", "maintenance-settings": "site", "mobile-splash-settings": "site", "logistics-settings": "site", "payment-settings": "site", theme: "site", marketing: "catalog",
+  products: "catalog", sellers: "catalog", "new-seller": "catalog", stores: "catalog", orders: "orders", aftercare: "orders", finance: "orders",
   system: "system", security: "system", "connection-details": "system", ai: "system", automations: "system", apps: "system", develop: "develop",
   banners: "site", reviews: "catalog", notifications: "system",
 }
@@ -29,6 +29,8 @@ export const POPITRY_TASKS: Record<PopitryWorkspace, ReadonlyArray<{id: string; 
 export function popitryTaskForHash(hash: string): string {
  const workspace = popitryWorkspaceForHash(hash)
  const anchor = hash.replace(/^#/, "")
+ if (anchor === "all-actions") return "all-actions"
+ if (anchor === "new-seller") return "sellers"
  const tasks = POPITRY_TASKS[workspace]
  if (tasks.some(task => task.id === anchor)) return anchor
  return tasks[0]?.id || workspace

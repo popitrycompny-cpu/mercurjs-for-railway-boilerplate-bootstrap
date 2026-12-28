@@ -1390,27 +1390,13 @@ const PopitryControlCenterPage = () => {
         })
       }
 
-      const response = await fetch(ADMINIUM_FUNCTION_URL + "/api/settings", {
-        method: "PUT",
-        headers: {
-          apikey: ADMINIUM_PUBLISHABLE_KEY,
-          authorization: "Bearer " + adminToken,
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({ commerce: { taxProfiles, shippingZones } }),
-      })
-      const payload = await response.json()
-      if (response.status === 401) {
-        try { clearPopitryAdminToken() } catch {}
-        ssoAutoAttempted.current = false
-      setAdminToken(null)
-        throw new Error("Yönetici oturumu sona erdi. Tekrar bağlan.")
-      }
-      if (!response.ok || payload?.success !== true) {
-        throw new Error(payload?.message || "Kargo ve vergi ayarları kaydedilemedi.")
-      }
-      setLogisticsSaveMessage("Türkiye kargo ve vergi ayarları kaydedildi. Ürün türlerine göre farklı vergi oranları mali müşavir onayıyla ayrıca tanımlanmalı.")
-      await refetchSiteSettings()
+      const result = await saveSiteSettings(
+        (path, method, body) => adminRequest(path, method, body),
+        () => readPublicSiteSettings(PUBLIC_SETTINGS_URL),
+        { commerce: { taxProfiles, shippingZones } },
+      )
+      setLogisticsSaveMessage(formatSaveVerification(result))
+      if (result.adminReadback && result.publicReadback) await refetchSiteSettings()
     } catch (error) {
       setLogisticsSaveMessage(error instanceof Error ? error.message : "Kargo ve vergi ayarları kaydedilemedi.")
     } finally {
@@ -1429,36 +1415,13 @@ const PopitryControlCenterPage = () => {
     setPaymentSaveBusy(true)
     setPaymentSaveMessage("")
     try {
-      const response = await fetch(ADMINIUM_FUNCTION_URL + "/api/settings", {
-        method: "PUT",
-        headers: {
-          apikey: ADMINIUM_PUBLISHABLE_KEY,
-          authorization: "Bearer " + adminToken,
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({
-          commerce: {
-            paymentMethods: {
-              cash_on_delivery: {
-                enabled: codEnabled,
-                maxOrderTotal,
-              },
-            },
-          },
-        }),
-      })
-      const payload = await response.json()
-      if (response.status === 401) {
-        try { clearPopitryAdminToken() } catch {}
-        ssoAutoAttempted.current = false
-      setAdminToken(null)
-        throw new Error("Yönetici oturumu sona erdi. Tekrar bağlan.")
-      }
-      if (!response.ok || payload?.success !== true) {
-        throw new Error(payload?.message || "Ödeme ayarları kaydedilemedi.")
-      }
-      setPaymentSaveMessage("Kapıda ödeme ayarı kaydedildi. Checkout API'si ve veritabanı üst limiti sunucu tarafında uygular.")
-      await refetchSiteSettings()
+      const result = await saveSiteSettings(
+        (path, method, body) => adminRequest(path, method, body),
+        () => readPublicSiteSettings(PUBLIC_SETTINGS_URL),
+        { commerce: { paymentMethods: { cash_on_delivery: { enabled: codEnabled, maxOrderTotal } } } },
+      )
+      setPaymentSaveMessage(formatSaveVerification(result))
+      if (result.adminReadback && result.publicReadback) await refetchSiteSettings()
     } catch (error) {
       setPaymentSaveMessage(error instanceof Error ? error.message : "Ödeme ayarları kaydedilemedi.")
     } finally {
@@ -2811,7 +2774,7 @@ const PopitryControlCenterPage = () => {
               </label>
             </div>
           </div>
-          <Text size="xsmall" className="text-ui-fg-muted">KDV oranını satışa başlamadan önce mali müşavirinle doğrula. Bu alanlar Türkiye varsayılan vergi kuralını ve standart kargoyu düzenler; özel ürün grupları için ayrı vergi kuralları gerekebilir.</Text>
+          <Text size="xsmall" className="text-ui-fg-muted">KDV oranını satışa başlamadan önce mali müşavirinle doğrula. Mevcut hesaplama altyapısında %0’ın üstünde ve %1 dahil oranlar yanlış yorumlanabilir; birim düzeltmesi doğrulanmadan bu oranları kullanma. Bu alanlar Türkiye varsayılan vergi kuralını ve standart kargoyu düzenler; özel ürün grupları için ayrı vergi kuralları gerekebilir.</Text>
           {logisticsSaveMessage ? <Text size="small" className="text-ui-fg-subtle">{logisticsSaveMessage}</Text> : null}
           <div className="flex justify-end"><Button size="small" onClick={saveLogisticsSettings} isLoading={logisticsSaveBusy} disabled={siteSettingsLoading || !siteSettings}>Kargo ve vergi ayarlarını kaydet</Button></div>
         </div>

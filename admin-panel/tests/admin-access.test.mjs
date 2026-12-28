@@ -2,6 +2,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import {
   adminAccessState,
+  MERCURY_READ_DEADLINE_MS,
   classifyAdminLoginError,
   withAdminSessionDeadline,
 } from "../src/lib/admin-access.ts"
@@ -31,4 +32,9 @@ test("session GET has a deadline and never converts an error into an authenticat
   const unauthorized = Object.assign(new Error("Unauthorized"), { status: 401 })
   await assert.rejects(withAdminSessionDeadline(Promise.reject(unauthorized), 100), err => err === unauthorized)
   await assert.rejects(withAdminSessionDeadline(new Promise(() => {}), 20), /session check timed out/i)
+})
+
+// Time budget only; credential POST is not retried and no role is granted.
+test("existing backend has one bounded cold-start read budget", () => {
+  assert.equal(MERCURY_READ_DEADLINE_MS, 75_000)
 })

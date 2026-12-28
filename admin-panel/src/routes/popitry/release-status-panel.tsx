@@ -11,12 +11,12 @@ const HOST_IDS = ['store','seller','admin','backend'] as const
 type RepoId = keyof typeof REPO_PATHS
 type Repo = {id:RepoId,name:string,repo:string,branch:string,visibility:string,sha:string|null,prCount:number|null,openPulls:Array<{number:number,sha:string|null}>|null,runs:Array<{id:number,status:string|null,conclusion:string|null}>|null,reason:string|null}
 type Host = {id:typeof HOST_IDS[number],name:string,httpStatus:number|null,reachable:boolean|null,deployment:'unverified'}
-type Snapshot = {checkedAt:string,mode:'read-only',providerDeployment:'unverified',actionsEnabled:false,repos:Repo[],hosts:Host[]}
+type Snapshot = {checkedAt:string,mode:'read-only',githubConnection?:'anonymous'|'github-app'|'unavailable',providerDeployment:'unverified',actionsEnabled:false,repos:Repo[],hosts:Host[]}
 const validSha = (value:unknown) => value===null || (typeof value==='string' && /^[0-9a-f]{40}$/.test(value))
 function isSnapshot(data:unknown): data is Snapshot {
   if(!data || typeof data!=='object')return false
   const v=data as Snapshot
-  return v.mode==='read-only' && v.actionsEnabled===false && v.providerDeployment==='unverified' &&
+  return v.mode==='read-only' && (v.githubConnection===undefined||['anonymous','github-app','unavailable'].includes(v.githubConnection)) && v.actionsEnabled===false && v.providerDeployment==='unverified' &&
     typeof v.checkedAt==='string' && Number.isFinite(Date.parse(v.checkedAt)) &&
     Array.isArray(v.repos) && v.repos.length===3 && new Set(v.repos.map(r=>r.id)).size===3 &&
     v.repos.every(r=>Object.prototype.hasOwnProperty.call(REPO_PATHS,r.id) && r.repo===REPO_PATHS[r.id] &&
@@ -59,7 +59,7 @@ export function ReleaseStatusPanel() {
     {pending&&<Text size="small" role="status">Kontrol ediliyor. Yönetim sunucusu başlatılırken bekleyebilir.</Text>}
     {failed&&<Text size="small" role="alert" className="text-ui-fg-error">Durum okunamadı. Yönetim oturumunu ve bağlantıyı kontrol et.</Text>}
     {snapshot&&<>
-      <Text size="xsmall" className="text-ui-fg-muted" role="status">Son kontrol: {new Date(snapshot.checkedAt).toLocaleString('tr-TR')}</Text>
+      <Text size="xsmall" className="text-ui-fg-muted" role="status">Son kontrol: {new Date(snapshot.checkedAt).toLocaleString('tr-TR')} · {snapshot.githubConnection==='github-app'?'GitHub App · Salt okunur':snapshot.githubConnection==='unavailable'?'GitHub bağlantısı doğrulanamadı':'GitHub · Anonim okuma'}</Text>
       <div className="divide-y rounded-md border">
         {snapshot.repos.map(repo=><div key={repo.id} className="min-w-0 p-3">
           <Text weight="plus" size="small">{repo.name}</Text>

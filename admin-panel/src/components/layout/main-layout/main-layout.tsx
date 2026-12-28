@@ -121,7 +121,7 @@ const Header = () => {
   const { store, isPending, isError, error } = useStore();
   const direction = useDocumentDirection();
   const name = store?.name === "Medusa Store" ? "Popitry" : store?.name;
-  const fallback = store?.name?.slice(0, 1).toUpperCase();
+  const fallback = "P";
 
   const isLoaded = !isPending && !!store && !!name && !!fallback;
 
@@ -154,7 +154,7 @@ const Header = () => {
                 leading="compact"
                 className="truncate"
               >
-                {store.name}
+                Popitry
               </Text>
             ) : (
               <Skeleton className="h-[9px] w-[120px]" />
@@ -204,7 +204,7 @@ const useCoreRoutes = (): Omit<INavItem, "pathname">[] => {
   return [
     {
       icon: <SquaresPlus />,
-      label: "Popitry Merkezi",
+      label: "Popitry Yönetim Paneli",
       to: "/popitry",
     },
     {
@@ -368,6 +368,8 @@ const Searchbar = () => {
 
 const CoreRouteSection = () => {
   const coreRoutes = useCoreRoutes();
+  const location = useLocation();
+  const isTechnical = location.pathname !== "/" && !location.pathname.startsWith("/popitry");
 
   const { getMenu } = useExtension();
 
@@ -385,9 +387,16 @@ const CoreRouteSection = () => {
   return (
     <nav className="flex flex-col gap-y-1 py-3">
       <Searchbar />
-      {coreRoutes.map((route) => {
-        return <NavItem key={route.to} {...route} />;
-      })}
+      {coreRoutes.filter(route => route.to.startsWith("/popitry")).map(route => <NavItem key={route.to} {...route} />)}
+      <RadixCollapsible.Root key={String(isTechnical)} defaultOpen={isTechnical}>
+        <RadixCollapsible.Trigger className="flex w-full items-center justify-between rounded-md px-4 py-2 text-start text-xs text-ui-fg-subtle hover:bg-ui-bg-subtle">
+          Teknik altyapı menüsü <ChevronDownMini />
+        </RadixCollapsible.Trigger>
+        <RadixCollapsible.Content>
+          <Text size="xsmall" className="mx-4 mb-2 text-ui-fg-muted">Mevcut Medusa altyapı ekranları; Popitry üretim verileri için merkezi paneli kullan.</Text>
+          {coreRoutes.filter(route => !route.to.startsWith("/popitry")).map(route => <NavItem key={route.to} {...route} />)}
+        </RadixCollapsible.Content>
+      </RadixCollapsible.Root>
     </nav>
   );
 };
@@ -446,7 +455,6 @@ const ExtensionRouteSection = () => {
 
 const UtilitySection = () => {
   const location = useLocation();
-  const { t } = useTranslation();
 
   return (
     <div className="flex flex-col gap-y-0.5 py-3">

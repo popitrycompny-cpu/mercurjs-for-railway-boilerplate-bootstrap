@@ -66,7 +66,7 @@ try{
    }
    const mobile=width<1024
    await page.getByRole('heading',{name:'Hızlı işlemler'}).waitFor({timeout:25000})
-   if(mobile){await page.getByRole('button',{name:'Menü',exact:true}).click();await nav.waitFor();await page.screenshot({path:out+'/'+width+'-menu.png'});await page.getByRole('button',{name:'Gelişmiş sistem araçları'}).click();await page.getByRole('link',{name:'Mesajlar',exact:true}).waitFor();await page.getByRole('button',{name:'Gelişmiş sistem araçları'}).click()}
+   if(mobile){await page.getByRole('button',{name:'Menü',exact:true}).click();await nav.waitFor();await page.screenshot({animations:'disabled',path:out+'/'+width+'-menu.png'});await page.getByRole('button',{name:'Gelişmiş sistem araçları'}).click();await page.getByRole('link',{name:'Mesajlar',exact:true}).waitFor();await page.getByRole('button',{name:'Gelişmiş sistem araçları'}).click()}
    else await nav.waitFor({timeout:25000})
    assert.equal(reads.some(p=>/\/api\/(products|orders|stores|categories|settings|notifications|returns)(?:\/|$)/.test(p)),false,'overview does not preload unrelated workspace data')
    for(const [label,id] of sections){
@@ -77,7 +77,7 @@ try{
      if(mobile) await nav.waitFor({state:'hidden'})
      else {assert.equal(await nav.locator('[aria-current="page"]').count(),1);const box=await nav.boundingBox();assert.ok(box&&box.width<=width&&box.x>=0&&box.x+box.width<=width+2,'navigation must fit viewport '+width)}
      await page.locator('#popitry-workspace-top').scrollIntoViewIfNeeded()
-     await page.screenshot({path:out+'/'+width+'-'+id+'.png'})
+     await page.screenshot({animations:'disabled',path:out+'/'+width+'-'+id+'.png'})
      const tasks=page.locator('[data-workspace="'+id+'"]:visible [data-task]')
      if(await tasks.count()){
        const taskNav=page.locator('[data-workspace="'+id+'"]:visible').getByRole('navigation',{name:'Bölüm içi kısayollar'})
@@ -95,18 +95,18 @@ try{
            await task.getByText('Kayıtlar alınamadı. Bu bölümdeki verileri yeniden yükle.',{exact:true}).first().waitFor({timeout:15000})
          }
          await taskNav.scrollIntoViewIfNeeded()
-         await page.screenshot({path:out+'/'+width+'-task-'+hash+'.png'})
+         await page.screenshot({animations:'disabled',path:out+'/'+width+'-task-'+hash+'.png'})
          if(hash==='sellers'){
            await task.locator('summary').filter({hasText:'Yeni satıcı ve mağaza oluştur'}).click()
            await task.getByRole('button',{name:'Satıcı ve mağaza oluştur',exact:true}).waitFor()
-           await page.screenshot({path:out+'/'+width+'-seller-form.png'})
+           await page.screenshot({animations:'disabled',path:out+'/'+width+'-seller-form.png'})
            await task.locator('summary').filter({hasText:'Yeni satıcı ve mağaza oluştur'}).click()
          }
          if(hash==='products'){
            await task.getByRole('button',{name:'Yeni ürün ekle'}).click()
            await task.getByRole('heading',{name:'Yeni Popitry ürünü'}).waitFor()
            await task.getByRole('button',{name:'Canlı kataloğa kaydet'}).scrollIntoViewIfNeeded()
-           await page.screenshot({path:out+'/'+width+'-product-form.png'})
+           await page.screenshot({animations:'disabled',path:out+'/'+width+'-product-form.png'})
            await task.getByRole('button',{name:'Vazgeç',exact:true}).click()
            assert.equal(await task.getByRole('heading',{name:'Yeni Popitry ürünü'}).count(),0)
          }

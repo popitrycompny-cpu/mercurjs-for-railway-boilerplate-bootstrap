@@ -7,7 +7,7 @@ import { readMercuryHealth } from "../../lib/mercury-health"
 import { readFinanceSnapshot, formatExactFinanceAmount } from "../../lib/popitry-finance-summary"
 import { readDashboardSnapshot, readAnalyticsSnapshot } from "../../lib/popitry-admin-metrics"
 import { PopitryFinanceRecords } from "../../components/popitry-finance-records"
-import { readSecurityOverview, readStaffOverview, readStaffPreview } from "../../lib/popitry-security-overview"
+import { readSecurityOverview, readStaffOverview, readStaffPreview, staffStatusRequest, readStaffStatusResult } from "../../lib/popitry-security-overview"
 import { ORDER_FILTERS, orderPagePath, readOrderPage, permittedOrderTransitions, verifiedOrderStatusChange, verifiedCashOnDeliveryConfirmation } from "../../lib/popitry-admin-orders"
 import type { AdminOrder } from "../../lib/popitry-admin-orders"
 import { PopitryOrderDetails } from "../../components/popitry-order-details"
@@ -160,6 +160,8 @@ type StaffMember = {
   is_active: boolean
   is_banned: boolean
   effectiveActive: boolean
+  updatedAt: string | null
+  canChangeStatus: boolean
 }
 
 type AutomationInfo = {
@@ -2369,23 +2371,27 @@ const PopitryControlCenterPage = () => {
   }
 
   const toggleStaff = async (member: StaffMember) => {
-    if (member.is_banned || !["active","inactive","frozen"].includes(member.status)) { setStaffActionMessage("Bu hesabın güvenlik durumunu ekip önizlemesinden değiştiremezsin."); return }
-    if (member.id === team?.data?.find((item) => item.role === "super_admin")?.id && team?.data?.length === 1) {
-      setStaffActionMessage("Son süper yönetici hesabı dondurulamaz.")
-      return
-    }
-    if (!window.confirm(`${member.name || member.email} hesabını ${!member.effectiveActive ? "yeniden etkinleştirmek" : "dondurmak"} istiyor musun?`)) return
+    const session=adminToken
+    if (!session || staffBusyId || !member.canChangeStatus) return
+    let mutation: ReturnType<typeof staffStatusRequest>
+    try { mutation=staffStatusRequest(member) }
+    catch (_) { setStaffActionMessage("Personel durumu doğrulanamadı; listeyi yenileyin."); return }
+    if (!window.confirm(`${member.name || member.email} hesabını ${mutation.action==="activate" ? "yeniden etkinleştirmek" : "dondurmak"} istiyor musun?`)) return
     setStaffBusyId(member.id)
     setStaffActionMessage("")
     try {
-      const result = await adminRequest<{ message?: string }>(
+      const response = await plusAdminRequest(session,
         `/api/admin-v2/staff/${encodeURIComponent(member.id)}/toggle-active`,
-        "POST",
+        "POST", mutation,
       )
-      setStaffActionMessage(result.message || "Personel yanıtı geldi; güncel durum yeniden okunuyor.")
+      const result=readStaffStatusResult(response,member,mutation)
+      setStaffActionMessage(result.isActive ? "Personel yeniden etkinleştirildi; eski oturumlar geri açılmadı." :
+        `Personel donduruldu. ${result.adminSessionsRevoked+result.commerceSessionsRevoked} oturum kapatıldı.`)
       await Promise.all([refetchTeam(),refetchStaffOverview()])
     } catch (error) {
-      setStaffActionMessage(error instanceof Error ? error.message : "Personel durumu güncellenemedi.")
+      if (plusTokenRef.current!==session) return
+      setStaffActionMessage(error instanceof Error ? error.message : "Personel durumu doğrulanamadı.")
+      await Promise.all([refetchTeam(),refetchStaffOverview()])
     } finally {
       setStaffBusyId("")
     }
@@ -3617,7 +3623,7 @@ const PopitryControlCenterPage = () => {
                   <Button
                     size="small"
                     variant="secondary"
-                    disabled={member.role === "super_admin" || member.is_banned || !["active","inactive","frozen"].includes(member.status) || staffBusyId === member.id}
+                    disabled={!member.canChangeStatus || Boolean(staffBusyId)}
                     isLoading={staffBusyId === member.id}
                     onClick={() => toggleStaff(member)}
                   >

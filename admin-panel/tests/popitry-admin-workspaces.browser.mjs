@@ -39,6 +39,8 @@ try{
  for(const width of [390,768,1440]){
    const context=await browser.newContext({viewport:{width,height:950},serviceWorkers:'block'})
    const page=await context.newPage(), errors=[], actualWrites=[]
+   let releaseSession, sessionHeld=false
+   const sessionGate=new Promise(ok=>{releaseSession=ok})
    page.on('pageerror',e=>errors.push(e.message))
    await page.addInitScript(()=>{localStorage.setItem('popitry_adminium_sso_session',JSON.stringify({token:'isolated-fixture-token',expiresAt:Date.now()+3600000}))})
    await page.route('**/*',async route=>{
@@ -49,10 +51,18 @@ try{
      if(method==='OPTIONS')return route.fulfill({status:204,headers})
      if(method!=='GET' && method!=='HEAD'){actualWrites.push(method+' '+url.pathname);return route.fulfill({status:403,headers,body:'{"message":"Blocked fixture write"}'})}
      // No external request is ever continued.
+     if(width===390 && !sessionHeld && url.pathname.endsWith('/admin/users/me')){sessionHeld=true;await sessionGate}
      const [status,data]=fixture(url,method);return route.fulfill({status,headers,body:JSON.stringify(data)})
    })
    await page.goto(origin,{waitUntil:'domcontentloaded'})
    const nav=page.getByRole('navigation',{name:'Popitry çalışma alanları'})
+   if(width===390){
+     const pending=page.getByRole('heading',{name:/Yönetici oturumu kontrol ediliyor|Checking your admin session/})
+     await pending.waitFor({timeout:15000})
+     await page.waitForTimeout(32_000)
+     try{assert.equal(await pending.isVisible(),true);assert.equal(await nav.count(),0);assert.equal(sessionHeld,true)}finally{releaseSession()}
+     console.log('32-second delayed fixture session remains fail-closed pending instead of premature timeout')
+   }
    await nav.waitFor({timeout:25000})
    for(const [label,id] of sections){
      await nav.getByRole('link',{name:new RegExp(label)}).click()

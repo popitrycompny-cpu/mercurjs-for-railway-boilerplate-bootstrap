@@ -8,7 +8,7 @@ import * as z from "zod"
 
 import { Form } from "../../components/common/form"
 import { useSignInWithEmailPass } from "../../hooks/api"
-import { classifyAdminLoginError } from "../../lib/admin-access"
+import { classifyAdminLoginError, MERCURY_READ_DEADLINE_MS } from "../../lib/admin-access"
 import { backendUrl } from "../../lib/client"
 import { readMercuryHealth } from "../../lib/mercury-health"
 import { useExtension } from "../../providers/extension-provider"
@@ -51,12 +51,12 @@ export const Login = () => {
     setCheckingHealth(true)
     setHealthMessage("")
     const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 20_000)
+    const timer = setTimeout(() => controller.abort(), MERCURY_READ_DEADLINE_MS)
     try {
       await readMercuryHealth(window.location.origin, backendUrl, controller.signal)
       setHealthMessage(tr ? "Sunucu yanıt veriyor. Giriş yapmayı deneyebilirsiniz." : "The server is responding. You can try signing in.")
     } catch {
-      setHealthMessage(tr ? "Sunucu henüz yanıt vermedi. Biraz bekleyip tekrar kontrol edin." : "The server did not respond yet. Wait a little, then check again.")
+      setHealthMessage(tr ? "Sunucu yanıt vermedi. Uyku modundan çıkması bir dakika sürebilir; bağlantıyı bir kez daha kontrol edin." : "The server did not respond. Waking may take a minute; try one more connection check.")
     } finally {
       clearTimeout(timer)
       setCheckingHealth(false)

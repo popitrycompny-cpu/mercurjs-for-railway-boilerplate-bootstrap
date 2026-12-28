@@ -2,6 +2,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import {
   adminAccessState,
+  MERCURY_READ_DEADLINE_MS,
   classifyAdminLoginError,
   withAdminSessionDeadline,
 } from "../src/lib/admin-access.ts"
@@ -31,4 +32,24 @@ test("session GET has a deadline and never converts an error into an authenticat
   const unauthorized = Object.assign(new Error("Unauthorized"), { status: 401 })
   await assert.rejects(withAdminSessionDeadline(Promise.reject(unauthorized), 100), err => err === unauthorized)
   await assert.rejects(withAdminSessionDeadline(new Promise(() => {}), 20), /session check timed out/i)
+})
+
+test("a cold-start read stays pending past the previous 30 seconds without authenticating", async (t) => {
+  t.mock.timers.enable({apis:["setTimeout"]})
+  assert.equal(MERCURY_READ_DEADLINE_MS, 75_000)
+  let release
+  const original = new Promise(resolve => {release=resolve})
+  let settled=false
+  const result=withAdminSessionDeadline(original).then(value=>{settled=true;return value})
+  t.mock.timers.tick(31_000)
+  await Promise.resolve(); await Promise.resolve()
+  assert.equal(settled,false)
+  release({user:{id:"isolated-admin"}})
+  assert.deepEqual(await result,{user:{id:"isolated-admin"}})
+})
+test("the extended read still rejects by its finite deadline", async (t) => {
+  t.mock.timers.enable({apis:["setTimeout"]})
+  const result=assert.rejects(withAdminSessionDeadline(new Promise(()=>{})),/session check timed out/i)
+  t.mock.timers.tick(MERCURY_READ_DEADLINE_MS)
+  await result
 })

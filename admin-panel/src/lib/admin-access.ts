@@ -34,12 +34,16 @@ export function classifyAdminLoginError(
   return status && status >= 400 && status < 500 ? "rejected" : "unavailable"
 }
 
+// The existing Render Free backend may need roughly one minute to wake.
+// Bound the existing read, not credential POST/retry, and preserve the role gate.
+export const MERCURY_READ_DEADLINE_MS = 75_000
+
 // The Medusa SDK's normal read preserves its existing auth transport. Bound
 // the UI's wait; never retry a credential POST or issue a token ourselves.
 // A late response to this read cannot transition the settled promise.
 export async function withAdminSessionDeadline<T>(
   request: Promise<T>,
-  deadlineMs = 30_000
+  deadlineMs = MERCURY_READ_DEADLINE_MS
 ): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
   try {

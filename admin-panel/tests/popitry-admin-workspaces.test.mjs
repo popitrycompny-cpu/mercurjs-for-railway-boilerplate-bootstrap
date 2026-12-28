@@ -60,7 +60,7 @@ test("only active workspace reads are automatically scheduled and unavailable li
 
 test("compact one-navigation design retains advanced controls and truthful primary metrics",()=>{
  assert.match(source,/aria-label="Öncelikli mağaza göstergeleri"/)
- for(const label of ["Bekleyen sipariş","Düşük stok","Ödenmiş satış","Satıcı mağazaları"]) assert.ok(source.includes(label))
+ for(const label of ["Bekleyen sipariş","Düşük stoklu kayıt","Ödenmiş sipariş · 30 gün","Mağaza kaydı"]) assert.ok(source.includes(label))
  assert.match(source,/Tüm sayılar ve satış raporu/)
  assert.match(source,/id="connection-details"/)
  assert.match(source,/Gelişmiş bağlantılar ve kayıtlar/)
@@ -89,3 +89,16 @@ test("native Canvas link has canonical protected destination without replacing t
  assert.ok(!ci.includes('popitry-customer-web.pages.dev'))
  assert.ok(editor.includes('to="/popitry#web-widget-editor"'))
 })
+
+test("overview labels match real API scope and mixed-currency sales are not shown as TRY",()=>{
+ const grid=source.slice(source.indexOf('aria-label="Öncelikli mağaza göstergeleri"'),source.indexOf("Hızlı işlemler"));
+ const expression=grid.slice(grid.indexOf("{[")+1,grid.indexOf(".map("));
+ const readCards=new Function("stats","salesAnalytics","dashboardLoading","dashboardError","salesAnalyticsLoading","salesAnalyticsError","formatNumber","formatMoney","return "+expression);
+ const formatNumber=v=>v==null||!Number.isFinite(Number(v))?"—":Number(v).toLocaleString("tr-TR");
+ const formatMoney=()=>{throw Error("Do not display mixed currency total as TRY")};
+ const cards=readCards({pendingOrders:0,lowStockProducts:2,totalStores:6,totalRevenue:142},{analytics:{paidOrderCount:3}},false,false,false,false,formatNumber,formatMoney);
+ assert.deepEqual(cards.map(({label,value})=>[label,value]),[["Bekleyen sipariş","0"],["Düşük stoklu kayıt","2"],["Ödenmiş sipariş · 30 gün","3"],["Mağaza kaydı","6"]]);
+ const errored=readCards({},undefined,false,false,true,true,formatNumber,formatMoney);
+ assert.equal(errored[2].loading,true);assert.equal(errored[2].error,true);assert.equal(errored[2].value,"—");assert.equal(errored[3].error,false);
+ assert.match(grid,/\{loading \? <Skeleton/);assert.match(grid,/\{error \? "—" : value\}/);
+});

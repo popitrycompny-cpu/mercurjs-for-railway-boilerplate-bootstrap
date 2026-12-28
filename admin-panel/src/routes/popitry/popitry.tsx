@@ -2417,12 +2417,13 @@ const PopitryControlCenterPage = () => {
         ) : (
           <>
             <div aria-label="Öncelikli mağaza göstergeleri" className="grid grid-cols-2 overflow-hidden rounded-xl border bg-ui-bg-base lg:grid-cols-4">
-              {[["#orders","Bekleyen sipariş",formatNumber(stats?.pendingOrders)],["#products","Düşük stok",formatNumber(stats?.lowStockProducts)],["#finance","Ödenmiş satış",formatMoney(stats?.totalRevenue)],["#stores","Satıcı mağazaları",formatNumber(stats?.totalStores)]].map(([hash,label,value],index) => <Link key={hash} to={{ hash }} className={"flex min-w-0 flex-col gap-1 p-4 hover:bg-ui-bg-subtle " + (index % 2 === 0 ? "border-r " : "") + (index < 2 ? "border-b lg:border-b-0 " : "") + (index === 1 ? "lg:border-r " : "")}>
+              {[{hash:"#orders",label:"Bekleyen sipariş",value:formatNumber(stats?.pendingOrders),loading:dashboardLoading,error:dashboardError},{hash:"#products",label:"Düşük stoklu kayıt",value:formatNumber(stats?.lowStockProducts),loading:dashboardLoading,error:dashboardError},{hash:"#finance",label:"Ödenmiş sipariş · 30 gün",value:formatNumber(salesAnalytics?.analytics?.paidOrderCount),loading:salesAnalyticsLoading,error:salesAnalyticsError},{hash:"#stores",label:"Mağaza kaydı",value:formatNumber(stats?.totalStores),loading:dashboardLoading,error:dashboardError}].map(({hash,label,value,loading,error},index) => <Link key={hash} to={{ hash }} className={"flex min-w-0 flex-col gap-1 p-4 hover:bg-ui-bg-subtle " + (index % 2 === 0 ? "border-r " : "") + (index < 2 ? "border-b lg:border-b-0 " : "") + (index === 1 ? "lg:border-r " : "")}>
                 <Text size="small" className="text-ui-fg-subtle">{label}</Text>
-                {dashboardLoading ? <Skeleton className="h-7 w-16" /> : <span className="break-words text-xl font-semibold tabular-nums text-ui-fg-base">{dashboardError ? "—" : value}</span>}
+                {loading ? <Skeleton className="h-7 w-16" /> : <span className="break-words text-xl font-semibold tabular-nums text-ui-fg-base">{error ? "—" : value}</span>}
                 <Text size="xsmall" className="text-ui-fg-interactive">Aç ›</Text>
               </Link>)}
             </div>
+            <Text size="xsmall" className="text-ui-fg-subtle">Mağaza ve stok sayıları etkin olmayan kayıtları da kapsar.</Text>
             <Container className="flex flex-col gap-2">
               <Heading level="h2">Hızlı işlemler</Heading>
               <div className="divide-y">

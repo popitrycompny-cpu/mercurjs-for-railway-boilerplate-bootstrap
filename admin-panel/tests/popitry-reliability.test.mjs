@@ -247,3 +247,42 @@ test("CMS hero media explicit opt-in and opt-out both require matching admin/pub
     assert.ok(stale.mismatches.includes("homeHeader.useCmsHeroImageLink"))
   }
 })
+
+test("logistics verification compares persisted tax and shipping arrays, independent of JSONB key order", async t => {
+  const db = await isolatedSettings(t)
+  const commerce = {
+    taxProfiles: [{countryCode:"TR", rules:[{code:"standard", rate:10}, {code:"other", rate:20}]}],
+    shippingZones: [{countries:["TR"], methods:[{code:"standard", price:100, freeShippingThreshold:400}]}]
+  }
+  const reordered = {
+    shippingZones:[{methods:[{freeShippingThreshold:400,price:100,code:"standard"}],countries:["TR"]}],
+    taxProfiles:[{rules:[{rate:10,code:"standard"},{rate:20,code:"other"}],countryCode:"TR"}]
+  }
+  const saved = await saveSiteSettings(db.request, async()=>({commerce:reordered}), {commerce})
+  assert.equal(saved.adminReadback,true)
+  assert.equal(saved.publicReadback,true)
+  const wrong = await saveSiteSettings(db.request, async()=>({commerce:{
+    ...reordered,
+    taxProfiles:[{...reordered.taxProfiles[0],rules:[...reordered.taxProfiles[0].rules].reverse()}],
+    shippingZones:[{...reordered.shippingZones[0],methods:[{code:"standard",price:200,freeShippingThreshold:400}]}]
+  }}), {commerce})
+  assert.equal(wrong.publicReadback,false)
+  assert.ok(wrong.mismatches.includes("commerce.taxProfiles"))
+  assert.ok(wrong.mismatches.includes("commerce.shippingZones"))
+})
+
+test("COD persisted enabled and max total require independent admin/public verification, including false and zero", async t => {
+  const db=await isolatedSettings(t)
+  const commerce={paymentMethods:{cash_on_delivery:{enabled:false,maxOrderTotal:0}}}
+  const result=await saveSiteSettings(db.request, async()=>({commerce:{paymentMethods:{cash_on_delivery:{maxOrderTotal:0,enabled:false,provider:"cod"}}}}), {commerce})
+  assert.equal(result.adminReadback,true)
+  assert.equal(result.publicReadback,true)
+  const mismatch=await saveSiteSettings(db.request, async()=>({commerce:{paymentMethods:{cash_on_delivery:{maxOrderTotal:500,enabled:true}}}}), {commerce})
+  assert.equal(mismatch.publicReadback,false)
+  assert.deepEqual(mismatch.mismatches,["commerce.paymentMethods.cash_on_delivery.enabled","commerce.paymentMethods.cash_on_delivery.maxOrderTotal"])
+  const missingAdmin=async(path,method,body)=>method==="PUT"?db.request(path,method,body):{success:true,settings:{}}
+  const missing=await saveSiteSettings(missingAdmin,db.publicRead,{commerce})
+  assert.equal(missing.adminReadback,false)
+  assert.equal(missing.publicReadback,true)
+  assert.match(formatSaveVerification(missing),/tam doğrulanamadı/)
+})

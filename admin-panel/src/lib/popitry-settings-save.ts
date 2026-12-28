@@ -17,8 +17,18 @@ function at(value: unknown, path: string[]): unknown {
   return path.reduce<unknown>((current, key) => object(current)[key], value)
 }
 
+// JSONB does not preserve object key order. Array order remains meaningful.
+function canonical(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonical)
+  if (value !== null && typeof value === "object") {
+    const record = object(value)
+    return Object.fromEntries(Object.keys(record).sort().map(key => [key, canonical(record[key])]))
+  }
+  return value
+}
+
 function mismatch(actual: unknown, fields: Field[]) {
-  return fields.filter(({ expected, path }) => JSON.stringify(at(actual, path)) !== JSON.stringify(expected)).map(({ name }) => name)
+  return fields.filter(({ expected, path }) => JSON.stringify(canonical(at(actual, path))) !== JSON.stringify(canonical(expected))).map(({ name }) => name)
 }
 
 async function verify(
@@ -52,10 +62,14 @@ export async function saveSiteSettings(
 
   const header = object(payload.homeHeader)
   const splash = object(payload.splashScreen)
+  const commerce = object(payload.commerce)
+  const cod = object(object(commerce.paymentMethods).cash_on_delivery)
   const fields: Field[] = [
     ...["siteName", "siteDescription", "logoUrl", "appIconUrl", "maintenanceTitle", "maintenanceMessage", "appKillSwitch"]
       .filter((key) => key in payload).map((key) => ({ name: key, expected: payload[key], path: [key] })),
     ...SPLASH_FIELDS.filter((key) => key in splash).map((key) => ({ name: "splashScreen." + key, expected: splash[key], path: ["splashScreen", key] })),
+    ...["taxProfiles", "shippingZones"].filter(key => key in commerce).map(key => ({ name: "commerce." + key, expected: commerce[key], path: ["commerce", key] })),
+    ...["enabled", "maxOrderTotal"].filter(key => key in cod).map(key => ({ name: "commerce.paymentMethods.cash_on_delivery." + key, expected: cod[key], path: ["commerce", "paymentMethods", "cash_on_delivery", key] })),
     ...HOME_HEADER_FIELDS.filter((key) => key in header).map((key) => ({ name: "homeHeader." + key, expected: header[key], path: ["homeHeader", key] })),
   ]
   const adminFields = [...fields, ...["maintenanceMode", "announcementText", "faviconUrl"]

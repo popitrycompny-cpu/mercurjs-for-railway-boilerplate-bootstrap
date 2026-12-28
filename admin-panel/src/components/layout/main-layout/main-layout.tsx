@@ -371,7 +371,8 @@ const CoreRouteSection = () => {
   const location = useLocation();
   const isTechnical = location.pathname !== "/" && !location.pathname.startsWith("/popitry");
   const { mobile, toggle } = useSidebar();
-  const active = location.pathname === "/popitry" || location.pathname === "/popitry/" ? popitryWorkspaceForHash(location.hash) : location.pathname.startsWith("/popitry/editor") ? "site" : null;
+  const isDirectory = (location.pathname === "/popitry" || location.pathname === "/popitry/") && location.hash === "#all-actions";
+  const active = isDirectory ? null : location.pathname === "/popitry" || location.pathname === "/popitry/" ? popitryWorkspaceForHash(location.hash) : location.pathname.startsWith("/popitry/editor") ? "site" : null;
   const primaryIcons = { overview: <SquaresPlus />, orders: <ShoppingCart />, catalog: <Tag />, site: <BuildingStorefront />, system: <CogSixTooth />, develop: <BottomToTop /> };
 
   const { getMenu } = useExtension();
@@ -398,6 +399,9 @@ const CoreRouteSection = () => {
           </Link>
         ))}
       </nav>
+      <div className="px-3">
+        <Link to={{pathname:"/popitry",hash:"#all-actions"}} aria-current={isDirectory ? "page" : undefined} onClick={() => {if(mobile) toggle("mobile")}} className={clx("flex items-center gap-2 rounded-md px-2 py-2 text-sm font-medium",isDirectory ? "bg-ui-bg-base text-ui-fg-base shadow-elevation-card-rest" : "text-ui-fg-subtle hover:bg-ui-bg-subtle-hover")}> <MagnifyingGlass className="size-5 text-ui-fg-muted" aria-hidden="true" /> Tüm işlemler</Link>
+      </div>
       <RadixCollapsible.Root key={String(isTechnical)} defaultOpen={isTechnical}>
         <RadixCollapsible.Trigger className="flex w-full items-center justify-between rounded-md px-4 py-2 text-start text-xs text-ui-fg-subtle hover:bg-ui-bg-subtle">
           Gelişmiş sistem araçları <ChevronDownMini />

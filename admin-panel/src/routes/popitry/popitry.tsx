@@ -469,13 +469,13 @@ const StatCard = ({
   hint?: string
   loading: boolean
 }) => (
-  <Container className="flex flex-col gap-y-2">
+  <div className="flex min-w-0 flex-col gap-y-1 rounded-md border px-3 py-2">
     <Text size="small" className="text-ui-fg-subtle">{label}</Text>
     {loading ? <Skeleton className="h-8 w-24" /> : (
-      <Heading level="h1">{value ?? "—"}</Heading>
+      <span className="break-words text-lg font-semibold tabular-nums">{value ?? "—"}</span>
     )}
     {hint ? <Text size="xsmall" className="text-ui-fg-muted">{hint}</Text> : null}
-  </Container>
+  </div>
 )
 
 const LinkCard = ({
@@ -489,9 +489,9 @@ const LinkCard = ({
   href: string
   action: string
 }) => (
-  <Container className="flex flex-col gap-y-3">
-    <div className="flex flex-col gap-y-1">
-      <Heading level="h2">{title}</Heading>
+  <Container className="flex flex-wrap items-center justify-between gap-3">
+    <div className="flex min-w-0 flex-1 flex-col gap-y-1">
+      <Text weight="plus">{title}</Text>
       <Text size="small" className="text-ui-fg-subtle">{description}</Text>
     </div>
     <div>
@@ -499,7 +499,6 @@ const LinkCard = ({
         <a href={href} target="_blank" rel="noopener noreferrer">{action}</a>
       </Button>
     </div>
-    <Text size="xsmall" className="text-ui-fg-muted break-all">{href}</Text>
   </Container>
 )
 
@@ -555,8 +554,14 @@ const TaskPane = ({ id, active, children }: { id: string; active: string; childr
   <section data-task={id} hidden={id !== active} className={id === active ? "flex min-w-0 flex-col gap-y-3" : "hidden"}>{children}</section>
 )
 const TaskNav = ({ workspace, active }: { workspace: PopitryWorkspace; active: string }) => (
-  <nav aria-label="Bölüm içi kısayollar" className="flex flex-wrap gap-2 border-b pb-2">
-    {POPITRY_TASKS[workspace].map(item => <Link key={item.id} to={{ hash: "#" + item.id }} aria-current={active === item.id ? "location" : undefined} className={active === item.id ? "rounded-lg border border-ui-border-interactive bg-ui-bg-base px-3 py-2 text-sm font-medium text-ui-fg-interactive" : "rounded-lg border bg-ui-bg-base px-3 py-2 text-sm hover:bg-ui-bg-subtle"}>{item.label}</Link>)}
+  <nav aria-label="Bölüm içi kısayollar" className="flex flex-wrap items-center gap-2">
+    <details key={active} className="relative w-fit max-w-full rounded-md border bg-ui-bg-base">
+      <summary className="cursor-pointer px-3 py-2 text-sm font-medium text-ui-fg-base">Alt bölüm: {POPITRY_TASKS[workspace].find(item => item.id === active)?.label || "Seç"}</summary>
+      <div className="flex min-w-[180px] max-w-full flex-col border-t p-1">
+        {POPITRY_TASKS[workspace].map(item => <Link key={item.id} to={{ hash: "#" + item.id }} aria-current={active === item.id ? "location" : undefined} className={active === item.id ? "rounded px-3 py-2 text-sm font-medium text-ui-fg-interactive" : "rounded px-3 py-2 text-sm text-ui-fg-base hover:bg-ui-bg-subtle"}>{item.label}</Link>)}
+        {workspace === "site" ? <Link to="/popitry/editor" className="rounded px-3 py-2 text-sm text-ui-fg-base hover:bg-ui-bg-subtle">Ayrıntılı görsel düzenleyici</Link> : null}
+      </div>
+    </details>
   </nav>
 )
 const PopitryControlCenterPage = () => {
@@ -639,9 +644,14 @@ const PopitryControlCenterPage = () => {
   const activeWorkspace = adminToken ? popitryWorkspaceForHash(location.hash) : "overview"
   const activeTask = popitryTaskForHash(adminToken ? location.hash : "#overview")
   useEffect(() => {
-    if (location.hash !== "#web-widget-editor" || !adminToken) return
-    const id = location.hash.slice(1)
-    const frame = requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: "start" }))
+    if (!adminToken) return
+    const frame = requestAnimationFrame(() => {
+      if (location.hash === "#web-widget-editor" || location.hash === "#connection-details") {
+        const target = document.getElementById(location.hash.slice(1))
+        if (target instanceof HTMLDetailsElement) target.open = true
+        target?.scrollIntoView({ block: "start" })
+      } else document.getElementById("popitry-workspace-top")?.scrollIntoView({ block: "start" })
+    })
     return () => cancelAnimationFrame(frame)
   }, [location.hash, adminToken])
   useEffect(() => {
@@ -2371,43 +2381,23 @@ const PopitryControlCenterPage = () => {
   const selectableStores = (liveStores?.data || []).filter(store => mayManageRecord(store) && (visibleRecords([store], "store", false).length > 0 || (productEditId && (store._id || store.id) === productStoreId)))
 
   return (
-    <div className="flex min-w-0 flex-col gap-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <div className="mx-auto flex w-full min-w-0 max-w-[1180px] flex-col gap-y-4">
+      <header id="popitry-workspace-top" className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
         <div className="min-w-0">
-          <Text size="xsmall" weight="plus" className="text-ui-fg-muted">POPITRY · YÖNETİM</Text>
-          <Heading level="h1">Popitry Yönetim Paneli</Heading>
-          <Text size="small" className="text-ui-fg-subtle">Mağazanı yönet; günlük işleri ve ayarları tek yerden aç.</Text>
+          <Heading level="h1">{POPITRY_WORKSPACES.find(item => item.id === activeWorkspace)?.label || "Genel bakış"}</Heading>
+          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ui-fg-subtle">
+            <span className={dashboardError || mercuryHealthError ? "size-2 rounded-full bg-red-500" : adminToken && stats && mercuryHealth && !dashboardLoading && !mercuryHealthLoading && !mercuryHealthFetching ? "size-2 rounded-full bg-emerald-500" : "size-2 rounded-full bg-gray-400"} />
+            <span>{!adminToken ? "Hesabı bağla" : dashboardError || mercuryHealthError ? "Genel bağlantıyı kontrol et" : dashboardLoading || mercuryHealthLoading || mercuryHealthFetching ? "Genel bağlantı kontrol ediliyor" : stats && mercuryHealth ? "Genel veri ve yönetim yanıt verdi" : "Genel bağlantı doğrulanamadı"}</span>
+            <Link to={{ hash: "#connection-details" }} className="text-ui-fg-interactive">Ayrıntı</Link>
+          </div>
         </div>
-        <Button size="small" variant="secondary" onClick={refreshAll} isLoading={dashboardFetching || mercuryHealthFetching}>Bu bölümü yenile</Button>
-      </div>
-      <details className="rounded-lg border px-3 py-2">
-        <summary className="cursor-pointer text-sm font-medium">Bağlantı durumu · {!adminToken ? "Hesabı bağla" : dashboardError || mercuryHealthError ? "Kontrol gerekli" : dashboardLoading || mercuryHealthLoading || mercuryHealthFetching ? "Kontrol ediliyor" : stats && mercuryHealth ? "Her iki bağlantı yanıt verdi" : "Doğrulanamadı"}</summary>
-      <div className="mt-2 flex flex-wrap items-center gap-2" aria-label="Bağlantı durumu">
-        {mercuryHealthLoading || mercuryHealthFetching ? <Badge color="grey">Yönetim API kontrol ediliyor</Badge>
-          : mercuryHealthError || !mercuryHealth ? <Badge color="red">Yönetim API doğrulanamadı</Badge>
-          : <Badge color="green">Yönetim API yanıt verdi</Badge>}
-        {!adminToken ? <Badge color="grey">Popitry hesabını bağla</Badge>
-          : dashboardLoading ? <Badge color="grey">Üretim verisi okunuyor</Badge>
-          : dashboardError || !stats ? <Badge color="red">Üretim verisi doğrulanamadı</Badge>
-          : <Badge color="green">Üretim veri yanıtı alındı</Badge>}
-      </div></details>
-      <nav aria-label="Popitry çalışma alanları" className="grid grid-cols-2 gap-2 rounded-xl border bg-ui-bg-subtle p-2 md:grid-cols-3 xl:grid-cols-6">
-        {POPITRY_WORKSPACES.map(item => <Link key={item.id} to={{ hash: item.hash }} aria-current={activeWorkspace === item.id ? "page" : undefined}
-          className={activeWorkspace === item.id ? "flex min-w-0 flex-col gap-1 rounded-lg border border-ui-border-interactive bg-ui-bg-base p-2 font-medium text-ui-fg-interactive" : "flex min-w-0 flex-col gap-1 rounded-lg border bg-ui-bg-base p-2 text-ui-fg-base hover:bg-ui-bg-subtle"}>
-          <span className="text-sm leading-tight">{item.label}</span>
-        </Link>)}
-      </nav>
+        <Button size="small" variant="secondary" onClick={refreshAll} isLoading={dashboardFetching || mercuryHealthFetching}>Yenile</Button>
+      </header>
       {!adminToken && location.hash && popitryWorkspaceForHash(location.hash) !== "overview" ? <Text size="small" className="text-ui-fg-subtle">Seçtiğin bölüme geçmek için önce mevcut Popitry hesabını bağla.</Text> : null}
       <WorkspacePane id="overview" active={activeWorkspace}>
       <div className="flex flex-col gap-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div id="overview" className="flex flex-col gap-y-1">
-            <Heading level="h2">Gerçek mağaza verileri</Heading>
-            <Text size="small" className="text-ui-fg-subtle">
-              Kaynak: popitry-production · Supabase · 60 saniyede bir yenilenir.
-            </Text>
-          </div>
-          {adminToken ? <Badge color="green">Yönetici bağlantısı aktif</Badge> : <Badge color="grey">Bağlantı bekleniyor</Badge>}
+        <div id="overview" className="flex items-center justify-between gap-2">
+          <Text size="xsmall" className="text-ui-fg-subtle">Canlı mağaza özeti · 60 sn yenileme</Text>
         </div>
 
         {!adminToken ? (
@@ -2423,23 +2413,26 @@ const PopitryControlCenterPage = () => {
           </Container>
         ) : (
           <>
-            <Container className="flex flex-col gap-3">
-              <Heading level="h2">Bugün ne yapmak istiyorsun?</Heading>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
-                {[["#web-widget-editor","Ana sayfayı düzenle","Widget ve vitrin"],["#products","Ürünleri yönet","Katalog ve stok"],["#orders","Siparişleri aç","Bekleyen işlemler"],["#sellers","Satıcıları yönet","Başvurular ve hesaplar"]].map(([hash,label,description]) => <Link key={hash} to={{ hash }} className="flex min-w-0 flex-col gap-1 rounded-lg border p-3 hover:bg-ui-bg-subtle"><Text weight="plus" size="small">{label}</Text><Text size="xsmall" className="text-ui-fg-subtle">{description}</Text></Link>)}
+            <div aria-label="Öncelikli mağaza göstergeleri" className="grid grid-cols-2 overflow-hidden rounded-xl border bg-ui-bg-base lg:grid-cols-4">
+              {[["#orders","Bekleyen sipariş",formatNumber(stats?.pendingOrders)],["#products","Düşük stok",formatNumber(stats?.lowStockProducts)],["#finance","Ödenmiş satış",formatMoney(stats?.totalRevenue)],["#stores","Satıcı mağazaları",formatNumber(stats?.totalStores)]].map(([hash,label,value],index) => <Link key={hash} to={{ hash }} className={"flex min-w-0 flex-col gap-1 p-4 hover:bg-ui-bg-subtle " + (index % 2 === 0 ? "border-r " : "") + (index < 2 ? "border-b lg:border-b-0 " : "") + (index === 1 ? "lg:border-r " : "")}>
+                <Text size="small" className="text-ui-fg-subtle">{label}</Text>
+                {dashboardLoading ? <Skeleton className="h-7 w-16" /> : <span className="break-words text-xl font-semibold tabular-nums text-ui-fg-base">{dashboardError ? "—" : value}</span>}
+                <Text size="xsmall" className="text-ui-fg-interactive">Aç ›</Text>
+              </Link>)}
+            </div>
+            <Container className="flex flex-col gap-2">
+              <Heading level="h2">Hızlı işlemler</Heading>
+              <div className="divide-y">
+                {[["#web-widget-editor","Ana sayfayı düzenle"],["#products","Ürün ekle veya düzenle"],["#sellers","Satıcı başvurularını yönet"]].map(([hash,label]) => <Link key={hash} to={{ hash }} className="flex items-center justify-between py-3 text-sm font-medium hover:text-ui-fg-interactive"><span>{label}</span><span aria-hidden="true" className="text-ui-fg-muted">›</span></Link>)}
               </div>
             </Container>
-            <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-              <StatCard label="Ürün" value={formatNumber(stats?.totalProducts)} loading={dashboardLoading} />
-              <StatCard label="Sipariş" value={formatNumber(stats?.totalOrders)} loading={dashboardLoading} />
-              <StatCard label="Müşteri" value={formatNumber(stats?.totalCustomers)} loading={dashboardLoading} />
-              <StatCard label="Satıcı mağazası" value={formatNumber(stats?.totalStores)} loading={dashboardLoading} />
-              <StatCard label="Ödenmiş satış cirosu" value={formatMoney(stats?.totalRevenue)} loading={dashboardLoading} hint="TRY" />
-              <StatCard label="Bekleyen sipariş" value={formatNumber(stats?.pendingOrders)} loading={dashboardLoading} />
-              <StatCard label="Düşük stoklu ürün" value={formatNumber(stats?.lowStockProducts)} loading={dashboardLoading} />
-              <StatCard label="Kayıtlı kullanıcı" value={formatNumber(stats?.totalUsers)} loading={dashboardLoading} />
-            </div>
-            <details className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">Son 30 gün satış analitiği</summary><div className="mt-3">
+            <details className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">Tüm sayılar ve satış raporu</summary><div className="mt-3">
+              <div className="mb-3 grid grid-cols-2 gap-2 md:grid-cols-4">
+                <StatCard label="Ürün" value={formatNumber(stats?.totalProducts)} loading={dashboardLoading} />
+                <StatCard label="Sipariş" value={formatNumber(stats?.totalOrders)} loading={dashboardLoading} />
+                <StatCard label="Müşteri" value={formatNumber(stats?.totalCustomers)} loading={dashboardLoading} />
+                <StatCard label="Kayıtlı kullanıcı" value={formatNumber(stats?.totalUsers)} loading={dashboardLoading} />
+              </div>
             <Container className="flex flex-col gap-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex flex-col gap-y-1">
@@ -2483,10 +2476,7 @@ const PopitryControlCenterPage = () => {
                 </Button>
               </Container>
             ) : null}
-            <div className="flex flex-wrap gap-2">
-              <Button size="small" variant="secondary" onClick={() => refetchDashboard()} isLoading={dashboardFetching}>Canlı veriyi yenile</Button>
-              <Button size="small" variant="danger" onClick={closeEditorSession} isLoading={revokeBusy}>Popitry bağlantısını kapat</Button>
-            </div>
+
           </>
         )}
         {twoFactorToken ? (
@@ -2511,33 +2501,6 @@ const PopitryControlCenterPage = () => {
         ) : null}
         {ssoError ? <Text size="small" className="text-ui-fg-error">{ssoError}</Text> : null}
       </div>
-<details className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">Arşiv / test ve teknik bağlantı ayrıntıları</summary>      <Container className="flex flex-col gap-2">
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={includeArchive} onChange={(event) => setIncludeArchive(event.target.checked)} />
-          Arşiv ve test kayıtlarını göster
-        </label>
-        <Text size="xsmall" className="text-ui-fg-muted">Varsayılan listede arşivlenmiş, taslak ve API tarafından test olarak işaretlenen kayıtlar gizlenir. Test kayıtları salt okunur; gerçek arşiv kayıtları yönetilebilir. Toplamlar API'nin tüm kayıtlarını kapsar.</Text>
-      </Container>
-      <div className="grid grid-cols-1 gap-3 xl:grid-cols-1">
-        <Container className="flex flex-col gap-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-col gap-y-1">
-              <Heading level="h2">Popitry yönetim bağlantısı</Heading>
-              <Text size="small" className="text-ui-fg-subtle">Render · mevcut yönetim sunucusu · teknik ayrıntı</Text>
-            </div>
-            {mercuryHealthLoading ? <Badge color="grey">Kontrol ediliyor</Badge>
-              : mercuryHealthError ? <Badge color="red">Bağlantı sorunu</Badge>
-              : <Badge color="green">Çalışıyor</Badge>}
-          </div>
-          <Text size="small" className="text-ui-fg-subtle">
-            {mercuryHealthLoading ? "Mercury API kontrol ediliyor…"
-              : mercuryHealthError ? "Mercury API /health yanıt vermedi."
-              : `${mercuryHealth?.service || "Mercury API"} · ${mercuryHealth?.status || "ok"} · ${formatDate(mercuryHealth?.timestamp)}`}
-          </Text>
-          <div><Button size="small" variant="secondary" onClick={() => refetchMercuryHealth()} isLoading={mercuryHealthFetching}>Tekrar kontrol et</Button></div>
-        </Container>
-
-      </div></details>
       </WorkspacePane>
       <WorkspacePane id="site" active={activeWorkspace}>
         <TaskNav workspace="site" active={activeTask} />
@@ -2935,19 +2898,18 @@ const PopitryControlCenterPage = () => {
       </TaskPane>
       </WorkspacePane>
       <WorkspacePane id="catalog" active={activeWorkspace}>
-<div className="flex flex-wrap items-center gap-2 rounded-lg border p-3"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={includeArchive} onChange={event => setIncludeArchive(event.target.checked)} />Arşiv ve test kayıtlarını göster</label><Text size="xsmall" className="text-ui-fg-muted">Test kayıtları salt okunur.</Text></div>
+<details className="rounded-md border px-3 py-2"><summary className="cursor-pointer text-sm font-medium">Filtreler</summary><div className="mt-2 flex flex-wrap items-center gap-2"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={includeArchive} onChange={event => setIncludeArchive(event.target.checked)} />Arşiv ve test kayıtlarını göster</label><Text size="xsmall" className="text-ui-fg-muted">Test kayıtları salt okunur.</Text></div></details>
         <TaskNav workspace="catalog" active={activeTask} />
       <TaskPane id="sellers" active={activeTask}>
       <Container className="flex flex-col gap-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div id="sellers" className="flex flex-col gap-y-1">
             <Heading level="h2">Kullanıcı ve satıcı hesapları</Heading>
-            <Text size="small" className="text-ui-fg-subtle">Gerçek kullanıcı hesaplarını ve satıcı başvurularını yönet.</Text>
+            <Text size="small" className="text-ui-fg-subtle">Başvurular ve gerçek hesaplar.</Text>
           </div>
           <Button size="small" variant="secondary" onClick={() => refetchLiveUsers()}>Yenile</Button>
         </div>
-        <div className="rounded-lg border p-3 flex flex-col gap-y-2">
-          <Text size="small" weight="plus">Yeni satıcı hesabı oluştur</Text>
+        <details className="rounded-md border p-3"><summary className="cursor-pointer text-sm font-medium">Yeni satıcı ve mağaza oluştur</summary><div className="mt-3 flex flex-col gap-y-2">
           <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
             <input value={sellerName} onChange={(event) => setSellerName(event.target.value)} maxLength={120} placeholder="Mağaza adı" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
             <input value={sellerOwnerName} onChange={(event) => setSellerOwnerName(event.target.value)} maxLength={120} placeholder="Mağaza yetkilisinin adı" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
@@ -2971,7 +2933,7 @@ const PopitryControlCenterPage = () => {
             </div>
             <Text size="xsmall" className="text-ui-fg-muted">Parola tekrar gösterilmez; satıcıya güvenli kanaldan ilet ve ilk girişte değiştirmesini iste.</Text>
           </div> : null}
-        </div>
+        </div></details>
         <div className="flex flex-wrap gap-2">
           <input value={userSearch} onChange={(event) => setUserSearch(event.target.value)} maxLength={100} placeholder="Ad veya e-posta ara" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 min-w-[220px] flex-1 rounded-md border px-3 outline-none" />
           <select value={userRoleFilter} onChange={(event) => setUserRoleFilter(event.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3">
@@ -3104,7 +3066,7 @@ const PopitryControlCenterPage = () => {
           <div id="products" className="flex flex-col gap-y-1">
             <Heading level="h2">Canlı ürün kataloğu</Heading>
             <Text size="small" className="text-ui-fg-subtle">
-              Bu liste doğrudan Popitry üretim Supabase kataloğundan okunur. Yeni ürün ekleme, güncelleme ve arşivleme işlemleri aynı canlı veriye yazılır.
+              Ürün, fiyat ve stok bilgileri canlı katalogdan gelir.
             </Text>
           </div>
           <Button size="small" onClick={() => openProductForm()}>Yeni ürün ekle</Button>
@@ -3327,7 +3289,7 @@ const PopitryControlCenterPage = () => {
       </TaskPane>
       </WorkspacePane>
       <WorkspacePane id="orders" active={activeWorkspace}>
-<div className="flex flex-wrap items-center gap-2 rounded-lg border p-3"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={includeArchive} onChange={event => setIncludeArchive(event.target.checked)} />Arşiv ve test kayıtlarını göster</label><Text size="xsmall" className="text-ui-fg-muted">Test kayıtları salt okunur.</Text></div>
+<details className="rounded-md border px-3 py-2"><summary className="cursor-pointer text-sm font-medium">Filtreler</summary><div className="mt-2 flex flex-wrap items-center gap-2"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={includeArchive} onChange={event => setIncludeArchive(event.target.checked)} />Arşiv ve test kayıtlarını göster</label><Text size="xsmall" className="text-ui-fg-muted">Test kayıtları salt okunur.</Text></div></details>
         <TaskNav workspace="orders" active={activeTask} />
       <TaskPane id="orders" active={activeTask}>
       <div className="flex flex-col gap-y-3">
@@ -3335,14 +3297,14 @@ const PopitryControlCenterPage = () => {
           <div id="orders" className="flex flex-col gap-y-1">
             <Heading level="h2">Canlı siparişler</Heading>
             <Text size="small" className="text-ui-fg-subtle">
-              Popitry üretim siparişleri. Kargoya verme işlemi taşıyıcı ve takip numarası olmadan kabul edilmez.
+              Kargoya vermek için taşıyıcı ve takip numarası gerekir.
             </Text>
           </div>
           <Button size="small" variant="secondary" onClick={() => refetchLiveOrders()}>Yenile</Button>
         </div>
         {liveOrdersError ? <Text size="small" className="text-ui-fg-error">Popitry sipariş API'si yanıt vermedi.</Text> : null}
         <div className="rounded-lg border p-3 flex flex-col gap-y-3">
-          <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+          <div hidden={!displayedOrders.length || liveOrdersError} className={!displayedOrders.length || liveOrdersError ? "hidden" : "grid grid-cols-1 gap-2 md:grid-cols-2"}>
             <input value={orderCarrier} onChange={(event) => setOrderCarrier(event.target.value)} maxLength={120} placeholder="Kargo firması (kargoya verirken)" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
             <input value={orderTracking} onChange={(event) => setOrderTracking(event.target.value)} maxLength={120} placeholder="Takip numarası (kargoya verirken)" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
           </div>
@@ -3496,7 +3458,7 @@ const PopitryControlCenterPage = () => {
       </TaskPane>
       </WorkspacePane>
       <WorkspacePane id="system" active={activeWorkspace}>
-<Heading level="h2"><span id="system">Sistem ve güvenlik</span></Heading>
+<span id="system" className="sr-only">Sistem ve güvenlik</span>
         <TaskNav workspace="system" active={activeTask} />
       <TaskPane id="security" active={activeTask}>
 <div id="security" className="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-2">
@@ -3537,6 +3499,47 @@ const PopitryControlCenterPage = () => {
             {staffActionMessage ? <Text size="xsmall" className="text-ui-fg-subtle">{staffActionMessage}</Text> : null}
           </Container>
         </div>
+<details id="connection-details" className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">Gelişmiş bağlantılar ve kayıtlar</summary>      <div className="mt-2 flex flex-wrap items-center gap-2" aria-label="Bağlantı durumu">
+        {mercuryHealthLoading || mercuryHealthFetching ? <Badge color="grey">Yönetim API kontrol ediliyor</Badge>
+          : mercuryHealthError || !mercuryHealth ? <Badge color="red">Yönetim API doğrulanamadı</Badge>
+          : <Badge color="green">Yönetim API yanıt verdi</Badge>}
+        {!adminToken ? <Badge color="grey">Popitry hesabını bağla</Badge>
+          : dashboardLoading ? <Badge color="grey">Üretim verisi okunuyor</Badge>
+          : dashboardError || !stats ? <Badge color="red">Üretim verisi doğrulanamadı</Badge>
+          : <Badge color="green">Üretim veri yanıtı alındı</Badge>}
+      </div>
+      <Container className="flex flex-col gap-2">
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={includeArchive} onChange={(event) => setIncludeArchive(event.target.checked)} />
+          Arşiv ve test kayıtlarını göster
+        </label>
+        <Text size="xsmall" className="text-ui-fg-muted">Varsayılan listede arşivlenmiş, taslak ve API tarafından test olarak işaretlenen kayıtlar gizlenir. Test kayıtları salt okunur; gerçek arşiv kayıtları yönetilebilir. Toplamlar API'nin tüm kayıtlarını kapsar.</Text>
+      </Container>
+      <div className="grid grid-cols-1 gap-3 xl:grid-cols-1">
+        <Container className="flex flex-col gap-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-col gap-y-1">
+              <Heading level="h2">Popitry yönetim bağlantısı</Heading>
+              <Text size="small" className="text-ui-fg-subtle">Render · mevcut yönetim sunucusu · teknik ayrıntı</Text>
+            </div>
+            {mercuryHealthLoading ? <Badge color="grey">Kontrol ediliyor</Badge>
+              : mercuryHealthError ? <Badge color="red">Bağlantı sorunu</Badge>
+              : <Badge color="green">Çalışıyor</Badge>}
+          </div>
+          <Text size="small" className="text-ui-fg-subtle">
+            {mercuryHealthLoading ? "Mercury API kontrol ediliyor…"
+              : mercuryHealthError ? "Mercury API /health yanıt vermedi."
+              : `${mercuryHealth?.service || "Mercury API"} · ${mercuryHealth?.status || "ok"} · ${formatDate(mercuryHealth?.timestamp)}`}
+          </Text>
+          <div><Button size="small" variant="secondary" onClick={() => refetchMercuryHealth()} isLoading={mercuryHealthFetching}>Tekrar kontrol et</Button></div>
+        </Container>
+
+      </div>
+      {adminToken ?             <div className="flex flex-wrap gap-2">
+              <Button size="small" variant="secondary" onClick={() => refetchDashboard()} isLoading={dashboardFetching}>Canlı veriyi yenile</Button>
+              <Button size="small" variant="danger" onClick={closeEditorSession} isLoading={revokeBusy}>Popitry bağlantısını kapat</Button>
+            </div> : null}
+      </details>
       </TaskPane>
       <TaskPane id="notifications" active={activeTask}>
       <Container id="notifications" className="flex flex-col gap-y-3">

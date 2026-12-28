@@ -220,6 +220,8 @@ type LiveProduct = {
   store_id?: string
   category?: string
   isDemo?: boolean
+  sellerRevision?: string | null
+  updatedAt?: string | null
 }
 
 type LiveCategory = {
@@ -601,6 +603,8 @@ const PopitryControlCenterPage = () => {
   const [staffBusyId, setStaffBusyId] = useState("")
   const [productDialogOpen, setProductDialogOpen] = useState(false)
   const [productEditId, setProductEditId] = useState("")
+  const [productEditRevision,setProductEditRevision]=useState<string|null>(null)
+  const [productEditUpdatedAt,setProductEditUpdatedAt]=useState<string|null>(null)
   const [productName, setProductName] = useState("")
   const [productSku, setProductSku] = useState("")
   const [productDescription, setProductDescription] = useState("")
@@ -737,7 +741,7 @@ const PopitryControlCenterPage = () => {
 
   // Use only the current existing Mercury session; a delayed response must
   // not clear a different session or trigger a subsequent publication.
-  async function plusAdminRequest(session: string, endpoint: string, method: "GET" | "POST" | "PUT", body?: unknown): Promise<unknown> {
+  async function plusAdminRequest(session: string, endpoint: string, method: "GET" | "POST" | "PUT" | "DELETE", body?: unknown): Promise<unknown> {
     const current = () => plusTokenRef.current === session && getPopitryAdminToken() === session
     if (!current()) throw new Error("Yönetici oturumu değişti.")
     const response = await fetch(ADMINIUM_FUNCTION_URL + endpoint, {
@@ -1661,6 +1665,8 @@ const PopitryControlCenterPage = () => {
 
   const resetProductForm = () => {
     setProductEditId("")
+    setProductEditRevision(null)
+    setProductEditUpdatedAt(null)
     setProductName("")
     setProductSku("")
     setProductDescription("")
@@ -1679,6 +1685,8 @@ const PopitryControlCenterPage = () => {
     resetProductForm()
     if (product) {
       setProductEditId(product._id || product.id || "")
+      setProductEditRevision(product.sellerRevision??null)
+      setProductEditUpdatedAt(product.updatedAt??null)
       setProductName(product.name || "")
       setProductSku(product.sku || "")
       setProductDescription(product.description || "")
@@ -1733,6 +1741,9 @@ const PopitryControlCenterPage = () => {
     uploadMediaAsset(file, setProductImageUrl, setMediaMessage, "ürüne")
 
   const saveLiveProduct = async () => {
+    const session=adminToken
+    if(!session)return
+    if(productEditId&&(!productEditRevision||!productEditUpdatedAt)){setProductMessage("Ürünün güncel revizyonu doğrulanamadı; listeyi yenileyin.");return}
     const price = Number(productPrice)
     const stock = Number(productStock)
     const salePrice = productSalePrice.trim() === "" ? null : Number(productSalePrice)
@@ -1757,20 +1768,29 @@ const PopitryControlCenterPage = () => {
         sku: productSku.trim(),
         description: productDescription.trim(),
         category_id: productCategoryId || null,
-        store_id: productStoreId || null,
-        seller_id: selectedStore?.owner_id || null,
+        ...(productEditId?{expectedRevision:productEditRevision,expectedAt:productEditUpdatedAt}: {store_id:productStoreId||null,seller_id:selectedStore?.owner_id||null}),
         price,
         sale_price: salePrice,
         stock_available: stock,
         status: productStatus,
         image_url: productImageUrl.trim(),
       }
-      await adminRequest(
+      const response=await plusAdminRequest(session,
         productEditId ? "/api/products/" + encodeURIComponent(productEditId) : "/api/products",
         productEditId ? "PUT" : "POST",
         payload,
       )
-      setProductMessage(productEditId ? "Ürün canlı Popitry kataloğunda güncellendi." : "Ürün canlı Popitry kataloğuna eklendi.")
+      if(productEditId){
+        const value=response as {success?:boolean;operation?:string;data?:LiveProduct;sellerRevision?:string;updatedAt?:string}
+        if(value.success!==true||value.operation!=="update"||value.data?.id!==productEditId||typeof value.sellerRevision!=="string"||
+          !/^\d+$/.test(value.sellerRevision)||BigInt(value.sellerRevision)<=BigInt(productEditRevision!)||value.updatedAt===productEditUpdatedAt||
+          !value.updatedAt||value.data.name!==payload.name||Number(value.data.stock_available??value.data.stock)!==stock||Number(value.data.price)!==price||value.data.status!==productStatus)
+          throw new Error("Kaydedilen ürün sonucu doğrulanamadı; listeyi yenileyin.")
+      }else{
+        const value=response as {data?:LiveProduct}
+        if(!value.data?.id||value.data.name!==payload.name)throw new Error("Yeni ürün sonucu doğrulanamadı.")
+      }
+      setProductMessage(productEditId ? "Ürünün kaydedilmiş güncel durumu doğrulandı." : "Ürün Popitry kataloğuna eklendi.")
       setProductDialogOpen(false)
       await Promise.all([refetchLiveProducts(), refetchLiveStores(), refetchDashboard(), refetchSalesAnalytics()])
     } catch (error) {
@@ -1782,11 +1802,14 @@ const PopitryControlCenterPage = () => {
 
   const archiveLiveProduct = async (product: LiveProduct) => {
     if (!mayManageRecord(product)) return
-    const id = product._id || product.id || ""
-    if (!id || !window.confirm(`"${product.name}" ürününü arşivlemek istiyor musun? Ürün silinmez, mağazada pasifleştirilir.`)) return
+    const session=adminToken,id = product._id || product.id || ""
+    if (!session||!id||!product.sellerRevision||!product.updatedAt){setProductMessage("Güncel ürün revizyonu doğrulanamadı; listeyi yenileyin.");return}
+    if (!window.confirm(`"${product.name}" ürününü arşivlemek istiyor musun? Ürün silinmez, mağazada pasifleştirilir.`)) return
     setProductMessage("")
     try {
-      await adminRequest("/api/products/" + encodeURIComponent(id), "DELETE")
+      const response=await plusAdminRequest(session,"/api/products/" + encodeURIComponent(id), "DELETE",{expectedRevision:product.sellerRevision,expectedAt:product.updatedAt}) as {success?:boolean;operation?:string;data?:LiveProduct;sellerRevision?:string}
+      if(response.success!==true||response.operation!=="archive"||response.data?.id!==id||response.data.status!=="inactive"||!response.sellerRevision||
+        !/^\d+$/.test(response.sellerRevision)||BigInt(response.sellerRevision)<=BigInt(product.sellerRevision))throw new Error("Arşivlenen ürün doğrulanamadı.")
       setProductMessage("Ürün güvenli şekilde arşivlendi.")
       await refetchLiveProducts()
     } catch (error) {
@@ -3022,7 +3045,7 @@ const PopitryControlCenterPage = () => {
               </div>
               <div className="flex flex-col gap-y-1">
                 <Text size="small" weight="plus">Mağaza / satıcı</Text>
-                <select value={productStoreId} onChange={(event) => setProductStoreId(event.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none">
+                <select disabled={Boolean(productEditId)} value={productStoreId} onChange={(event) => setProductStoreId(event.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none">
                   <option value="">Mağaza seç</option>
                   {selectableStores.map((store) => <option key={store._id || store.id} value={store._id || store.id}>{store.name} · {store.status || "durum yok"}</option>)}
                 </select>

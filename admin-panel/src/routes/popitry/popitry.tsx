@@ -7,6 +7,7 @@ import { readMercuryHealth } from "../../lib/mercury-health"
 import { readFinanceSnapshot, formatExactFinanceAmount } from "../../lib/popitry-finance-summary"
 import { readDashboardSnapshot, readAnalyticsSnapshot } from "../../lib/popitry-admin-metrics"
 import { PopitryFinanceRecords } from "../../components/popitry-finance-records"
+import { readSecurityOverview, readStaffOverview, readStaffPreview } from "../../lib/popitry-security-overview"
 import { visibleRecords, mayManageRecord } from "../../lib/production-records"
 import { layoutPayload, moveWidget, readWidgetLayout } from "../../lib/popitry-web-widget-layout"
 import { getPlusWidgetOrder, loadPlusWidgetLayout, publishPlusWidgetOrder, readPublishedPlusLayout } from "../../lib/popitry-plus-layout"
@@ -129,15 +130,6 @@ type UiThemeSettings = {
   darkMode: boolean
 }
 
-type SecurityStatsResponse = {
-  data: {
-    totalAuditLogs: number
-    blockedIpCount: number
-    activeSessions: number
-    securityEvents: number
-  }
-}
-
 type IntegrationInfo = {
   integration_key: string
   name: string
@@ -164,13 +156,7 @@ type StaffMember = {
   status: string
   is_active: boolean
   is_banned: boolean
-}
-
-type StaffResponse = {
-  success: boolean
-  data: StaffMember[]
-  pagination: { total: number; page: number; limit: number; totalPages: number }
-  roleCounts: Record<string, number>
+  effectiveActive: boolean
 }
 
 type AutomationInfo = {
@@ -936,7 +922,11 @@ const PopitryControlCenterPage = () => {
   } = useQuery({
     queryKey: ["popitry-control-center", "security", adminToken],
     enabled: Boolean(adminToken),
-    queryFn: () => adminRequest<SecurityStatsResponse>("/api/security/stats"),
+    queryFn: async () => {
+      const session=adminToken
+      if (!session) throw new Error("Yönetici oturumu gerekli.")
+      return readSecurityOverview(await plusAdminRequest(session, "/api/security/stats", "GET"))
+    },
     staleTime: 30_000,
     refetchInterval: 60_000,
     retry: 1,
@@ -999,7 +989,29 @@ const PopitryControlCenterPage = () => {
   } = useQuery({
     queryKey: ["popitry-control-center", "team", adminToken],
     enabled: Boolean(adminToken),
-    queryFn: () => adminRequest<StaffResponse>("/api/admin-v2/staff?limit=100"),
+    queryFn: async () => {
+      const session=adminToken
+      if (!session) throw new Error("Yönetici oturumu gerekli.")
+      return readStaffPreview(await plusAdminRequest(session, "/api/admin-v2/staff?limit=100", "GET"))
+    },
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+    retry: 1,
+  })
+
+  const {
+    data: staffOverview,
+    isPending: staffOverviewLoading,
+    isError: staffOverviewError,
+    refetch: refetchStaffOverview,
+  } = useQuery({
+    queryKey: ["popitry-control-center", "team-overview", adminToken],
+    enabled: Boolean(adminToken),
+    queryFn: async () => {
+      const session=adminToken
+      if (!session) throw new Error("Yönetici oturumu gerekli.")
+      return readStaffOverview(await plusAdminRequest(session, "/api/admin-v2/staff/summary", "GET"))
+    },
     staleTime: 30_000,
     refetchInterval: 60_000,
     retry: 1,
@@ -1643,6 +1655,7 @@ const PopitryControlCenterPage = () => {
       refetchIntegrations(),
       refetchAutomations(),
       refetchTeam(),
+      refetchStaffOverview(),
       refetchLiveProducts(),
       refetchLiveOrders(),
       refetchLiveCategories(),
@@ -2376,11 +2389,12 @@ const PopitryControlCenterPage = () => {
   }
 
   const toggleStaff = async (member: StaffMember) => {
+    if (member.is_banned || !["active","inactive","frozen"].includes(member.status)) { setStaffActionMessage("Bu hesabın güvenlik durumunu ekip önizlemesinden değiştiremezsin."); return }
     if (member.id === team?.data?.find((item) => item.role === "super_admin")?.id && team?.data?.length === 1) {
       setStaffActionMessage("Son süper yönetici hesabı dondurulamaz.")
       return
     }
-    if (!window.confirm(`${member.name || member.email} hesabını ${member.is_active === false ? "yeniden etkinleştirmek" : "dondurmak"} istiyor musun?`)) return
+    if (!window.confirm(`${member.name || member.email} hesabını ${!member.effectiveActive ? "yeniden etkinleştirmek" : "dondurmak"} istiyor musun?`)) return
     setStaffBusyId(member.id)
     setStaffActionMessage("")
     try {
@@ -2388,8 +2402,8 @@ const PopitryControlCenterPage = () => {
         `/api/admin-v2/staff/${encodeURIComponent(member.id)}/toggle-active`,
         "POST",
       )
-      setStaffActionMessage(result.message || "Personel durumu güncellendi.")
-      await refetchTeam()
+      setStaffActionMessage(result.message || "Personel yanıtı geldi; güncel durum yeniden okunuyor.")
+      await Promise.all([refetchTeam(),refetchStaffOverview()])
     } catch (error) {
       setStaffActionMessage(error instanceof Error ? error.message : "Personel durumu güncellenemedi.")
     } finally {
@@ -3585,20 +3599,28 @@ const PopitryControlCenterPage = () => {
           <Container className="flex flex-col gap-y-2">
             <Heading level="h2">Güvenlik merkezi</Heading>
             {securityError ? <Text size="small" className="text-ui-fg-error">Güvenlik verileri alınamadı.</Text> : null}
-            <StatCard label="Aktif yönetici oturumu" value={formatNumber(securityStats?.data.activeSessions)} loading={securityLoading} />
-            <StatCard label="Denetim kaydı" value={formatNumber(securityStats?.data.totalAuditLogs)} loading={securityLoading} />
-            <StatCard label="Engellenen IP" value={formatNumber(securityStats?.data.blockedIpCount)} loading={securityLoading} />
-            <StatCard label="Geçici engelli giriş" value={formatNumber(securityStats?.data.securityEvents)} loading={securityLoading} />
+            <StatCard label="Aktif yönetici oturumu" value={!securityError && securityStats ? formatNumber(securityStats.activeSessions) : "Doğrulanamadı"} loading={securityLoading} />
+            <StatCard label="Denetim kaydı" value={!securityError && securityStats ? formatNumber(securityStats.totalAuditLogs) : "Doğrulanamadı"} loading={securityLoading} />
+            <StatCard label="Engellenen IP" value={!securityError && securityStats ? formatNumber(securityStats.blockedIpCount) : "Doğrulanamadı"} loading={securityLoading} />
+            <StatCard label="Aktif giriş kilidi penceresi" value={!securityError && securityStats ? formatNumber(securityStats.securityEvents) : "Doğrulanamadı"} loading={securityLoading} />
+            {!securityError && securityStats ? <>
+              <StatCard label="Süresi geçen engel işareti" value={formatNumber(securityStats.expiredBlockCount)} loading={false} />
+              <StatCard label="Geçersiz açık oturum kaydı" value={formatNumber(securityStats.unusableUnrevokedSessions)} loading={false} />
+              <Text size="xsmall" className="text-ui-fg-muted">Aktif giriş kilidi, saldırı veya olay sayısı değildir. Veri zamanı: {formatDate(securityStats.asOf)}.</Text>
+            </> : null}
             <Text size="xsmall" className="text-ui-fg-muted">Güvenlik puanı mevcut API tarafından hesaplanmadığı için gösterilmiyor.</Text>
           </Container>
 
           <Container className="flex flex-col gap-y-2">
             <Heading level="h2">Yönetici ve personel</Heading>
             {teamError ? <Text size="small" className="text-ui-fg-error">Ekip listesi alınamadı.</Text> : null}
-            <StatCard label="Toplam yönetici/personel" value={formatNumber(team?.pagination.total)} loading={teamLoading} />
-            <StatCard label="Aktif personel" value={formatNumber(team?.data.filter((item) => item.is_active !== false && !item.is_banned).length)} loading={teamLoading} />
+            <StatCard label="Toplam yönetici/personel" value={!staffOverviewError&&staffOverview ? formatNumber(staffOverview.totalStaff) : "Doğrulanamadı"} loading={staffOverviewLoading} />
+            <StatCard label="Aktif personel" value={!staffOverviewError&&staffOverview ? formatNumber(staffOverview.activeStaff) : "Doğrulanamadı"} loading={staffOverviewLoading} />
+            {!staffOverviewError&&staffOverview ? <Text size="xsmall" className="text-ui-fg-muted">Etkin olmayan: {formatNumber(staffOverview.inactiveStaff)} · Yasaklı: {formatNumber(staffOverview.bannedStaff)} · {formatDate(staffOverview.asOf)}</Text> : null}
+            {staffOverviewError ? <Text size="small" className="text-ui-fg-error">Tam ekip sayıları doğrulanamadı.</Text> : null}
+            <Text size="xsmall" className="text-ui-fg-subtle">Son 5 ekip kaydı (önizleme)</Text>
             <div className="flex flex-col gap-y-2">
-              {team?.data.slice(0, 5).map((member) => (
+              {!teamError && !teamLoading && team?.data.slice(0, 5).map((member) => (
                 <div key={member.id} className="flex items-center justify-between gap-2 border-b pb-2">
                   <div className="flex min-w-0 flex-col">
                     <Text size="small" weight="plus">{member.name || member.email}</Text>
@@ -3607,11 +3629,11 @@ const PopitryControlCenterPage = () => {
                   <Button
                     size="small"
                     variant="secondary"
-                    disabled={member.id === team?.data?.find((item) => item.role === "super_admin")?.id || staffBusyId === member.id}
+                    disabled={member.role === "super_admin" || member.is_banned || !["active","inactive","frozen"].includes(member.status) || staffBusyId === member.id}
                     isLoading={staffBusyId === member.id}
                     onClick={() => toggleStaff(member)}
                   >
-                    {member.is_active === false ? "Aç" : "Dondur"}
+                    {!member.effectiveActive ? "Aç" : "Dondur"}
                   </Button>
                 </div>
               ))}

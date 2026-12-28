@@ -9,6 +9,7 @@ import {
   Outlet,
   UIMatch,
   useMatches,
+  useLocation,
   useNavigation,
 } from "react-router-dom"
 
@@ -91,12 +92,15 @@ const Gutter = ({ children }: PropsWithChildren) => {
 }
 
 const Breadcrumbs = () => {
+  const location = useLocation()
   const matches = useMatches() as unknown as UIMatch<
     unknown,
     {
       breadcrumb?: (match?: UIMatch) => string | ReactNode
     }
   >[]
+
+  if (location.pathname === "/popitry" || location.pathname === "/popitry/") return <span className="text-sm font-medium text-ui-fg-base">Popitry</span>
 
   const crumbs = matches
     .filter((match) => match.handle?.breadcrumb)
@@ -173,20 +177,22 @@ const ToggleSidebar = () => {
     <div>
       <IconButton
         className="hidden lg:flex"
+        aria-label="Menü"
         variant="transparent"
         onClick={() => toggle("desktop")}
         size="small"
       >
         <SidebarLeft className="text-ui-fg-muted rtl:rotate-180" />
       </IconButton>
-      <IconButton
-        className="hidden max-lg:flex"
-        variant="transparent"
+      <button
+        type="button"
+        className="text-ui-fg-base hidden items-center gap-1 rounded-md px-2 py-1 text-xs font-medium hover:bg-ui-bg-subtle focus-visible:shadow-borders-focus max-lg:flex"
+        aria-label="Menü"
         onClick={() => toggle("mobile")}
-        size="small"
       >
         <SidebarLeft className="text-ui-fg-muted rtl:rotate-180" />
-      </IconButton>
+        Menü
+      </button>
     </div>
   )
 }

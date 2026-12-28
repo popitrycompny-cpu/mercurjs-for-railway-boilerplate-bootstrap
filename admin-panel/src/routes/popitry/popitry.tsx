@@ -2387,7 +2387,7 @@ const PopitryControlCenterPage = () => {
           <Heading level="h1">{POPITRY_WORKSPACES.find(item => item.id === activeWorkspace)?.label || "Genel bakış"}</Heading>
           <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ui-fg-subtle">
             <span className={dashboardError || mercuryHealthError ? "size-2 rounded-full bg-red-500" : adminToken && stats && mercuryHealth && !dashboardLoading && !mercuryHealthLoading && !mercuryHealthFetching ? "size-2 rounded-full bg-emerald-500" : "size-2 rounded-full bg-gray-400"} />
-            <span>{!adminToken ? "Hesabı bağla" : dashboardError || mercuryHealthError ? "Genel bağlantıyı kontrol et" : dashboardLoading || mercuryHealthLoading || mercuryHealthFetching ? "Genel bağlantı kontrol ediliyor" : stats && mercuryHealth ? "Genel veri ve yönetim yanıt verdi" : "Genel bağlantı doğrulanamadı"}</span>
+            <span>{!adminToken ? "Hesabı bağla" : dashboardError || mercuryHealthError ? "Genel bağlantıyı kontrol et" : dashboardLoading || mercuryHealthLoading || mercuryHealthFetching ? "Genel bağlantı kontrol ediliyor" : stats && mercuryHealth ? "Genel bağlantı yanıt verdi" : "Genel bağlantı doğrulanamadı"}</span>
             <Link to={{ hash: "#connection-details" }} className="text-ui-fg-interactive">Ayrıntı</Link>
           </div>
         </div>
@@ -3071,7 +3071,6 @@ const PopitryControlCenterPage = () => {
           </div>
           <Button size="small" onClick={() => openProductForm()}>Yeni ürün ekle</Button>
         </div>
-        {liveProductsError ? <Text size="small" className="text-ui-fg-error">Popitry ürün API'si yanıt vermedi.</Text> : null}
         {liveProductsLoading ? <Skeleton className="h-20 w-full" /> : liveProductsError ? <Text size="small" className="text-ui-fg-error">Kayıtlar alınamadı. Bu bölümdeki verileri yeniden yükle.</Text> : (
           <div className="flex flex-col gap-y-2">
             {displayedProducts.map((product) => (
@@ -3302,7 +3301,6 @@ const PopitryControlCenterPage = () => {
           </div>
           <Button size="small" variant="secondary" onClick={() => refetchLiveOrders()}>Yenile</Button>
         </div>
-        {liveOrdersError ? <Text size="small" className="text-ui-fg-error">Popitry sipariş API'si yanıt vermedi.</Text> : null}
         <div className="rounded-lg border p-3 flex flex-col gap-y-3">
           <div hidden={!displayedOrders.length || liveOrdersError} className={!displayedOrders.length || liveOrdersError ? "hidden" : "grid grid-cols-1 gap-2 md:grid-cols-2"}>
             <input value={orderCarrier} onChange={(event) => setOrderCarrier(event.target.value)} maxLength={120} placeholder="Kargo firması (kargoya verirken)" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />

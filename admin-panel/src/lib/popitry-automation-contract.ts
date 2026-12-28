@@ -1,3 +1,10 @@
+// Current API row/run evidence does not prove atomic dispatch, persistent queue,
+// deduplication, restart recovery or notification delivery. Keep this distinct.
+export const AUTOMATION_DELIVERY_EVIDENCE = {
+  label: "Kalıcı otomasyon teslimatı doğrulanmadı",
+  detail: "Mevcut Commerce/Adminium tetikleyicileri uygulama içi bildirim ve çalışma kaydı oluşturmayı dener. Bu kayıtlar tek başına kayıpsız, tekrar güvenli veya yeniden başlatma sonrası teslimatı kanıtlamaz.",
+} as const
+
 // Exact currently wired automatic events, not hypothetical workflows.
 // Commerce dispatches order.created. Mercury Adminium dispatches the other
 // order status events only when its own order-status endpoint changes status.
@@ -76,7 +83,7 @@ export function describeManualAutomationResult(payload: unknown): string {
       typeof count === "number" && Number.isInteger(count) && count >= 0) {
     return count === 0
       ? "Sunucunun bildirdiği sonuç: alıcı yok; 0 bildirim kaydedildi."
-      : `Sunucunun bildirdiği sonuç: ${count} yönetici bildirimi kaydedildi. Çalışma geçmişini kontrol et.`
+      : `Sunucunun bildirdiği sonuç: ${count} yönetici bildirimi kaydedildi. Çalışma geçmişini kontrol et; kalıcı teslimat doğrulanmadı.`
   }
   if (data.status === "skipped") return "Akış çalıştırılmadı (atlandı)."
   if (data.status === "failed") return "Akış başarısız: " + (typeof data.error === "string" ? data.error : "neden doğrulanamadı.")

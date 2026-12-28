@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { AUTOMATION_TRIGGER_LABELS, automationTriggerLabel, supportsAutomaticNotification, readAutomationRows, readAutomationFlows, readAutomationRuns, summarizeAutomationRegistry, describeManualAutomationResult } from "../src/lib/popitry-automation-contract.ts"
+import { AUTOMATION_DELIVERY_EVIDENCE, AUTOMATION_TRIGGER_LABELS, automationTriggerLabel, supportsAutomaticNotification, readAutomationRows, readAutomationFlows, readAutomationRuns, summarizeAutomationRegistry, describeManualAutomationResult } from "../src/lib/popitry-automation-contract.ts"
 
 test("automatic scope matches real Commerce creation and Mercury Admin status events", () => {
   assert.equal(Object.keys(AUTOMATION_TRIGGER_LABELS).length, 7)
@@ -45,4 +45,12 @@ test("registry and history require actual API record shapes", () => {
   assert.deepEqual(readAutomationFlows({success:true,data:[flow]}), [flow])
   const run={id:"run-fixture",trigger:"order.created",status:"failed",started_at:"2026-12-27T10:00:00Z"}
   assert.deepEqual(readAutomationRuns({success:true,data:[run]}),[run])
+})
+
+test("enabled workflow rows and successful manual records never claim durable delivery",()=>{
+  assert.match(AUTOMATION_DELIVERY_EVIDENCE.label,/doğrulanmadı/)
+  assert.match(AUTOMATION_DELIVERY_EVIDENCE.detail,/yeniden başlatma sonrası teslimatı kanıtlamaz/)
+  const success=describeManualAutomationResult({success:true,data:{status:"success",output:{notifiedAdmins:2}}})
+  assert.match(success,/2 yönetici bildirimi kaydedildi/)
+  assert.match(success,/kalıcı teslimat doğrulanmadı/)
 })

@@ -74,7 +74,8 @@ jobs:
         working-directory: admin-panel
         env:
           VITE_MEDUSA_PROJECT: ../backend
-          VITE_MEDUSA_BACKEND_URL: https://popitry-mercur-api.onrender.com
+          # Validation build uses the same-origin Cloudflare Pages API contract.
+          VITE_MEDUSA_BACKEND_URL: /api
           VITE_MEDUSA_STOREFRONT_URL: https://popitry-customer-web.pages.dev
           VITE_MEDUSA_VENDOR_URL: https://popitry-seller-web.pages.dev
         run: pnpm build
@@ -85,6 +86,12 @@ jobs:
           mkdir -p /tmp/popitry-admin-browser
           npm --prefix /tmp/popitry-admin-browser install --no-save --no-package-lock playwright@1.62.1
           /tmp/popitry-admin-browser/node_modules/.bin/playwright install --with-deps chromium
+      - name: Compile read-only Pages adapter for isolated browser fixture
+        if: github.event_name == 'pull_request'
+        working-directory: admin-panel
+        run: |
+          pnpm exec tsc --strict --target ES2022 --module ES2022 --lib ES2022,DOM --skipLibCheck --outDir /tmp/popitry-release-fixture functions/api/release-status.ts
+          mv /tmp/popitry-release-fixture/release-status.js /tmp/popitry-release-fixture/release-status.mjs
       - name: Built admin responsive workspace browser test (fixture-only, no writes)
         if: github.event_name == 'pull_request'
         timeout-minutes: 5

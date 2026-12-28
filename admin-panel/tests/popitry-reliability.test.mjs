@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { mercuryHealthUrl, readMercuryHealth } from "../src/lib/mercury-health.ts"
+import { MERCURY_LIVENESS_SCOPE, mercuryHealthUrl, readMercuryHealth, validateMercuryLiveness } from "../src/lib/mercury-health.ts"
 import { talkJsAppId } from "../src/lib/talkjs-configuration.ts"
 import { saveSiteSettings, saveThemeSettings, readPublicSiteSettings, formatSaveVerification } from "../src/lib/popitry-settings-save.ts"
 
@@ -14,7 +14,7 @@ test("Pages health uses the existing same-origin API proxy even when the build p
   const payload = await readMercuryHealth(pages, "https://popitry-mercur-api.onrender.com", undefined, async (url, init) => {
     assert.equal(url, pages + "/api/health")
     assert.equal(init.method, "GET")
-    return Response.json({ status: "ok", service: "popitry-mercur-api", timestamp: "2026-12-27T10:00:00Z" })
+    return Response.json({ status: "ok", service: "popitry-mercur-api", timestamp: new Date().toISOString() })
   })
   assert.equal(payload.status, "ok")
 })
@@ -285,4 +285,12 @@ test("COD persisted enabled and max total require independent admin/public verif
   assert.equal(missing.adminReadback,false)
   assert.equal(missing.publicReadback,true)
   assert.match(formatSaveVerification(missing),/tam doğrulanamadı/)
+})
+
+test("process liveness rejects wrong upstream, malformed or stale/future timestamps; not durability",()=>{
+  const now=Date.parse("2026-12-28T13:00:00Z")
+  const valid={status:"ok",service:"popitry-mercur-api",timestamp:new Date(now).toISOString(),arbitrary:"not returned"}
+  assert.deepEqual(validateMercuryLiveness(valid,now),{status:"ok",service:"popitry-mercur-api",timestamp:valid.timestamp})
+  for(const value of [{...valid,service:"wrong-service"},{...valid,timestamp:"invalid"},{...valid,timestamp:new Date(now-180_001).toISOString()},{...valid,timestamp:new Date(now+60_001).toISOString()}]) assert.throws(()=>validateMercuryLiveness(value,now))
+  assert.match(MERCURY_LIVENESS_SCOPE,/kalıcı kuyruk, kilit ve teslimat doğrulanmadı/)
 })

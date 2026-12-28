@@ -23,7 +23,7 @@ const user={id:'fixture-admin',email:'fixture@example.invalid',first_name:'Test'
 const store={id:'fixture-store',name:'Fixture Store',supported_currencies:[],supported_locales:[],default_sales_channel_id:null,default_region_id:null}
 const fixture=(url,method,positive=false)=>{
  const p=url.pathname
- if(p.endsWith('/health'))return [200,{status:'ok',service:'fixture-only',timestamp:'2026-12-28T00:00:00Z'}]
+ if(p.endsWith('/health'))return [200,{status:'ok',service:'popitry-mercur-api',timestamp:new Date().toISOString()}]
  if(p.endsWith('/admin/users/me'))return [200,{user}]
  if(/\/admin\/stores?\b/.test(p))return [200,{store,stores:[store],count:1}]
  if(p.includes('/functions/v1/')){

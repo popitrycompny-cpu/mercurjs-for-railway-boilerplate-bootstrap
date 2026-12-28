@@ -10,14 +10,14 @@ import { ReleaseStatusPanel } from "./release-status-panel"
 
 import { backendUrl, sdk } from "../../lib/client"
 import { describePopiReadiness, requirePopiSave, describePopiTest, requirePopiReply } from "../../lib/popi-ai-readiness"
-import { readMercuryHealth } from "../../lib/mercury-health"
+import { MERCURY_LIVENESS_SCOPE, readMercuryHealth } from "../../lib/mercury-health"
 import { visibleRecords, mayManageRecord } from "../../lib/production-records"
 import { layoutPayload, moveWidget, readWidgetLayout } from "../../lib/popitry-web-widget-layout"
 import { readPublicHeroCatalog } from "../../lib/popitry-hero-products"
 import { appendMerchandiseId, MAX_FEATURED_PRODUCTS, MAX_HOME_CATEGORIES, readPublicHomeCategories } from "../../lib/popitry-home-merchandising"
 import type { MerchandiseOption } from "../../lib/popitry-home-merchandising"
 import { formatSaveVerification, readPublicSiteSettings, saveSiteSettings, saveThemeSettings, verifyPublicBanner } from "../../lib/popitry-settings-save"
-import { AUTOMATION_TRIGGER_LABELS, automationTriggerLabel, supportsAutomaticNotification, readAutomationFlows, readAutomationRuns, summarizeAutomationRegistry, describeManualAutomationResult } from "../../lib/popitry-automation-contract"
+import { AUTOMATION_TRIGGER_LABELS, automationTriggerLabel, supportsAutomaticNotification, readAutomationFlows, readAutomationRuns, summarizeAutomationRegistry, describeManualAutomationResult, AUTOMATION_DELIVERY_EVIDENCE } from "../../lib/popitry-automation-contract"
 import {
   clearPopitryAdminToken,
   getPopitryAdminToken,
@@ -1944,7 +1944,7 @@ const PopitryControlCenterPage = () => {
       setAutomationName("")
       setAutomationTitle("")
       setAutomationBody("")
-      setAutomationMessage("Otomasyon kaydedildi ve etkinleştirildi.")
+      setAutomationMessage("Otomasyon ayarı kaydedildi ve etkin olarak işaretlendi; kalıcı teslimat doğrulanmadı.")
       await refetchAutomations()
     } catch (error) {
       setAutomationMessage(error instanceof Error ? error.message : "Otomasyon kaydedilemedi.")
@@ -1961,7 +1961,7 @@ const PopitryControlCenterPage = () => {
         isActive: !flow.isActive,
       })
       await refetchAutomations()
-      setAutomationMessage(flow.isActive ? "Otomasyon duraklatıldı." : "Otomasyon etkinleştirildi.")
+      setAutomationMessage(flow.isActive ? "Otomasyon duraklatıldı." : "Otomasyon ayarı etkin olarak işaretlendi; kalıcı teslimat doğrulanmadı.")
     } catch (error) {
       setAutomationMessage(error instanceof Error ? error.message : "Otomasyon durumu değiştirilemedi.")
     } finally {
@@ -2389,7 +2389,7 @@ const PopitryControlCenterPage = () => {
           <Heading level="h1">{activeTask === "all-actions" ? "Tüm işlemler" : POPITRY_WORKSPACES.find(item => item.id === activeWorkspace)?.label || "Genel bakış"}</Heading>
           <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ui-fg-subtle">
             <span className={dashboardError || mercuryHealthError ? "size-2 rounded-full bg-red-500" : adminToken && stats && mercuryHealth && !dashboardLoading && !mercuryHealthLoading && !mercuryHealthFetching ? "size-2 rounded-full bg-emerald-500" : "size-2 rounded-full bg-gray-400"} />
-            <span>{!adminToken ? "Hesabı bağla" : dashboardError || mercuryHealthError ? "Genel bağlantıyı kontrol et" : dashboardLoading || mercuryHealthLoading || mercuryHealthFetching ? "Genel bağlantı kontrol ediliyor" : stats && mercuryHealth ? "Genel bağlantı yanıt verdi" : "Genel bağlantı doğrulanamadı"}</span>
+            <span>{!adminToken ? "Hesabı bağla" : dashboardError || mercuryHealthError ? "Genel bağlantıyı kontrol et" : dashboardLoading || mercuryHealthLoading || mercuryHealthFetching ? "API yanıtları kontrol ediliyor" : stats && mercuryHealth ? "API süreç ve veri yanıtı alındı" : "Genel bağlantı doğrulanamadı"}</span>
             <Link to={{ hash: "#connection-details" }} className="text-ui-fg-interactive">Ayrıntı</Link>
           </div>
         </div>
@@ -3501,9 +3501,9 @@ const PopitryControlCenterPage = () => {
           </Container>
         </div>
 <details id="connection-details" className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">Gelişmiş bağlantılar ve kayıtlar</summary>      <div className="mt-2 flex flex-wrap items-center gap-2" aria-label="Bağlantı durumu">
-        {mercuryHealthLoading || mercuryHealthFetching ? <Badge color="grey">Yönetim API kontrol ediliyor</Badge>
-          : mercuryHealthError || !mercuryHealth ? <Badge color="red">Yönetim API doğrulanamadı</Badge>
-          : <Badge color="green">Yönetim API yanıt verdi</Badge>}
+        {mercuryHealthLoading || mercuryHealthFetching ? <Badge color="grey">Yönetim süreci kontrol ediliyor</Badge>
+          : mercuryHealthError || !mercuryHealth ? <Badge color="red">Yönetim süreci doğrulanamadı</Badge>
+          : <Badge color="green">Yönetim süreci yanıt verdi</Badge>}
         {!adminToken ? <Badge color="grey">Popitry hesabını bağla</Badge>
           : dashboardLoading ? <Badge color="grey">Üretim verisi okunuyor</Badge>
           : dashboardError || !stats ? <Badge color="red">Üretim verisi doğrulanamadı</Badge>
@@ -3520,18 +3520,20 @@ const PopitryControlCenterPage = () => {
         <Container className="flex flex-col gap-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-col gap-y-1">
-              <Heading level="h2">Popitry yönetim bağlantısı</Heading>
-              <Text size="small" className="text-ui-fg-subtle">Render · mevcut yönetim sunucusu · teknik ayrıntı</Text>
+              <Heading level="h2">Popitry yönetim süreci</Heading>
+              <Text size="small" className="text-ui-fg-subtle">Render · mevcut süreç sağlık kontrolü</Text>
             </div>
             {mercuryHealthLoading ? <Badge color="grey">Kontrol ediliyor</Badge>
               : mercuryHealthError ? <Badge color="red">Bağlantı sorunu</Badge>
-              : <Badge color="green">Çalışıyor</Badge>}
+               : !mercuryHealth ? <Badge color="grey">Doğrulanamadı</Badge> : <Badge color="green">Süreç yanıtı alındı</Badge>}
           </div>
           <Text size="small" className="text-ui-fg-subtle">
-            {mercuryHealthLoading ? "Mercury API kontrol ediliyor…"
-              : mercuryHealthError ? "Mercury API /health yanıt vermedi."
-              : `${mercuryHealth?.service || "Mercury API"} · ${mercuryHealth?.status || "ok"} · ${formatDate(mercuryHealth?.timestamp)}`}
+            {mercuryHealthLoading || mercuryHealthFetching ? "Yönetim süreci kontrol ediliyor…"
+              : mercuryHealthError || !mercuryHealth ? "Yönetim süreci doğrulanamadı."
+              : `${mercuryHealth.service} · süreç yanıtı · ${formatDate(mercuryHealth.timestamp)}`}
           </Text>
+          <Text size="small" className="text-ui-fg-subtle">{MERCURY_LIVENESS_SCOPE}</Text>
+          <Badge color="grey">Kalıcı iş altyapısı doğrulanmadı</Badge>
           <div><Button size="small" variant="secondary" onClick={() => refetchMercuryHealth()} isLoading={mercuryHealthFetching}>Tekrar kontrol et</Button></div>
         </Container>
 
@@ -3677,6 +3679,8 @@ const PopitryControlCenterPage = () => {
         </div>
         <div className="rounded-lg border p-3 flex flex-col gap-y-2">
           <Heading level="h3">Otomasyon kapsamı</Heading>
+          <Badge color="grey">{AUTOMATION_DELIVERY_EVIDENCE.label}</Badge>
+          <Text size="small">{AUTOMATION_DELIVERY_EVIDENCE.detail}</Text>
           <Text size="small">Bağlı olaylar: Commerce yeni sipariş ve Mercury Admin sipariş durum değişiklikleri.</Text>
           <Text size="small">Bu akışlara henüz bağlı olmayanlar: satıcı paneli sipariş durum değişiklikleri, ödeme onayı/webhook, iade/geri ödeme, stok veya fiyat değişiklikleri, satıcı başvuru/onayı. Mevcut stok ve fiyat kayıt işlemleri ayrı çalışır; otomatik bildirim teslimatı değildir.</Text>
           <Text size="small">n8n bu panele bağlı veya çalışır durumda doğrulanmadı. 27.12.2026 denetiminde Render derlemesi kota nedeniyle başarısızdı. Bu panel canlı n8n sağlık kontrolü yapmaz.</Text>
@@ -3707,7 +3711,7 @@ const PopitryControlCenterPage = () => {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button size="small" onClick={createAutomation} isLoading={automationSaveBusy}>Otomasyonu kaydet</Button>
-            <Text size="xsmall" className="text-ui-fg-muted">Akış Supabase'e etkin ayar olarak kaydedilir. Yalnızca seçilen bağlı olay gerçekleştiğinde tetiklenir.</Text>
+            <Text size="xsmall" className="text-ui-fg-muted">Akış Supabase'e etkin ayar olarak kaydedilir. Bağlı olay çağrısında deneme yapılır; kalıcı kuyruk ve yeniden başlatma sonrası teslimat doğrulanmadı.</Text>
           </div>
         </div>
         {!adminToken ? <Text size="small" className="text-ui-fg-subtle">Otomasyon kayıtlarını okumak için yönetici hesabına bağlan.</Text>

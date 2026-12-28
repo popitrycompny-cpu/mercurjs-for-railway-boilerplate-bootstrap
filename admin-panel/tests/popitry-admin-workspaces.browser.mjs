@@ -85,8 +85,20 @@ try{
          await page.locator('[data-task="'+hash+'"]:visible').waitFor()
          assert.equal(await page.locator('[data-task]:visible').count(),1)
          assert.equal(await taskNav.locator('[aria-current="location"]').count(),1)
+         const task=page.locator('[data-task="'+hash+'"]:visible')
+         if(['banners','sellers','stores','products','marketing','reviews','orders','aftercare','notifications'].includes(hash)){
+           await task.getByText('Kayıtlar alınamadı. Bu bölümdeki verileri yeniden yükle.',{exact:true}).first().waitFor({timeout:15000})
+         }
          await taskNav.scrollIntoViewIfNeeded()
          await page.screenshot({path:out+'/'+width+'-task-'+hash+'.png'})
+         if(hash==='products'){
+           await task.getByRole('button',{name:'Yeni ürün ekle'}).click()
+           await task.getByRole('heading',{name:'Yeni Popitry ürünü'}).waitFor()
+           await task.getByRole('button',{name:'Canlı kataloğa kaydet'}).scrollIntoViewIfNeeded()
+           await page.screenshot({path:out+'/'+width+'-product-form.png'})
+           await task.getByRole('button',{name:'Vazgeç',exact:true}).click()
+           assert.equal(await task.getByRole('heading',{name:'Yeni Popitry ürünü'}).count(),0)
+         }
        }
      }
    }

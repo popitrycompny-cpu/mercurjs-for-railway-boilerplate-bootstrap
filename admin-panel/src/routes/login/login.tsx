@@ -8,7 +8,7 @@ import * as z from "zod"
 
 import { Form } from "../../components/common/form"
 import { useSignInWithEmailPass } from "../../hooks/api"
-import { classifyAdminLoginError } from "../../lib/admin-access"
+import { classifyAdminLoginError, MERCURY_READ_DEADLINE_MS } from "../../lib/admin-access"
 import { backendUrl } from "../../lib/client"
 import { readMercuryHealth } from "../../lib/mercury-health"
 import { useExtension } from "../../providers/extension-provider"
@@ -49,14 +49,14 @@ export const Login = () => {
 
   const checkConnection = async () => {
     setCheckingHealth(true)
-    setHealthMessage("")
+    setHealthMessage(tr ? "Bağlantı kontrol ediliyor. Sunucu başlatılıyorsa 105 saniyeye kadar beklenebilir." : "Checking the connection. A starting server may take up to the 105-second read deadline.")
     const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 20_000)
+    const timer = setTimeout(() => controller.abort(), MERCURY_READ_DEADLINE_MS)
     try {
       await readMercuryHealth(window.location.origin, backendUrl, controller.signal)
       setHealthMessage(tr ? "Sunucu yanıt veriyor. Giriş yapmayı deneyebilirsiniz." : "The server is responding. You can try signing in.")
     } catch {
-      setHealthMessage(tr ? "Sunucu henüz yanıt vermedi. Biraz bekleyip tekrar kontrol edin." : "The server did not respond yet. Wait a little, then check again.")
+      setHealthMessage(tr ? "Sunucu yanıt vermedi. Sunucunun başlatılması uzun sürebilir; bağlantıyı bir kez daha kontrol edin." : "The server did not respond. Startup may take longer; try one more connection check.")
     } finally {
       clearTimeout(timer)
       setCheckingHealth(false)

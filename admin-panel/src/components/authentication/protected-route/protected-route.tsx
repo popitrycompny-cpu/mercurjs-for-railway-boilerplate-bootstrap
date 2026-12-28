@@ -24,7 +24,7 @@ export const ProtectedRoute = () => {
         <Spinner className="text-ui-fg-interactive animate-spin" />
         <Heading>{tr ? "Yönetici oturumu kontrol ediliyor" : "Checking your admin session"}</Heading>
         <Text size="small" className="text-ui-fg-subtle max-w-sm">
-          {tr ? "Sunucu uyku modundan çıkıyorsa bu işlem biraz sürebilir. Lütfen bekleyin." : "If the server is waking from sleep, this may take a while. Please wait."}
+          {tr ? "Mevcut oturum doğrulanıyor. Sunucu başlatılıyorsa 105 saniyeye kadar beklenebilir." : "Checking your existing session. If the server is starting, the read can wait up to 105 seconds."}
         </Text>
       </div>
     )
@@ -41,7 +41,7 @@ export const ProtectedRoute = () => {
       <div className="flex min-h-screen flex-col items-center justify-center gap-3 p-6 text-center" role="alert">
         <Heading>{tr ? "Yönetim sunucusuna ulaşılamadı" : "Admin server is temporarily unavailable"}</Heading>
         <Text size="small" className="text-ui-fg-subtle max-w-sm">
-          {tr ? "Bu hata şifrenizin yanlış olduğunu göstermez. Sunucu henüz hazır olmayabilir; bağlantıyı yeniden deneyin." : "This does not mean your password is incorrect. The server may not be ready yet; please retry."}
+          {tr ? "Bu hata şifrenizin yanlış olduğunu göstermez. Sunucu henüz hazır olmayabilir; bağlantıyı bir kez daha deneyin." : "This does not mean your password is incorrect. The server may not be ready; try one more connection check."}
         </Text>
         <Button onClick={() => void refetch()}>{tr ? "Bağlantıyı tekrar dene" : "Retry connection"}</Button>
         <Link className="text-ui-fg-interactive text-sm" to="/login" state={{ from: location }}>

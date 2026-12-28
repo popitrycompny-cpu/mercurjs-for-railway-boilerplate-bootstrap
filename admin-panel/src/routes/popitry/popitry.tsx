@@ -1,4 +1,5 @@
 import { Badge, Button, Container, Heading, Skeleton, Text } from "@medusajs/ui"
+import { ReleaseStatusPanel } from "./release-status-panel"
 import { useQuery } from "@tanstack/react-query"
 import { useCallback, useEffect, useRef, useState } from "react"
 import type { ReactNode } from "react"
@@ -3745,7 +3746,7 @@ const PopitryControlCenterPage = () => {
         <Container id="develop" className="flex min-w-0 flex-col gap-y-3">
           <Heading level="h2">Geliştir ve yayınla</Heading>
           <Text size="small" className="text-ui-fg-subtle">Kod, test, canlı sürüm ve dağıtım yönetimi için mevcut hizmetlere git. Bu ekrandan canlıya alma veya geri alma henüz bağlı değil.</Text>
-          <Badge color="grey">Yayın API bağlantısı doğrulanmadı</Badge>
+          <ReleaseStatusPanel />
           <div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2">
             <LinkCard title="Müşteri mağazası · GitHub" description="Kaynak, dallar, PR ve test sonuçları. Canlı sürüm için ayrıca dağıtımı doğrula." href="https://github.com/popitrycompny-cpu/popitry-plus" action="Depoyu aç" />
             <LinkCard title="Commerce · GitHub" description="Sipariş, stok, finans, müşteri ve satıcı iş mantığı." href="https://github.com/popitrycompny-cpu/popitry-ecommerce" action="Depoyu aç" />

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { backendUrl, sdk } from "../../lib/client"
 import { readMercuryHealth } from "../../lib/mercury-health"
 import { readFinanceSnapshot, formatExactFinanceAmount } from "../../lib/popitry-finance-summary"
+import { readDashboardSnapshot, readAnalyticsSnapshot } from "../../lib/popitry-admin-metrics"
 import { visibleRecords, mayManageRecord } from "../../lib/production-records"
 import { layoutPayload, moveWidget, readWidgetLayout } from "../../lib/popitry-web-widget-layout"
 import { getPlusWidgetOrder, loadPlusWidgetLayout, publishPlusWidgetOrder, readPublishedPlusLayout } from "../../lib/popitry-plus-layout"
@@ -48,28 +49,6 @@ type SsoResponse = {
   message?: string
   user?: { email?: string; name?: string; role?: string }
   expiresIn?: number
-}
-
-type DashboardResponse = {
-  stats: {
-    totalProducts: number
-    totalOrders: number
-    totalUsers: number
-    totalCustomers: number
-    totalStores: number
-    totalRevenue: number
-    pendingOrders: number
-    lowStockProducts: number
-  }
-  recentOrders?: Array<{
-    id: string
-    order_number?: string
-    status?: string
-    payment_status?: string
-    total?: number
-    currency?: string
-    created_at?: string
-  }>
 }
 
 type SiteSettings = {
@@ -137,25 +116,6 @@ type SiteSettings = {
 
 type SiteSettingsResponse = {
   settings: SiteSettings
-}
-
-type SalesAnalytics = {
-  rangeDays: number
-  orderCount: number
-  paidOrderCount: number
-  cancelledOrderCount: number
-  salesByCurrency: Record<string, number>
-  newUserCount: number
-  newSellerCount: number
-  newCustomerCount: number
-  productCount: number
-  lowStockProductCount: number
-  storeCount: number
-}
-
-type SalesAnalyticsResponse = {
-  success?: boolean
-  analytics: SalesAnalytics
 }
 
 type UiThemeSettings = {
@@ -842,26 +802,9 @@ const PopitryControlCenterPage = () => {
     queryKey: ["popitry-control-center", "live-dashboard", adminToken],
     enabled: Boolean(adminToken),
     queryFn: async () => {
-      const response = await fetch(ADMINIUM_FUNCTION_URL + "/api/dashboard/stats", {
-        method: "GET",
-        headers: {
-          apikey: ADMINIUM_PUBLISHABLE_KEY,
-          authorization: "Bearer " + adminToken,
-          accept: "application/json",
-        },
-        cache: "no-store",
-      })
-      const payload = await response.json()
-      if (response.status === 401) {
-        try { clearPopitryAdminToken() } catch {}
-        ssoAutoAttempted.current = false
-      setAdminToken(null)
-        throw new Error("Popitry yönetici oturumu sona erdi. Yeniden bağlan.")
-      }
-      if (!response.ok) {
-        throw new Error(payload?.message || "Canlı mağaza verileri alınamadı.")
-      }
-      return payload as DashboardResponse
+      const session=adminToken
+      if (!session) throw new Error("Yönetici oturumu gerekli.")
+      return readDashboardSnapshot(await plusAdminRequest(session, "/api/dashboard/stats", "GET"))
     },
     staleTime: 30_000,
     refetchInterval: 60_000,
@@ -975,26 +918,9 @@ const PopitryControlCenterPage = () => {
     queryKey: ["popitry-control-center", "sales-analytics", adminToken],
     enabled: Boolean(adminToken),
     queryFn: async () => {
-      const response = await fetch(ADMINIUM_FUNCTION_URL + "/api/analytics/summary?days=30", {
-        method: "GET",
-        headers: {
-          apikey: ADMINIUM_PUBLISHABLE_KEY,
-          authorization: "Bearer " + adminToken,
-          accept: "application/json",
-        },
-        cache: "no-store",
-      })
-      const payload = await response.json()
-      if (response.status === 401) {
-        try { clearPopitryAdminToken() } catch {}
-        ssoAutoAttempted.current = false
-      setAdminToken(null)
-        throw new Error("Yönetici oturumu sona erdi. Tekrar bağlan.")
-      }
-      if (!response.ok || payload?.success !== true) {
-        throw new Error(payload?.message || "Satış analitiği alınamadı.")
-      }
-      return payload as SalesAnalyticsResponse
+      const session=adminToken
+      if (!session) throw new Error("Yönetici oturumu gerekli.")
+      return readAnalyticsSnapshot(await plusAdminRequest(session, "/api/analytics/summary?days=30", "GET"),30)
     },
     staleTime: 60_000,
     refetchInterval: 120_000,
@@ -2485,7 +2411,7 @@ const PopitryControlCenterPage = () => {
     retry: false,
     staleTime: 15_000,
   })
-  const stats = dashboard?.stats
+  const stats = dashboardError ? undefined : dashboard?.stats
   const displayedProducts = visibleRecords(liveProducts?.data, "product", includeArchive)
   const displayedStores = visibleRecords(liveStores?.data, "store", includeArchive)
   const displayedUsers = visibleRecords(liveUsers?.data, "user", includeArchive)
@@ -2580,20 +2506,21 @@ const PopitryControlCenterPage = () => {
         ) : (
           <>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
-              <StatCard label="Ürün" value={formatNumber(stats?.totalProducts)} loading={dashboardLoading} />
-              <StatCard label="Sipariş" value={formatNumber(stats?.totalOrders)} loading={dashboardLoading} />
-              <StatCard label="Müşteri" value={formatNumber(stats?.totalCustomers)} loading={dashboardLoading} />
-              <StatCard label="Satıcı mağazası" value={formatNumber(stats?.totalStores)} loading={dashboardLoading} />
+              <StatCard label="Ürün" value={stats ? formatNumber(stats.totalProducts) : "Doğrulanamadı"} loading={dashboardLoading} />
+              <StatCard label="Sipariş" value={stats ? formatNumber(stats.totalOrders) : "Doğrulanamadı"} loading={dashboardLoading} />
+              <StatCard label="Kayıtlı müşteri" value={stats ? formatNumber(stats.totalCustomers) : "Doğrulanamadı"} loading={dashboardLoading} />
+              <StatCard label="Satıcı mağazası" value={stats ? formatNumber(stats.totalStores) : "Doğrulanamadı"} loading={dashboardLoading} />
               <StatCard label="Ödenmiş sipariş" value={!financeError && financeSummary ? formatNumber(financeSummary.paidOrderCount) : "Doğrulanamadı"} loading={financeLoading} hint="Para birimleri finans özetinde ayrı" />
-              <StatCard label="Bekleyen sipariş" value={formatNumber(stats?.pendingOrders)} loading={dashboardLoading} />
-              <StatCard label="Düşük stoklu ürün" value={formatNumber(stats?.lowStockProducts)} loading={dashboardLoading} />
-              <StatCard label="Kayıtlı kullanıcı" value={formatNumber(stats?.totalUsers)} loading={dashboardLoading} />
+              <StatCard label="Bekleyen sipariş" value={stats ? formatNumber(stats.pendingOrders) : "Doğrulanamadı"} loading={dashboardLoading} />
+              <StatCard label="Aktif düşük stoklu ürün" value={stats ? formatNumber(stats.lowStockProducts) : "Doğrulanamadı"} loading={dashboardLoading} />
+              <StatCard label="Stoku doğrulanamayan" value={stats ? formatNumber(stats.unknownStockProducts) : "Doğrulanamadı"} loading={dashboardLoading} />
+              <StatCard label="Kayıtlı kullanıcı" value={stats ? formatNumber(stats.totalUsers) : "Doğrulanamadı"} loading={dashboardLoading} />
             </div>
             <Container className="flex flex-col gap-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex flex-col gap-y-1">
                   <Heading level="h2">Son 30 gün satış analitiği</Heading>
-                  <Text size="small" className="text-ui-fg-subtle">Gerçek üretim siparişlerinden hesaplanır; ziyaretçi sayısı değildir.</Text>
+                  <Text size="small" className="text-ui-fg-subtle">UTC günlerine göre bu dönemde oluşturulan siparişler, güncel ödeme durumları ve doğrulanmış para birimleri. İade sonrası net kâr veya ziyaretçi sayısı değildir.</Text>
                 </div>
                 <Button size="small" variant="secondary" onClick={() => refetchSalesAnalytics()} isLoading={salesAnalyticsFetching}>Yenile</Button>
               </div>
@@ -2603,24 +2530,29 @@ const PopitryControlCenterPage = () => {
                 </Text>
               ) : (
                 <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-                  <StatCard label="Yeni sipariş" value={formatNumber(salesAnalytics?.analytics.orderCount)} loading={salesAnalyticsLoading} />
-                  <StatCard label="Ödenmiş sipariş" value={formatNumber(salesAnalytics?.analytics.paidOrderCount)} loading={salesAnalyticsLoading} />
-                  <StatCard label="Yeni kullanıcı" value={formatNumber(salesAnalytics?.analytics.newUserCount)} loading={salesAnalyticsLoading} />
-                  <StatCard label="Yeni satıcı" value={formatNumber(salesAnalytics?.analytics.newSellerCount)} loading={salesAnalyticsLoading} />
-                  <StatCard label="İptal edilen" value={formatNumber(salesAnalytics?.analytics.cancelledOrderCount)} loading={salesAnalyticsLoading} />
-                  <StatCard label="Yeni müşteri" value={formatNumber(salesAnalytics?.analytics.newCustomerCount)} loading={salesAnalyticsLoading} />
-                  <StatCard label="Stok uyarısı" value={formatNumber(salesAnalytics?.analytics.lowStockProductCount)} loading={salesAnalyticsLoading} />
-                  <StatCard label="Mağaza sayısı" value={formatNumber(salesAnalytics?.analytics.storeCount)} loading={salesAnalyticsLoading} />
+                  <StatCard label="Yeni sipariş" value={salesAnalytics ? formatNumber(salesAnalytics.orderCount) : "Doğrulanamadı"} loading={salesAnalyticsLoading} />
+                  <StatCard label="Ödenmiş sipariş" value={salesAnalytics ? formatNumber(salesAnalytics.paidOrderCount) : "Doğrulanamadı"} loading={salesAnalyticsLoading} />
+                  <StatCard label="Yeni kullanıcı" value={salesAnalytics ? formatNumber(salesAnalytics.newUserCount) : "Doğrulanamadı"} loading={salesAnalyticsLoading} />
+                  <StatCard label="Yeni satıcı" value={salesAnalytics ? formatNumber(salesAnalytics.newSellerCount) : "Doğrulanamadı"} loading={salesAnalyticsLoading} />
+                  <StatCard label="İptal edilen" value={salesAnalytics ? formatNumber(salesAnalytics.cancelledOrderCount) : "Doğrulanamadı"} loading={salesAnalyticsLoading} />
+                  <StatCard label="Yeni müşteri" value={salesAnalytics ? formatNumber(salesAnalytics.newCustomerCount) : "Doğrulanamadı"} loading={salesAnalyticsLoading} />
+                  <StatCard label="Stok uyarısı" value={salesAnalytics ? formatNumber(salesAnalytics.lowStockProductCount) : "Doğrulanamadı"} loading={salesAnalyticsLoading} />
+                  <StatCard label="Mağaza sayısı" value={salesAnalytics ? formatNumber(salesAnalytics.storeCount) : "Doğrulanamadı"} loading={salesAnalyticsLoading} />
                 </div>
               )}
-              {!salesAnalyticsLoading && !salesAnalyticsError ? (
-                <div className="flex flex-wrap gap-2">
-                  {Object.entries(salesAnalytics?.analytics.salesByCurrency || {}).map(([currency, amount]) => (
-                    <Badge key={currency} color="green">{currency}: {Number(amount).toLocaleString("tr-TR")}</Badge>
+              {!salesAnalyticsLoading && !salesAnalyticsError && salesAnalytics ? (
+                <div className="flex flex-col gap-2">
+                  <Text size="xsmall" className="text-ui-fg-muted">Brüt ödenmiş sipariş tutarları (iade öncesi). Veri zamanı: {formatDate(salesAnalytics.asOf)}.</Text>
+                  {(salesAnalytics.paidOrderUnverifiedCount || salesAnalytics.paidClosedOrderCount || salesAnalytics.unknownStockProductCount || salesAnalytics.unverifiedPaidLineCount)>0 ?
+                    <Text size="small" className="text-ui-fg-error">Kontrol gereken: tutarı doğrulanamayan ödeme {salesAnalytics.paidOrderUnverifiedCount}, kapanmış ödenmiş sipariş {salesAnalytics.paidClosedOrderCount}, bilinmeyen stok {salesAnalytics.unknownStockProductCount}, doğrulanamayan sipariş satırı {salesAnalytics.unverifiedPaidLineCount}.</Text> : null}
+                  <div className="flex flex-wrap gap-2">
+                  {Object.entries(salesAnalytics.salesByCurrency).map(([currency, amount]) => (
+                    <Badge key={currency} color="green">{currency}: {formatExactFinanceAmount(amount)}</Badge>
                   ))}
-                  {Object.keys(salesAnalytics?.analytics.salesByCurrency || {}).length === 0 ? (
-                    <Text size="small" className="text-ui-fg-subtle">Bu dönemde onaylı ödeme kaydı yok.</Text>
+                  {Object.keys(salesAnalytics.salesByCurrency).length === 0 ? (
+                    <Text size="small" className="text-ui-fg-subtle">Bu dönemde doğrulanmış ödeme tutarı kaydı yok.</Text>
                   ) : null}
+                </div>
                 </div>
               ) : null}
             </Container>

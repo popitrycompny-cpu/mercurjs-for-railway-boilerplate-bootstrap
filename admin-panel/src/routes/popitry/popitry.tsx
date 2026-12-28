@@ -5,6 +5,7 @@ import type { ReactNode } from "react"
 import { Link, useLocation } from "react-router-dom"
 import { POPITRY_WORKSPACES, POPITRY_TASKS, popitryTaskForHash, popitryWorkspaceForHash } from "../../lib/popitry-admin-workspaces"
 import type { PopitryWorkspace } from "../../lib/popitry-admin-workspaces"
+import { OperationDirectory } from "./operation-directory"
 
 import { backendUrl, sdk } from "../../lib/client"
 import { describePopiReadiness, requirePopiSave, describePopiTest, requirePopiReply } from "../../lib/popi-ai-readiness"
@@ -646,7 +647,7 @@ const PopitryControlCenterPage = () => {
   useEffect(() => {
     if (!adminToken) return
     const frame = requestAnimationFrame(() => {
-      if (location.hash === "#web-widget-editor" || location.hash === "#connection-details") {
+      if (["#web-widget-editor", "#connection-details", "#maintenance-settings", "#mobile-splash-settings", "#logistics-settings", "#payment-settings", "#new-seller"].includes(location.hash)) {
         const target = document.getElementById(location.hash.slice(1))
         if (target instanceof HTMLDetailsElement) target.open = true
         target?.scrollIntoView({ block: "start" })
@@ -2384,7 +2385,7 @@ const PopitryControlCenterPage = () => {
     <div className="mx-auto flex w-full min-w-0 max-w-[1180px] flex-col gap-y-4">
       <header id="popitry-workspace-top" className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
         <div className="min-w-0">
-          <Heading level="h1">{POPITRY_WORKSPACES.find(item => item.id === activeWorkspace)?.label || "Genel bakış"}</Heading>
+          <Heading level="h1">{activeTask === "all-actions" ? "Tüm işlemler" : POPITRY_WORKSPACES.find(item => item.id === activeWorkspace)?.label || "Genel bakış"}</Heading>
           <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ui-fg-subtle">
             <span className={dashboardError || mercuryHealthError ? "size-2 rounded-full bg-red-500" : adminToken && stats && mercuryHealth && !dashboardLoading && !mercuryHealthLoading && !mercuryHealthFetching ? "size-2 rounded-full bg-emerald-500" : "size-2 rounded-full bg-gray-400"} />
             <span>{!adminToken ? "Hesabı bağla" : dashboardError || mercuryHealthError ? "Genel bağlantıyı kontrol et" : dashboardLoading || mercuryHealthLoading || mercuryHealthFetching ? "Genel bağlantı kontrol ediliyor" : stats && mercuryHealth ? "Genel bağlantı yanıt verdi" : "Genel bağlantı doğrulanamadı"}</span>
@@ -2395,7 +2396,8 @@ const PopitryControlCenterPage = () => {
       </header>
       {!adminToken && location.hash && popitryWorkspaceForHash(location.hash) !== "overview" ? <Text size="small" className="text-ui-fg-subtle">Seçtiğin bölüme geçmek için önce mevcut Popitry hesabını bağla.</Text> : null}
       <WorkspacePane id="overview" active={activeWorkspace}>
-      <div className="flex flex-col gap-y-2">
+      {adminToken && activeTask === "all-actions" ? <OperationDirectory /> : null}
+      <div hidden={activeTask === "all-actions"} className={activeTask === "all-actions" ? "hidden" : "flex flex-col gap-y-2"}>
         <div id="overview" className="flex items-center justify-between gap-2">
           <Text size="xsmall" className="text-ui-fg-subtle">Canlı mağaza özeti · 60 sn yenileme</Text>
         </div>
@@ -2649,7 +2651,7 @@ const PopitryControlCenterPage = () => {
             className="border-ui-border-base bg-ui-bg-field text-ui-fg-base rounded-md border px-3 py-2 outline-none" />
         </div>
 
-        <details className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">Bakım ve acil durdurma · gelişmiş</summary><div className="mt-3">
+        <details id="maintenance-settings" className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">Bakım ve acil durdurma · gelişmiş</summary><div className="mt-3">
         <div className="rounded-lg border p-3 flex flex-col gap-y-3">
           <Heading level="h3">Bakım ve acil durdurma</Heading>
           <label className="flex items-start gap-3">
@@ -2681,7 +2683,7 @@ const PopitryControlCenterPage = () => {
         </div>
         </div></details>
 
-        <details className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">Mobil açılış ekranı · uygulama ayarları</summary><div className="mt-3">
+        <details id="mobile-splash-settings" className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">Mobil açılış ekranı · uygulama ayarları</summary><div className="mt-3">
         <div className="rounded-lg border p-3 flex flex-col gap-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Heading level="h3">Mobil uygulama açılış ekranı ayarları</Heading>
@@ -2749,7 +2751,7 @@ const PopitryControlCenterPage = () => {
           </div>
         </div>
         </div></details>
-        <details className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">Kargo ve vergi ayarları</summary><div className="mt-3">
+        <details id="logistics-settings" className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">Kargo ve vergi ayarları</summary><div className="mt-3">
         <div className="rounded-lg border p-3 flex flex-col gap-y-3">
           <Heading level="h3">Türkiye kargo ve vergi ayarları</Heading>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -2776,7 +2778,7 @@ const PopitryControlCenterPage = () => {
           <div className="flex justify-end"><Button size="small" onClick={saveLogisticsSettings} isLoading={logisticsSaveBusy} disabled={siteSettingsLoading || !siteSettings}>Kargo ve vergi ayarlarını kaydet</Button></div>
         </div>
         </div></details>
-        <details className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">Ödeme yöntemleri</summary><div className="mt-3">
+        <details id="payment-settings" className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">Ödeme yöntemleri</summary><div className="mt-3">
         <div className="rounded-lg border p-3 flex flex-col gap-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Heading level="h3">Ödeme yöntemi yönetimi</Heading>
@@ -2909,7 +2911,7 @@ const PopitryControlCenterPage = () => {
           </div>
           <Button size="small" variant="secondary" onClick={() => refetchLiveUsers()}>Yenile</Button>
         </div>
-        <details className="rounded-md border p-3"><summary className="cursor-pointer text-sm font-medium">Yeni satıcı ve mağaza oluştur</summary><div className="mt-3 flex flex-col gap-y-2">
+        <details id="new-seller" className="rounded-md border p-3"><summary className="cursor-pointer text-sm font-medium">Yeni satıcı ve mağaza oluştur</summary><div className="mt-3 flex flex-col gap-y-2">
           <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
             <input value={sellerName} onChange={(event) => setSellerName(event.target.value)} maxLength={120} placeholder="Mağaza adı" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />
             <input value={sellerOwnerName} onChange={(event) => setSellerOwnerName(event.target.value)} maxLength={120} placeholder="Mağaza yetkilisinin adı" className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none" />

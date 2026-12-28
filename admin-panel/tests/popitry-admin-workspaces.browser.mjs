@@ -20,7 +20,7 @@ const origin='http://127.0.0.1:'+server.address().port
 const browser=await chromium.launch({headless:true,args:['--no-sandbox']})
 const user={id:'fixture-admin',email:'fixture@example.invalid',first_name:'Test',last_name:'Admin',role:'super_admin'}
 const store={id:'fixture-store',name:'Fixture Store',supported_currencies:[],supported_locales:[],default_sales_channel_id:null,default_region_id:null}
-const fixture=(url,method)=>{
+const fixture=(url,method,positive=false)=>{
  const p=url.pathname
  if(p==='/health')return [200,{status:'ok',service:'fixture-only',timestamp:'2026-12-28T00:00:00Z'}]
  if(p.endsWith('/admin/users/me'))return [200,{user}]
@@ -29,6 +29,29 @@ const fixture=(url,method)=>{
    if(p.endsWith('/api/dashboard/stats'))return [200,{stats:{totalProducts:0,totalOrders:0,totalCustomers:0,totalStores:0,totalUsers:0,totalRevenue:0,pendingOrders:0,lowStockProducts:0}}]
    if(p.endsWith('/api/settings')||p.endsWith('/api/settings/public'))return [200,{settings:{siteName:'Fixture',homeHeader:{brandName:'Fixture'}},data:{siteName:'Fixture',homeHeader:{brandName:'Fixture'}}}]
    if(p.endsWith('/api/auth/me'))return [200,{user:{...user,status:'active',isActive:true,isBanned:false}}]
+   if(positive){
+     const entityRows={
+       '/api/products': [{_id:'fixture-product-1',name:'FIXTURE ürün',sku:'FIXTURE-SKU',price:25,stock_available:3,status:'active',store_id:'fixture-store-1',category:'fixture-category-1'}],
+       '/api/admin/users': [{id:'fixture-seller-1',name:'FIXTURE satıcı',email:'seller@example.invalid',role:'seller',status:'active',sellerStatus:'pending',isActive:true},{id:'fixture-seller-readonly',name:'FIXTURE salt okunur satıcı',email:'readonly@example.invalid',role:'seller',status:'active',sellerStatus:'pending',isActive:true,isDemo:true}],
+       '/api/stores': [{_id:'fixture-store-1',name:'FIXTURE mağaza',slug:'fixture-store',status:'active',owner_id:'fixture-seller-1',commission_rate:10}],
+       '/api/categories': [{_id:'fixture-category-1',name:'FIXTURE kategori',slug:'fixture-category',isActive:true}],
+       '/api/media/assets': [],
+       '/api/banners': [{_id:'fixture-banner-1',title:'FIXTURE banner',placement:'home',status:'active'}],
+       '/api/reviews': [{_id:'fixture-review-1',title:'FIXTURE bekleyen yorum',status:'pending',comment:'İzole test',rating:4},{_id:'fixture-review-2',title:'FIXTURE onaylı yorum',status:'approved',comment:'İzole test',rating:5}],
+       '/api/coupons': [{id:'fixture-coupon-1',code:'FIXTURE10',name:'FIXTURE kupon',discount_type:'percentage',discount_value:10,is_active:true}],
+       '/api/orders': [{_id:'fixture-order-1',orderNumber:'FIXTURE-ORDER',userName:'FIXTURE müşteri',total:25,currency:'TRY',status:'delivered',paymentStatus:'pending',paymentMethod:'cash_on_delivery'}],
+       '/api/returns': [{id:'fixture-return-1',orderId:'FIXTURE-ORDER',status:'requested',reason:'İzole test',requestedAmount:25},{id:'fixture-return-2',orderId:'FIXTURE-ORDER-2',status:'item_received',reason:'İzole test',requestedAmount:25}],
+       '/api/disputes': [{id:'fixture-dispute-1',orderId:'FIXTURE-ORDER',subject:'FIXTURE uyuşmazlık',status:'open',priority:'normal'}],
+       '/api/notifications': [],
+     }
+     for(const [path,data] of Object.entries(entityRows)) if(p.endsWith(path))return [200,{success:true,data,total:data.length,page:1,limit:50}]
+     if(p.endsWith('/api/ui/theme'))return [200,{primaryColor:'#111111',secondaryColor:'#666666',accentColor:'#aaaaaa',fontFamily:'Poppins',buttonRadius:12,cardRadius:12,darkMode:false}]
+     if(p.endsWith('/api/security/stats'))return [200,{data:{totalAuditLogs:0,blockedIpCount:0,activeSessions:1,securityEvents:0}}]
+     if(p.endsWith('/api/admin-v2/staff'))return [200,{success:true,data:[{id:'fixture-super',name:'FIXTURE yönetici',email:'super@example.invalid',role:'super_admin',status:'active',is_active:true,is_banned:false},{id:'fixture-staff',name:'FIXTURE personel',email:'staff@example.invalid',role:'staff',status:'active',is_active:true,is_banned:false}],pagination:{total:2,page:1,limit:100,totalPages:1},roleCounts:{super_admin:1,staff:1}}]
+     if(p.endsWith('/api/admin-v2/integrations'))return [200,{success:true,integrations:[{integration_key:'popi',name:'FIXTURE Popi',category:'ai',provider:'openai-compatible',base_url:'https://example.invalid',model:'',enabled:false,has_secret:false}]}]
+     if(p.endsWith('/api/admin-v2/automations'))return [200,{success:true,data:[{id:'fixture-flow',name:'FIXTURE otomasyon',trigger:'order.created',action:'notify_admin',isActive:true,executionCount:0},{id:'fixture-flow-unsupported',name:'FIXTURE bağlı olmayan otomasyon',trigger:'unknown',action:'unknown',isActive:false,executionCount:0}]}]
+     if(p.endsWith('/api/finance/summary'))return [200,{success:true,summary:{orderRevenueByCurrency:{},financeGrossByCurrency:{},commissionsByCurrency:{},sellerNetByCurrency:{},pendingPayoutByCurrency:{},paidPayoutByCurrency:{},paidOrderCount:0,financeRecordCount:0,ledgerEntryCount:0,payoutRequestCount:0,pendingPayoutCount:0}}]
+   }
    // Other API states deliberately unavailable, not simulated as successful records.
    return [503,{message:'Isolated fixture: unavailable'}]
  }
@@ -121,9 +144,119 @@ try{
    await page.locator('#connection-details').waitFor({state:'visible',timeout:20000})
    await page.waitForFunction(()=>document.getElementById('connection-details')?.open===true)
    assert.equal(await page.locator('#connection-details').evaluate(el=>el.open),true)
+   // Directory from the one sidebar/drawer, with real task links and deep disclosures.
+   if(mobile){await page.getByRole('button',{name:'Menü',exact:true}).click();await page.getByRole('link',{name:'Tüm işlemler',exact:true}).waitFor()}
+   await page.getByRole('link',{name:'Tüm işlemler',exact:true}).click()
+   const directory=page.getByRole('region',{name:'Tüm işlemler dizini'})
+   await directory.waitFor({timeout:20000})
+   assert.equal(await directory.locator('a').count(),54)
+   await page.screenshot({animations:'disabled',path:out+'/'+width+'-operation-directory.png'})
+   const search=directory.getByRole('searchbox',{name:'İşlem ara'})
+   await search.fill('geri al')
+   await directory.getByRole('link',{name:/Panel içinden kod yayınla ve geri al/}).waitFor()
+   assert.match(await directory.getByRole('link',{name:/Panel içinden kod yayınla ve geri al/}).innerText(),/Canlı bağlantı doğrulanmadı/)
+   await search.fill('ödeme')
+   await directory.getByRole('link',{name:/Kart ve havale/}).waitFor()
+   assert.match(await directory.getByRole('link',{name:/Kart ve havale/}).innerText(),/Canlı bağlantı doğrulanmadı/)
+   await page.screenshot({animations:'disabled',path:out+'/'+width+'-operation-search.png'})
+   await directory.getByRole('link',{name:/Kapıda ödeme ayarları/}).click()
+   await page.locator('#payment-settings').waitFor({state:'visible'})
+   await page.waitForFunction(()=>document.getElementById('payment-settings')?.open===true)
+   await page.getByRole('button',{name:'Ödeme ayarlarını kaydet',exact:true}).waitFor()
+   await page.goto(origin+'/popitry#all-actions',{waitUntil:'domcontentloaded'})
+   await directory.waitFor()
+   await search.fill('satıcı oluştur')
+   await directory.getByRole('link',{name:/Satıcı ve mağaza oluştur/}).click()
+   await page.waitForFunction(()=>document.getElementById('new-seller')?.open===true)
+   await page.getByRole('button',{name:'Satıcı ve mağaza oluştur',exact:true}).waitFor()
+   for(const id of ['maintenance-settings','mobile-splash-settings','logistics-settings']){
+     await page.goto(origin+'/popitry#'+id,{waitUntil:'domcontentloaded'})
+     await page.locator('#'+id).waitFor({state:'visible'})
+     await page.waitForFunction(id=>document.getElementById(id)?.open===true,id)
+   }
+   console.log(width+'px: operation directory, 54 entries, Turkish payment/seller search and five direct settings disclosures verified')
    assert.equal(actualWrites.length,0,'no writer request expected in fixture navigation')
    assert.deepEqual(errors,[])
    console.log(width+'px: six workspace routes and all 16 focused task links verified; direct editor deep link verified; no writes, external calls or page errors')
+   await context.close()
+ }
+ // Positive synthetic records: only mock GET responses, never production data or submitted actions.
+ {
+   const context=await browser.newContext({viewport:{width:1440,height:950},serviceWorkers:'block'})
+   const page=await context.newPage(),errors=[],actualWrites=[]
+   page.on('pageerror',e=>errors.push(e.message))
+   await page.addInitScript(()=>{localStorage.setItem('popitry_adminium_sso_session',JSON.stringify({token:'isolated-fixture-token',expiresAt:Date.now()+3600000}))})
+   await page.route('**/*',async route=>{
+     const req=route.request(),url=new URL(req.url())
+     if(url.origin===origin && !url.pathname.startsWith('/api/'))return route.continue()
+     const headers={'content-type':'application/json','access-control-allow-origin':origin,'access-control-allow-credentials':'true','access-control-allow-headers':req.headers()['access-control-request-headers']||'authorization,content-type,apikey,x-publishable-api-key','access-control-allow-methods':'GET,OPTIONS'}
+     if(req.method()==='OPTIONS')return route.fulfill({status:204,headers})
+     if(!['GET','HEAD'].includes(req.method())){actualWrites.push(req.method()+' '+url.pathname);return route.fulfill({status:403,headers,body:'{"message":"Blocked fixture write"}'})}
+     const [status,data]=fixture(url,req.method(),true);return route.fulfill({status,headers,body:JSON.stringify(data)})
+   })
+   const task=async(hash,id=hash)=>{
+     await page.goto(origin+'/popitry#'+hash,{waitUntil:'domcontentloaded'})
+     const pane=page.locator('[data-task="'+id+'"]:visible');await pane.waitFor({timeout:25000});return pane
+   }
+   let pane=await task('products')
+   await pane.getByText('FIXTURE ürün',{exact:true}).waitFor()
+   await pane.getByRole('button',{name:'Düzenle',exact:true}).click()
+   await pane.getByRole('button',{name:'Canlı kataloğa kaydet'}).waitFor()
+   await pane.getByRole('button',{name:'Vazgeç',exact:true}).click()
+   await pane.getByRole('button',{name:'Arşivle',exact:true}).waitFor()
+   pane=await task('sellers')
+   await pane.getByText('FIXTURE satıcı',{exact:true}).waitFor()
+   for(const name of ['Onayla','Reddet','Askıya al'])assert.equal(await pane.getByRole('button',{name,exact:true}).isEnabled(),true)
+   assert.equal(await pane.getByText('FIXTURE salt okunur satıcı',{exact:true}).count(),0)
+   await page.locator('[data-workspace="catalog"]:visible').locator('summary').filter({hasText:'Filtreler'}).click()
+   await page.locator('[data-workspace="catalog"]:visible').getByLabel('Arşiv ve test kayıtlarını göster').check()
+   const readonlyRow=pane.locator('div.rounded-md.border.p-3').filter({has:page.getByText('FIXTURE salt okunur satıcı',{exact:true})})
+   await readonlyRow.waitFor()
+   assert.equal(await readonlyRow.getByRole('button',{name:'Onayla',exact:true}).isEnabled(),false)
+   await page.locator('[data-workspace="catalog"]:visible').getByLabel('Arşiv ve test kayıtlarını göster').uncheck()
+   pane=await task('stores')
+   await pane.getByRole('button',{name:'Mağazayı yönet'}).click()
+   await pane.getByRole('button',{name:'Mağaza ayarlarını kaydet'}).waitFor()
+   await pane.getByRole('button',{name:'Kapat',exact:true}).click()
+   pane=await task('marketing')
+   await pane.getByText('FIXTURE kategori',{exact:true}).waitFor()
+   await pane.getByRole('button',{name:'Düzenle',exact:true}).click()
+   await pane.getByRole('button',{name:'Değişiklikleri kaydet',exact:true}).waitFor()
+   await pane.getByRole('button',{name:'Vazgeç',exact:true}).click()
+   pane=await task('reviews')
+   await pane.getByText('FIXTURE10 · FIXTURE kupon',{exact:true}).waitFor()
+   for(const name of ['Yayınla','Gizle','Kupon oluştur','Pasifleştir'])await pane.getByRole('button',{name,exact:true}).first().waitFor()
+   pane=await task('orders')
+   await pane.getByText('FIXTURE-ORDER',{exact:true}).waitFor()
+   assert.equal(await pane.getByRole('button',{name:'Ödeme tahsil edildi',exact:true}).isEnabled(),true)
+   assert.equal(await pane.getByRole('button',{name:'Durumu kaydet',exact:true}).isEnabled(),false)
+   pane=await task('aftercare')
+   await pane.getByRole('button',{name:'Uyuşmazlığı kaydet'}).waitFor()
+   for(const name of ['Onayla','Reddet','İade ödendi'])await pane.getByRole('button',{name,exact:true}).first().waitFor()
+   await pane.getByPlaceholder('Gerçek ödeme sağlayıcısı iade işlem referansı').waitFor()
+   pane=await task('security')
+   await pane.getByText('FIXTURE personel',{exact:true}).waitFor()
+   assert.equal(await pane.getByRole('button',{name:'Dondur',exact:true}).count(),2)
+   assert.equal(await pane.getByRole('button',{name:'Dondur',exact:true}).first().isEnabled(),false)
+   assert.equal(await pane.getByRole('button',{name:'Dondur',exact:true}).last().isEnabled(),true)
+   pane=await task('ai')
+   await pane.getByRole('button',{name:"Popi AI'ı kaydet"}).waitFor()
+   await pane.getByText('AI sağlayıcısı bekleniyor',{exact:true}).waitFor()
+   assert.equal(await pane.getByRole('button',{name:'Bağlantıyı test et',exact:true}).isEnabled(),false)
+   assert.equal(await pane.getByRole('button',{name:'Mesaj gönder',exact:true}).isEnabled(),false)
+   pane=await task('automations')
+   await pane.getByText('FIXTURE bağlı olmayan otomasyon',{exact:true}).waitFor()
+   await pane.getByText('Bu tetikleyici veya eylem otomatik olarak bağlı değil.',{exact:true}).waitFor()
+   for(const name of ['Otomasyonu kaydet','Duraklat','Etkinleştir','Çalışma geçmişi','Sil'])await pane.getByRole('button',{name,exact:true}).first().waitFor()
+   pane=await task('banners')
+   await pane.getByText('FIXTURE banner',{exact:true}).waitFor()
+   await pane.getByRole('button',{name:'Banner ekle',exact:true}).waitFor()
+   pane=await task('theme')
+   await pane.getByRole('button',{name:'Tema ayarlarını kaydet',exact:true}).waitFor()
+   pane=await task('notifications')
+   await pane.getByRole('button',{name:'Bildirimi kaydet ve gönder',exact:true}).waitFor()
+   assert.deepEqual(actualWrites,[]);assert.deepEqual(errors,[])
+   console.log('Positive isolated GET fixtures: existing product, seller, store, category, review, coupon, COD, return/dispute, staff, AI, automation, banner, theme and notification controls reachable; test record/owner guard and disabled AI preserved; no writes.')
    await context.close()
  }
 }finally{await browser.close();server.close()}

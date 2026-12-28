@@ -6,6 +6,7 @@ import { backendUrl, sdk } from "../../lib/client"
 import { readMercuryHealth } from "../../lib/mercury-health"
 import { readFinanceSnapshot, formatExactFinanceAmount } from "../../lib/popitry-finance-summary"
 import { readDashboardSnapshot, readAnalyticsSnapshot } from "../../lib/popitry-admin-metrics"
+import { PopitryFinanceRecords } from "../../components/popitry-finance-records"
 import { visibleRecords, mayManageRecord } from "../../lib/production-records"
 import { layoutPayload, moveWidget, readWidgetLayout } from "../../lib/popitry-web-widget-layout"
 import { getPlusWidgetOrder, loadPlusWidgetLayout, publishPlusWidgetOrder, readPublishedPlusLayout } from "../../lib/popitry-plus-layout"
@@ -3618,6 +3619,7 @@ const PopitryControlCenterPage = () => {
             {staffActionMessage ? <Text size="xsmall" className="text-ui-fg-subtle">{staffActionMessage}</Text> : null}
           </Container>
         </div>
+        {adminToken ? <PopitryFinanceRecords key={adminToken} session={adminToken} request={plusAdminRequest} /> : null}
       </div>
 
       <Container className="flex flex-col gap-y-3">

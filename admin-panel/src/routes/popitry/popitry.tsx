@@ -602,6 +602,21 @@ const PopitryControlCenterPage = () => {
   const [staffActionMessage, setStaffActionMessage] = useState("")
   const [staffBusyId, setStaffBusyId] = useState("")
   const [productDialogOpen, setProductDialogOpen] = useState(false)
+  const [productPage,setProductPage]=useState(1)
+  const productCreateKeyRef=useRef<string|null>(null)
+  const pendingProductKey=()=>{
+    if(productCreateKeyRef.current)return productCreateKeyRef.current
+    try{const stored=window.sessionStorage.getItem("popitry-admin-product-request");if(stored&&/^[A-Za-z0-9_-]{16,128}$/.test(stored)){productCreateKeyRef.current=stored;return stored}}catch(_){}
+    const key=crypto.randomUUID()
+    productCreateKeyRef.current=key
+    try{window.sessionStorage.setItem("popitry-admin-product-request",key)}catch(_){}
+    return key
+  }
+  const clearProductKey=()=>{
+    productCreateKeyRef.current=null
+    try{window.sessionStorage.removeItem("popitry-admin-product-request")}catch(_){}
+  }
+  useEffect(()=>{setProductPage(1)},[adminToken])
   const [productEditId, setProductEditId] = useState("")
   const [productEditRevision,setProductEditRevision]=useState<string|null>(null)
   const [productEditUpdatedAt,setProductEditUpdatedAt]=useState<string|null>(null)
@@ -1016,9 +1031,16 @@ const PopitryControlCenterPage = () => {
     isError: liveProductsError,
     refetch: refetchLiveProducts,
   } = useQuery({
-    queryKey: ["popitry-control-center", "live-products", adminToken],
+    queryKey: ["popitry-control-center","live-products",adminToken,productPage],
     enabled: Boolean(adminToken),
-    queryFn: () => adminRequest<EntityListResponse<LiveProduct>>("/api/products?limit=50&page=1"),
+    queryFn: async()=>{
+      const session=adminToken;if(!session)throw new Error("Yönetici oturumu gerekli.")
+      const v=await plusAdminRequest(session,`/api/products?limit=50&page=${productPage}`,"GET") as EntityListResponse<LiveProduct>&{schemaVersion?:number}
+      if(v.schemaVersion!==1||v.page!==productPage||v.limit!==50||!Number.isSafeInteger(v.total)||v.total<0||!Array.isArray(v.data)||
+        v.data.length!==Math.min(50,Math.max(0,v.total-(productPage-1)*50))||v.pagination?.total!==v.total||v.pagination.totalPages!==Math.max(1,Math.ceil(v.total/50))||
+        new Set(v.data.map(x=>x.id)).size!==v.data.length||v.data.some(x=>!x.id||!x.sellerRevision||!/^\d+$/.test(x.sellerRevision)))throw new Error("Katalog sayfası doğrulanamadı.")
+      return v
+    },
     staleTime: 20_000,
     refetchInterval: 60_000,
     retry: 1,
@@ -1742,7 +1764,7 @@ const PopitryControlCenterPage = () => {
 
   const saveLiveProduct = async () => {
     const session=adminToken
-    if(!session)return
+    if(!session||productSaveBusy)return
     if(productEditId&&(!productEditRevision||!productEditUpdatedAt)){setProductMessage("Ürünün güncel revizyonu doğrulanamadı; listeyi yenileyin.");return}
     const price = Number(productPrice)
     const stock = Number(productStock)
@@ -1768,7 +1790,7 @@ const PopitryControlCenterPage = () => {
         sku: productSku.trim(),
         description: productDescription.trim(),
         category_id: productCategoryId || null,
-        ...(productEditId?{expectedRevision:productEditRevision,expectedAt:productEditUpdatedAt}: {store_id:productStoreId||null,seller_id:selectedStore?.owner_id||null}),
+        ...(productEditId?{expectedRevision:productEditRevision,expectedAt:productEditUpdatedAt}: {requestKey:pendingProductKey(),store_id:productStoreId||null,seller_id:selectedStore?.owner_id||null}),
         price,
         sale_price: salePrice,
         stock_available: stock,
@@ -1787,10 +1809,14 @@ const PopitryControlCenterPage = () => {
           !value.updatedAt||value.data.name!==payload.name||Number(value.data.stock_available??value.data.stock)!==stock||Number(value.data.price)!==price||value.data.status!==productStatus)
           throw new Error("Kaydedilen ürün sonucu doğrulanamadı; listeyi yenileyin.")
       }else{
-        const value=response as {data?:LiveProduct}
-        if(!value.data?.id||value.data.name!==payload.name)throw new Error("Yeni ürün sonucu doğrulanamadı.")
+        const value=response as {success?:boolean;operation?:string;replayed?:boolean;data?:LiveProduct;sellerRevision?:string;updatedAt?:string}
+        if(value.success!==true||value.operation!=="create"||typeof value.replayed!=="boolean"||!value.data?.id||!value.sellerRevision||!/^\d+$/.test(value.sellerRevision)||!value.updatedAt||
+          !value.replayed&&(value.data.name!==payload.name||value.data.store_id!==productStoreId||Number(value.data.stock_available??value.data.stock)!==stock||Number(value.data.price)!==price))
+          throw new Error("Yeni ürün sonucu doğrulanamadı. Aynı istek anahtarıyla tekrar deneyin.")
+        clearProductKey()
+        setProductPage(1)
       }
-      setProductMessage(productEditId ? "Ürünün kaydedilmiş güncel durumu doğrulandı." : "Ürün Popitry kataloğuna eklendi.")
+      setProductMessage(productEditId ? "Ürünün kaydedilmiş güncel durumu doğrulandı." : "Ürün kaydı doğrulandı; aynı istek tekrar ürün oluşturmaz.")
       setProductDialogOpen(false)
       await Promise.all([refetchLiveProducts(), refetchLiveStores(), refetchDashboard(), refetchSalesAnalytics()])
     } catch (error) {
@@ -2436,7 +2462,9 @@ const PopitryControlCenterPage = () => {
     staleTime: 15_000,
   })
   const stats = dashboardError ? undefined : dashboard?.stats
-  const displayedProducts = visibleRecords(liveProducts?.data, "product", includeArchive)
+  const displayedProducts = liveProductsError?[]:visibleRecords(liveProducts?.data, "product", includeArchive)
+  const productTotalPages=liveProductsError?1:liveProducts?.pagination?.totalPages??1
+  useEffect(()=>{if(liveProducts&&!liveProductsError&&productPage>productTotalPages)setProductPage(productTotalPages)},[liveProducts,liveProductsError,productPage,productTotalPages])
   const displayedStores = visibleRecords(liveStores?.data, "store", includeArchive)
   const displayedUsers = visibleRecords(liveUsers?.data, "user", includeArchive)
   const displayedOrders = !liveOrdersError && !liveOrdersLoading ? liveOrders?.data || [] : []
@@ -2998,8 +3026,11 @@ const PopitryControlCenterPage = () => {
                 <Button size="small" variant="danger" disabled={!mayManageRecord(product)} onClick={() => archiveLiveProduct(product)}>Arşivle</Button>
               </div>
             ))}
-            {!displayedProducts.length ? <Text size="small" className="text-ui-fg-subtle">Ürün kaydı bulunamadı.</Text> : null}
-            <Text size="xsmall" className="text-ui-fg-muted">{displayedProducts.length} görünen · API toplamı: {liveProducts?.total ?? "—"} · ilk 50 kayıt içinden</Text>
+            {!displayedProducts.length&&!liveProductsError ? <Text size="small" className="text-ui-fg-subtle">Ürün kaydı bulunamadı.</Text> : null}
+            {!liveProductsError&&liveProducts?<div className="flex flex-wrap items-center justify-between gap-2">
+              <Text size="xsmall" className="text-ui-fg-muted">{displayedProducts.length} görünen · Toplam {liveProducts.total} · Sayfa {productPage}/{productTotalPages}</Text>
+              <div className="flex gap-2"><Button size="small" variant="secondary" disabled={productPage<=1||liveProductsLoading} onClick={()=>setProductPage(p=>p-1)}>Önceki</Button><Button size="small" variant="secondary" disabled={productPage>=productTotalPages||liveProductsLoading} onClick={()=>setProductPage(p=>p+1)}>Sonraki</Button></div>
+            </div>:null}
           </div>
         )}
         {productMessage ? <Text size="small" className="text-ui-fg-subtle">{productMessage}</Text> : null}
@@ -3007,7 +3038,10 @@ const PopitryControlCenterPage = () => {
           <Container className="flex flex-col gap-y-3">
             <div className="flex items-center justify-between">
               <Heading level="h2">{productEditId ? "Ürünü düzenle" : "Yeni Popitry ürünü"}</Heading>
-              <Button size="small" variant="secondary" onClick={() => setProductDialogOpen(false)}>Kapat</Button>
+              <div className="flex gap-2">
+                {!productEditId&&productCreateKeyRef.current?<Button size="small" variant="secondary" disabled={productSaveBusy} onClick={()=>{if(window.confirm("Önceki ürün isteğinin sonucunu katalogdan kontrol ettiniz mi? Yeni bir kayıt isteği başlatılsın mı?")){clearProductKey();setProductMessage("Yeni ürün isteği hazırlanabilir.")}}}>Yeni istek</Button>:null}
+                <Button size="small" variant="secondary" onClick={() => setProductDialogOpen(false)}>Kapat</Button>
+              </div>
             </div>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               <div className="flex flex-col gap-y-1">

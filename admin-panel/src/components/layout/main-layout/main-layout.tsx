@@ -455,7 +455,6 @@ const ExtensionRouteSection = () => {
 
 const UtilitySection = () => {
   const location = useLocation();
-  const { t } = useTranslation();
 
   return (
     <div className="flex flex-col gap-y-0.5 py-3">

@@ -1,6 +1,6 @@
 import { Badge, Button, Text } from '@medusajs/ui'
 import { useState } from 'react'
-import { sdk } from '../../lib/client'
+import { backendUrl, sdk } from '../../lib/client'
 
 type Snapshot = {
   checkedAt: string
@@ -17,6 +17,8 @@ export function ReleaseStatusPanel() {
   const refresh=async()=>{
     setPending(true);setFailed(false);setSnapshot(null)
     try {
+      const base = new URL(backendUrl, window.location.href)
+      if (base.origin !== window.location.origin || base.pathname.replace(/\/+$/, '') !== '/api') throw new Error('Same-origin Pages release adapter is unavailable')
       const data=await sdk.client.fetch<Snapshot>('/release-status',{method:'GET'})
       if(data?.mode!=='read-only'||data.actionsEnabled!==false||!Array.isArray(data.repos)||!Array.isArray(data.hosts)) throw new Error('Invalid release status')
       setSnapshot(data)

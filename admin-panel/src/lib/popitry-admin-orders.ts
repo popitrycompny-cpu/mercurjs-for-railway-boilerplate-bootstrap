@@ -1,7 +1,7 @@
 export const ORDER_PAGE_SIZE=12
 export const ORDER_FILTERS=["","pending","confirmed","processing","preparing","awaiting_payment","partially_shipped","shipped","delivered","cancelled","canceled","refunded","returned"] as const
 type Common={id:string;_id:string;orderNumber:string|null;status:string;paymentStatus:string|null;paymentMethod:string|null;currency:string|null;totalAmount:string|null;createdAt:string|null;updatedAt:string|null}
-export type AdminOrder=Common&{itemCount:number;sellerCount:number;storeCount:number;unknownSellerLineCount:number;unknownStoreLineCount:number;shipmentCount:number;canManageParentStatus:boolean;canConfirmCashOnDelivery:boolean}
+export type AdminOrder=Common&{itemCount:number;sellerCount:number;storeCount:number;unknownSellerLineCount:number;unknownStoreLineCount:number;shipmentCount:number;canManageParentStatus:boolean;canCancelParent:boolean;canConfirmCashOnDelivery:boolean}
 type Item={id:string;orderId:string;productId:string|null;sellerId:string|null;storeId:string|null;name:string|null;sku:string|null;quantity:number;unitPrice:string|null;lineTotal:string|null;fulfillmentStatus:string|null}
 type Shipment={id:string;orderId:string;orderItemId:string|null;sellerId:string|null;carrier:string|null;trackingNumber:string|null;status:string|null;shippedAt:string|null;deliveredAt:string|null;estimatedDeliveryAt:string|null}
 export type AdminOrderDetail=Common&{subtotal:string|null;shippingCharge:string|null;itemCount:number;shipmentCount:number;items:Item[];shipments:Shipment[];canReadFulfillmentContact:boolean}
@@ -30,17 +30,18 @@ export function readOrderPage(v:unknown,page:number,limit=ORDER_PAGE_SIZE,status
  const data=v.data.map((r):AdminOrder=>{
   if(!obj(r))throw fail()
   const row=common(r),itemCount=count(r.itemCount),sellerCount=count(r.sellerCount),storeCount=count(r.storeCount),unknownSellerLineCount=count(r.unknownSellerLineCount),unknownStoreLineCount=count(r.unknownStoreLineCount),shipmentCount=count(r.shipmentCount)
-  if(seen.has(row.id)||status&&row.status!==status||sellerCount+unknownSellerLineCount>itemCount||storeCount+unknownStoreLineCount>itemCount||typeof r.canManageParentStatus!=="boolean"||typeof r.canConfirmCashOnDelivery!=="boolean")throw fail()
+  if(seen.has(row.id)||status&&row.status!==status||sellerCount+unknownSellerLineCount>itemCount||storeCount+unknownStoreLineCount>itemCount||typeof r.canManageParentStatus!=="boolean"||typeof r.canCancelParent!=="boolean"||typeof r.canConfirmCashOnDelivery!=="boolean")throw fail()
   if(r.canManageParentStatus&&(!row.updatedAt||itemCount<1||sellerCount!==1||storeCount!==1||unknownSellerLineCount||unknownStoreLineCount||!["pending","confirmed","processing","preparing","shipped"].includes(row.status)))throw fail()
+  if(r.canCancelParent&&(!r.canManageParentStatus||row.paymentMethod!=="cash_on_delivery"||!["pending","unpaid"].includes(row.paymentStatus??"")||!["pending","confirmed","processing","preparing"].includes(row.status)))throw fail()
   if(r.canConfirmCashOnDelivery&&(!row.updatedAt||!row.currency||!row.totalAmount||/^0+(?:\.0+)?$/.test(row.totalAmount)||row.paymentMethod!=="cash_on_delivery"||row.paymentStatus!=="pending"||row.status!=="delivered"||itemCount<1||unknownSellerLineCount||unknownStoreLineCount))throw fail()
-  seen.add(row.id);return {...row,itemCount,sellerCount,storeCount,unknownSellerLineCount,unknownStoreLineCount,shipmentCount,canManageParentStatus:r.canManageParentStatus,canConfirmCashOnDelivery:r.canConfirmCashOnDelivery}
+  seen.add(row.id);return {...row,itemCount,sellerCount,storeCount,unknownSellerLineCount,unknownStoreLineCount,shipmentCount,canManageParentStatus:r.canManageParentStatus,canCancelParent:r.canCancelParent,canConfirmCashOnDelivery:r.canConfirmCashOnDelivery}
  })
  return {success:true,schemaVersion:1,data,total,page,limit,totalPages}
 }
 export function permittedOrderTransitions(row:AdminOrder):string[]{
  if(!row.canManageParentStatus)return []
- if(row.status==="pending"||row.status==="confirmed")return ["processing","cancelled"]
- if(row.status==="processing"||row.status==="preparing")return ["shipped","cancelled"]
+ if(row.status==="pending"||row.status==="confirmed")return row.canCancelParent?["processing","cancelled"]:["processing"]
+ if(row.status==="processing"||row.status==="preparing")return row.canCancelParent?["shipped","cancelled"]:["shipped"]
  if(row.status==="shipped")return ["delivered"]
  return []
 }
@@ -76,8 +77,8 @@ export function readOrderContact(v:unknown,expected:AdminOrderDetail):Fulfillmen
  return {orderId:expected.id,updatedAt:expected.updatedAt,recipientName,phone,addressLine,city,district:text(r.district,100),postalCode:text(r.postalCode,20),countryCode}
 }
 export function verifiedOrderStatusChange(response:unknown,order:AdminOrder,status:string):void{
- if(!obj(response)||!obj(response.data)||response.data.id!==order.id||response.data.status!==status)throw fail()
+ if(!obj(response)||response.success!==true||response.schemaVersion!==1||!obj(response.data)||response.data.id!==order.id||response.data.status!==status||typeof response.data.updatedAt!=="string"||response.data.updatedAt===order.updatedAt)throw fail()
 }
 export function verifiedCashOnDeliveryConfirmation(response:unknown,order:AdminOrder):void{
- if(!obj(response)||response.success!==true||!obj(response.data)||response.data.id!==order.id||response.data.paymentStatus!=="paid"||response.data.paymentMethod!=="cash_on_delivery"||response.data.status!=="delivered")throw fail()
+ if(!obj(response)||response.success!==true||response.schemaVersion!==1||!obj(response.data)||response.data.id!==order.id||response.data.paymentStatus!=="paid"||response.data.paymentMethod!=="cash_on_delivery"||response.data.status!=="delivered"||typeof response.data.updatedAt!=="string"||response.data.updatedAt===order.updatedAt||response.data.currency!==order.currency||amount(response.data.totalAmount)!==order.totalAmount)throw fail()
 }

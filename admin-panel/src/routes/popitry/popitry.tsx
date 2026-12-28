@@ -1818,10 +1818,10 @@ const PopitryControlCenterPage = () => {
     const session=adminToken,id=order.id
     if(!session||!order.canConfirmCashOnDelivery||!order.updatedAt||liveOrdersError||orderSaveBusyId)return
     const orderLabel=order.orderNumber||id
-    if(!window.confirm(`${orderLabel} siparişinin kapıda ödeme tutarını tahsil ettiğini onaylıyor musun? Bu işlem ödeme durumunu tahsil edildi olarak işaretler; para transferi yapmaz.`))return
+    if(!order.totalAmount||!order.currency||!window.confirm(`${orderLabel} siparişinin ${order.currency} ${formatExactFinanceAmount(order.totalAmount)} kapıda ödeme tutarının tamamını gerçekten tahsil ettin mi? Bu işlem yalnızca tahsilatı kaydeder; para transferi yapmaz.`))return
     setOrderSaveBusyId(id);setCommerceMessage("")
     try{
-      const response=await plusAdminRequest(session,"/api/orders/"+encodeURIComponent(id)+"/payment","PUT",{status:"paid",expectedStatus:order.status,expectedPaymentStatus:order.paymentStatus,expectedUpdatedAt:order.updatedAt})
+      const response=await plusAdminRequest(session,"/api/orders/"+encodeURIComponent(id)+"/payment","PUT",{status:"paid",expectedStatus:order.status,expectedPaymentStatus:order.paymentStatus,expectedUpdatedAt:order.updatedAt,expectedAmount:order.totalAmount,expectedCurrency:order.currency,cashCollected:true})
       verifiedCashOnDeliveryConfirmation(response,order)
       setCommerceMessage("Kapıda ödeme tahsilat kaydı doğrulandı.")
       setOrderDetailId("")

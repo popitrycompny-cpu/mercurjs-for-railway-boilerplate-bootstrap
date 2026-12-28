@@ -52,10 +52,16 @@ async function repoStatus(fetcher: typeof fetch, target: typeof REPOS[number]) {
     ])
     let openPulls: Pull[] | null = null
     let checks: Run[] | null = null
-    if (prs.status === 'fulfilled' && prs.value.ok && Array.isArray(prs.value.data))
-      openPulls = prs.value.data.slice(0,30).filter(x => Number.isSafeInteger(x?.number) && x.number > 0).map(x => ({number:x.number,sha:sha(x.head?.sha)}))
-    if (runs.status === 'fulfilled' && runs.value.ok && Array.isArray(runs.value.data?.workflow_runs))
-      checks = runs.value.data.workflow_runs.slice(0,30).filter((x:any) => x.head_sha === head && Number.isSafeInteger(x.id) && x.id > 0).map((x:any) => ({id:x.id,status:allowedStrings(x.status,['queued','in_progress','completed','requested','waiting','pending']),conclusion:allowedStrings(x.conclusion,['success','failure','cancelled','skipped','timed_out','action_required','neutral','stale','startup_failure'])}))
+    if (prs.status === 'fulfilled' && prs.value.ok && Array.isArray(prs.value.data)) {
+      const rows = prs.value.data.slice(0,30)
+      if (rows.every(x => Number.isSafeInteger(x?.number) && x.number > 0))
+        openPulls = rows.map(x => ({number:x.number,sha:sha(x.head?.sha)}))
+    }
+    if (runs.status === 'fulfilled' && runs.value.ok && Array.isArray(runs.value.data?.workflow_runs)) {
+      const rows = runs.value.data.workflow_runs.slice(0,30)
+      if (rows.every((x:any) => sha(x?.head_sha) !== null && Number.isSafeInteger(x.id) && x.id > 0))
+        checks = rows.filter((x:any) => x.head_sha === head).map((x:any) => ({id:x.id,status:allowedStrings(x.status,['queued','in_progress','completed','requested','waiting','pending']),conclusion:allowedStrings(x.conclusion,['success','failure','cancelled','skipped','timed_out','action_required','neutral','stale','startup_failure'])}))
+    }
     return {...target, visibility:'public',sha:head,openPulls,prCount:openPulls?.length ?? null,runs:checks,reason:openPulls===null || checks===null ? 'Bazı GitHub kayıtları okunamadı' : null, partial:true}
   } catch { return unavailable }
 }

@@ -71,3 +71,16 @@ test('legitimate empty exact-head CI is distinct from unavailable provider',asyn
  const data=await (await releaseStatus(request(),f)).json()
  assert.deepEqual(data.repos[0].runs,[]);assert.equal(data.repos[0].reason,null);assert.equal(data.actionsEnabled,false)
 })
+
+test('malformed provider rows do not turn into a falsely empty list',async()=>{
+ const f=async(url)=>{
+  if(url.endsWith('/admin/users/me'))return json({user:{id:'admin'}})
+  if(url.endsWith('/main')||url.endsWith('/master'))return json({commit:{sha:head}})
+  if(url.includes('/pulls?'))return json([{number:"bad"}],200)
+  if(url.includes('/actions/runs?'))return json({workflow_runs:[{id:1,head_sha:"bad"}]},200)
+  return json({},200)
+ }
+ const data=await (await releaseStatus(request(),f)).json()
+ assert.equal(data.repos[0].sha,head)
+ assert.equal(data.repos[0].openPulls,null);assert.equal(data.repos[0].prCount,null);assert.equal(data.repos[0].runs,null)
+})

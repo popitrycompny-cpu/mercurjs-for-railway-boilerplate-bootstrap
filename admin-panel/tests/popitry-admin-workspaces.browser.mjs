@@ -16,7 +16,7 @@ const server=createServer(async(req,res)=>{
   try{const bytes=await readFile(path);res.writeHead(200,{'content-type':types[extname(path)]||'text/html'});res.end(bytes)}
   catch{res.writeHead(200,{'content-type':'text/html'});res.end(await readFile(resolve(root,'index.html')))}
 })
-await new Promise(ok=>server.listen(0,'127.0.0.1',ok))
+await new Promise(ok=>server.listen(4173,'127.0.0.1',ok))
 const origin='http://127.0.0.1:'+server.address().port
 const browser=await chromium.launch({headless:true,args:['--no-sandbox']})
 const user={id:'fixture-admin',email:'fixture@example.invalid',first_name:'Test',last_name:'Admin',role:'super_admin'}
@@ -63,11 +63,10 @@ try{
  for(const width of [390,768,1440]){
    const context=await browser.newContext({viewport:{width,height:950},serviceWorkers:'block'})
    const page=await context.newPage(), errors=[], actualWrites=[], reads=[],releaseRequests=[],providerCalls=[]
-   await context.addCookies([{name:'fixture-admin-session',value:'fixture-only',url:origin,httpOnly:true,sameSite:'Lax'}])
    const releaseProvider=async(url,init)=>{
      assert.equal(init.method,'GET');assert.equal(init.redirect,'manual')
      const hdr=new Headers(init.headers)
-     if(url==='https://popitry-mercur-api.onrender.com/admin/users/me')return new Response(JSON.stringify(hdr.get('cookie')?.includes('fixture-admin-session=fixture-only')?{user:{id:'fixture-admin'}}:{}),{status:hdr.get('cookie')?.includes('fixture-admin-session=fixture-only')?200:401})
+     if(url==='https://popitry-mercur-api.onrender.com/admin/users/me')return new Response(JSON.stringify(hdr.get('authorization')==='Bearer fixture-medusa-jwt'?{user:{id:'fixture-admin'}}:{}),{status:hdr.get('authorization')==='Bearer fixture-medusa-jwt'?200:401})
      assert.equal(hdr.get('authorization'),null);assert.equal(hdr.get('cookie'),null);providerCalls.push(url)
      const json=(data,status=200)=>new Response(JSON.stringify(data),{status})
      const sha='a'.repeat(40)
@@ -81,7 +80,7 @@ try{
    let releaseSession, sessionHeld=false
    const sessionGate=new Promise(ok=>{releaseSession=ok})
    page.on('pageerror',e=>errors.push(e.message))
-   await page.addInitScript(()=>{localStorage.setItem('popitry_adminium_sso_session',JSON.stringify({token:'isolated-fixture-token',expiresAt:Date.now()+3600000}))})
+   await page.addInitScript(()=>{localStorage.setItem('popitry_adminium_sso_session',JSON.stringify({token:'isolated-fixture-token',expiresAt:Date.now()+3600000}));localStorage.setItem('medusa_auth_token','fixture-medusa-jwt')})
    await page.route('**/*',async route=>{
      const req=route.request(),url=new URL(req.url())
      if(url.origin===origin && !url.pathname.startsWith('/api/'))return route.continue()
@@ -134,13 +133,13 @@ try{
        await panel.getByText(/Dağıtım SHA'sı doğrulanmadı/).waitFor()
        await page.screenshot({animations:'disabled',path:out+'/'+width+'-release-status-loaded.png'})
        const actualProviderReads=providerCalls.length
-       await context.clearCookies()
+       await page.evaluate(()=>localStorage.removeItem('medusa_auth_token'))
        await panel.getByRole('button',{name:'Sürüm durumunu kontrol et'}).click()
        await panel.getByRole('alert').waitFor()
        assert.deepEqual(releaseRequests,['GET','GET'])
        assert.equal(providerCalls.length,actualProviderReads,'unauthorized status cannot read providers')
-       await context.addCookies([{name:'fixture-admin-session',value:'fixture-only',url:origin,httpOnly:true,sameSite:'Lax'}])
-       console.log(width+'px: actual same-origin SDK status GET traverses real Pages adapter, anonymous denial prevents provider reads; provider failures honest')
+       await page.evaluate(()=>localStorage.setItem('medusa_auth_token','fixture-medusa-jwt'))
+       console.log(width+'px: actual same-origin SDK status GET traverses real Pages adapter, missing SDK JWT denies provider reads; provider failures honest')
      }
      const tasks=page.locator('[data-workspace="'+id+'"]:visible [data-task]')
      if(await tasks.count()){

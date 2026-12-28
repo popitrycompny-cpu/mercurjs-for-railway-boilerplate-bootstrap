@@ -75,7 +75,7 @@ jobs:
         env:
           VITE_MEDUSA_PROJECT: ../backend
           # Validation build uses the same-origin Cloudflare Pages API contract.
-          VITE_MEDUSA_BACKEND_URL: /api
+          VITE_MEDUSA_BACKEND_URL: http://127.0.0.1:4173/api
           VITE_MEDUSA_STOREFRONT_URL: https://popitry-customer-web.pages.dev
           VITE_MEDUSA_VENDOR_URL: https://popitry-seller-web.pages.dev
         run: pnpm build

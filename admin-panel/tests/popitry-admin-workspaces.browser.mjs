@@ -59,9 +59,9 @@ try{
    if(width===390){
      const pending=page.getByRole('heading',{name:/Yönetici oturumu kontrol ediliyor|Checking your admin session/})
      await pending.waitFor({timeout:15000})
-     await page.waitForTimeout(32_000)
+     await page.waitForTimeout(85_000)
      try{assert.equal(await pending.isVisible(),true);assert.equal(await nav.count(),0);assert.equal(sessionHeld,true)}finally{releaseSession()}
-     console.log('32-second delayed fixture session remains fail-closed pending instead of premature timeout')
+     console.log('85-second delayed fixture session remains fail-closed pending instead of premature timeout')
    }
    await nav.waitFor({timeout:25000})
    for(const [label,id] of sections){

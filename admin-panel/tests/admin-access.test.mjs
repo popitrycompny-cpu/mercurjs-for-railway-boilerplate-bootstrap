@@ -34,14 +34,14 @@ test("session GET has a deadline and never converts an error into an authenticat
   await assert.rejects(withAdminSessionDeadline(new Promise(() => {}), 20), /session check timed out/i)
 })
 
-test("a cold-start read stays pending past the previous 30 seconds without authenticating", async (t) => {
+test("a cold-start read stays pending at 90 seconds without authenticating", async (t) => {
   t.mock.timers.enable({apis:["setTimeout"]})
-  assert.equal(MERCURY_READ_DEADLINE_MS, 75_000)
+  assert.equal(MERCURY_READ_DEADLINE_MS, 105_000)
   let release
   const original = new Promise(resolve => {release=resolve})
   let settled=false
   const result=withAdminSessionDeadline(original).then(value=>{settled=true;return value})
-  t.mock.timers.tick(31_000)
+  t.mock.timers.tick(90_000)
   await Promise.resolve(); await Promise.resolve()
   assert.equal(settled,false)
   release({user:{id:"isolated-admin"}})

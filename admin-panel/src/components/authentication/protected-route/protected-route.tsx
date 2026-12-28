@@ -24,7 +24,7 @@ export const ProtectedRoute = () => {
         <Spinner className="text-ui-fg-interactive animate-spin" />
         <Heading>{tr ? "Yönetici oturumu kontrol ediliyor" : "Checking your admin session"}</Heading>
         <Text size="small" className="text-ui-fg-subtle max-w-sm">
-          {tr ? "Sunucu uyku modundan çıkıyorsa bu işlem yaklaşık bir dakika sürebilir." : "If the server is waking from sleep, this can take about a minute."}
+          {tr ? "Mevcut oturum doğrulanıyor. Sunucu başlatılıyorsa 105 saniyeye kadar beklenebilir." : "Checking your existing session. If the server is starting, the read can wait up to 105 seconds."}
         </Text>
       </div>
     )

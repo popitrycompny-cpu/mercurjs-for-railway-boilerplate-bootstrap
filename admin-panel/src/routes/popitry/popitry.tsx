@@ -768,7 +768,7 @@ const PopitryControlCenterPage = () => {
 
   // Use only the current existing Mercury session; a delayed response must
   // not clear a different session or trigger a subsequent publication.
-  async function plusAdminRequest(session: string, endpoint: string, method: "GET" | "POST" | "PUT" | "DELETE", body?: unknown): Promise<unknown> {
+  async function plusAdminRequest(session: string, endpoint: string, method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", body?: unknown): Promise<unknown> {
     const current = () => plusTokenRef.current === session && getPopitryAdminToken() === session
     if (!current()) throw new Error("Yönetici oturumu değişti.")
     const response = await fetch(ADMINIUM_FUNCTION_URL + endpoint, {

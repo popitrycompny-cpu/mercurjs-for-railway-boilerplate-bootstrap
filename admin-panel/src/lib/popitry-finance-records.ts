@@ -86,3 +86,20 @@ export function readBankDetail(v:unknown,expected:PayoutRecord):BankDetail{
   if(iban===null||! /^[A-Za-z0-9 ]{8,80}$/.test(iban))throw fail()
   return {id,status,iban,amount:money,currency:code}
 }
+
+export type PayoutReview={id:string;revision:string;status:string;amount:string;currency:string;eligibleRequest:boolean;canApprove:boolean;canReject:boolean;canMarkPaid:false}
+export function readPayoutReview(value:unknown,expected:PayoutRecord):PayoutReview{
+ if(!isObject(value)||value.success!==true||!isObject(value.data))throw fail()
+ const v=value.data,id=requiredId(v.id),state=text(v.status),money=amount(v.amount),code=currency(v.currency)
+ if(id!==expected.id||state!==expected.status||state===null||money===null||expected.amount===null||units(money)!==units(expected.amount)||code!==expected.currency||code===null||
+  typeof v.revision!=="string"||!/^\d+$/.test(v.revision)||typeof v.eligibleRequest!=="boolean"||typeof v.canApprove!=="boolean"||typeof v.canReject!=="boolean"||v.canMarkPaid!==false||
+  (v.canApprove||v.canReject)&&(!v.eligibleRequest||state!=="pending"||code!=="TRY"))throw fail()
+ return {id,revision:v.revision,status:state,amount:money,currency:code,eligibleRequest:v.eligibleRequest,canApprove:v.canApprove,canReject:v.canReject,canMarkPaid:false}
+}
+export function readPayoutDecision(value:unknown,expected:PayoutReview,status:"approved"|"rejected"){
+ if(!isObject(value)||value.success!==true||!isObject(value.data))throw fail()
+ const row=value.data,money=amount(row.amount)
+ if(row.id!==expected.id||row.status!==status||typeof row.revision!=="string"||!/^\d+$/.test(row.revision)||BigInt(row.revision)<=BigInt(expected.revision)||
+  money===null||units(money)!==units(expected.amount)||row.currency!==expected.currency||row.transferPerformed!==false)throw fail()
+ return row
+}

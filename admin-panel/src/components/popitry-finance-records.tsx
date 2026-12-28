@@ -1,10 +1,10 @@
 import { Badge, Button, Container, Heading, Skeleton, Text } from "@medusajs/ui"
 import { useEffect, useRef, useState } from "react"
 import { formatExactFinanceAmount } from "../lib/popitry-finance-summary"
-import { FINANCE_PAGE_SIZE, financePagePath, mayReadBankDetail, payoutBankDetailPath, readBankDetail, readFinancePage } from "../lib/popitry-finance-records"
-import type { BankDetail, FinancePage, FinanceRecordKind, PayoutRecord } from "../lib/popitry-finance-records"
+import { FINANCE_PAGE_SIZE, financePagePath, mayReadBankDetail, payoutBankDetailPath, readBankDetail, readFinancePage, readPayoutReview, readPayoutDecision } from "../lib/popitry-finance-records"
+import type { BankDetail, FinancePage, FinanceRecordKind, PayoutRecord, PayoutReview } from "../lib/popitry-finance-records"
 
-type Props={session:string;request:(session:string,path:string,method:"GET")=>Promise<unknown>}
+type Props={session:string;request:(session:string,path:string,method:"GET"|"PATCH",body?:unknown)=>Promise<unknown>}
 const display=(value:string|null)=>value===null||value===""?"Belirtilmemiş":value
 const money=(value:string|null,currency:string|null)=>value===null||currency===null?"Doğrulanamadı":currency+": "+formatExactFinanceAmount(value)
 const date=(value:string|null)=>value===null?"Belirtilmemiş":new Intl.DateTimeFormat("tr-TR",{dateStyle:"short",timeStyle:"short"}).format(new Date(value))
@@ -19,6 +19,12 @@ export function PopitryFinanceRecords({session,request}:Props){
   const [detail,setDetail]=useState<BankDetail|null>(null)
   const [detailBusy,setDetailBusy]=useState("")
   const [detailError,setDetailError]=useState("")
+  const [review,setReview]=useState<PayoutReview|null>(null)
+  const [reviewNote,setReviewNote]=useState("")
+  const [reviewBusy,setReviewBusy]=useState(false)
+  const [reviewMessage,setReviewMessage]=useState("")
+  const reviewEpoch=useRef(0)
+  const clearReview=()=>{reviewEpoch.current++;setReview(null);setReviewNote("");setReviewBusy(false)}
   const detailEpoch=useRef(0)
   const pageEpoch=useRef(0)
   const requestRef=useRef(request)
@@ -33,7 +39,7 @@ export function PopitryFinanceRecords({session,request}:Props){
   useEffect(()=>{
     let cancelled=false
     const generation=++pageEpoch.current
-    clearDetail()
+    clearDetail();clearReview()
     setResult(null);setLoading(true);setError("")
     const run=async()=>{
       try{
@@ -70,6 +76,24 @@ export function PopitryFinanceRecords({session,request}:Props){
     }catch{
       if(attempt===detailEpoch.current)setDetailError("Banka bilgisi doğrulanamadı. Kayıt değişmiş veya yetki süresi dolmuş olabilir; önce listeyi yenile.")
     }finally{if(attempt===detailEpoch.current)setDetailBusy("")}
+  }
+  const showPayoutReview=async(row:PayoutRecord)=>{
+    if(row.status!=="pending"||reviewBusy||loading)return
+    clearReview();setReviewMessage("");const attempt=++reviewEpoch.current;setReviewBusy(true)
+    try{const v=await requestRef.current(session,"/api/payouts/"+encodeURIComponent(row.id)+"/review-state","GET")
+      if(attempt===reviewEpoch.current)setReview(readPayoutReview(v,row))
+    }catch{if(attempt===reviewEpoch.current)setReviewMessage("Ödeme talebi inceleme kaydı doğrulanamadı.")}
+    finally{if(attempt===reviewEpoch.current)setReviewBusy(false)}
+  }
+  const decidePayout=async(status:"approved"|"rejected")=>{
+    if(!review||reviewBusy||!reviewNote.trim()||status==="approved"&&!review.canApprove||status==="rejected"&&!review.canReject)return
+    if(!window.confirm(status==="approved"?"Hakediş kanıtına göre talebi onaylıyor musunuz? Bu işlem banka transferi yapmaz.":"Talebi reddetmeyi onaylıyor musunuz?"))return
+    const attempt=++reviewEpoch.current;setReviewBusy(true);setReviewMessage("")
+    try{const v=await requestRef.current(session,"/api/payouts/"+encodeURIComponent(review.id),"PATCH",{status,expectedStatus:review.status,expectedRevision:review.revision,amount:review.amount,currency:review.currency,adminNote:reviewNote.trim()})
+      readPayoutDecision(v,review,status)
+      if(attempt===reviewEpoch.current){setReviewMessage("Talep kararı doğrulandı. Banka transferi yapılmadı.");clearReview();setApplied(prev=>({...prev,refresh:prev.refresh+1}))}
+    }catch{if(attempt===reviewEpoch.current)setReviewMessage("Talep kararı doğrulanamadı; kaydı yenileyin.")}
+    finally{if(attempt===reviewEpoch.current)setReviewBusy(false)}
   }
   const changeKind=(value:FinanceRecordKind)=>{
     if(value===kind)return
@@ -113,6 +137,7 @@ export function PopitryFinanceRecords({session,request}:Props){
         {row.kind==="finance"?<><Text size="xsmall">Sipariş: {display(row.orderId)}</Text><Text size="xsmall">Kayıtlı komisyon: {money(row.commissionAmount,row.currency)} · Kayıtlı satıcı neti: {money(row.netAmount,row.currency)}</Text></>:
           <><Text size="xsmall">Mağaza: {display(row.storeId)} · İşlem zamanı: {date(row.processedAt)}</Text>
             <div className="flex flex-wrap items-center gap-2"><Badge color="grey">Banka bilgisi: {row.hasBankDetails?"kayıtlı":"yok"}</Badge><Badge color="grey">Transfer referansı: {row.hasTransactionReference?"kayıtlı":"yok"}</Badge>
+              {row.status==="pending"?<Button size="small" variant="secondary" disabled={reviewBusy} onClick={()=>void showPayoutReview(row)}>Talebi incele</Button>:null}
               {mayReadBankDetail(row)?<Button size="small" variant="secondary" disabled={Boolean(detailBusy)} isLoading={detailBusy===row.id} onClick={()=>void showBankDetail(row)}>Banka bilgisini göster (denetimli)</Button>:null}
             </div></>}
       </div>)}
@@ -120,6 +145,14 @@ export function PopitryFinanceRecords({session,request}:Props){
         <Button size="small" variant="secondary" disabled={result.page<=1} onClick={()=>movePage(result.page-1)}>Önceki</Button>
         <Button size="small" variant="secondary" disabled={result.page>=result.totalPages||result.page>=100000} onClick={()=>movePage(result.page+1)}>Sonraki</Button>
       </div>
+    </div>:null}
+    {reviewMessage?<Text size="small" role="status">{reviewMessage}</Text>:null}
+    {review?<div className="flex flex-col gap-2 rounded-md border p-3">
+      <Text size="small" weight="plus">Ödeme talebi incelemesi · {review.id} · {money(review.amount,review.currency)}</Text>
+      <Text size="xsmall">{review.eligibleRequest?"Kanıta bağlı talep":"Eski veya doğrulanamayan talep; mutabakat gerekli."} · Bu ekran banka transferi yapmaz.</Text>
+      {(review.canApprove||review.canReject)?<><textarea rows={2} maxLength={1200} value={reviewNote} onChange={e=>setReviewNote(e.target.value)} placeholder="İnceleme notu (zorunlu)" className="rounded-md border bg-ui-bg-field p-2"/>
+      <div className="flex gap-2">{review.canApprove?<Button size="small" disabled={reviewBusy||!reviewNote.trim()} onClick={()=>void decidePayout("approved")}>Onayla (transfer değil)</Button>:null}{review.canReject?<Button size="small" variant="danger" disabled={reviewBusy||!reviewNote.trim()} onClick={()=>void decidePayout("rejected")}>Reddet</Button>:null}</div></>:null}
+      <Button size="small" variant="secondary" onClick={clearReview}>Kapat</Button>
     </div>:null}
     {detailError?<Text size="small" className="text-ui-fg-error" role="alert">{detailError}</Text>:null}
     {detail?<div role="region" aria-label="Denetimli banka bilgisi" className="flex flex-col gap-2 rounded-md border p-3">

@@ -45,7 +45,7 @@ try{
      const req=route.request(),url=new URL(req.url())
      if(url.origin===origin && !url.pathname.startsWith('/api/'))return route.continue()
      const method=req.method()
-     const headers={'content-type':'application/json','access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET,OPTIONS'}
+     const headers={'content-type':'application/json','access-control-allow-origin':origin,'access-control-allow-credentials':'true','access-control-allow-headers':req.headers()['access-control-request-headers']||'authorization,content-type,apikey,x-publishable-api-key','access-control-allow-methods':'GET,OPTIONS'}
      if(method==='OPTIONS')return route.fulfill({status:204,headers})
      if(method!=='GET' && method!=='HEAD'){actualWrites.push(method+' '+url.pathname);return route.fulfill({status:403,headers,body:'{"message":"Blocked fixture write"}'})}
      // No external request is ever continued.

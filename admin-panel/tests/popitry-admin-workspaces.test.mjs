@@ -1,6 +1,7 @@
 import {test} from "node:test"
 import assert from "node:assert/strict"
 import {readFileSync} from "node:fs"
+import {pageWindow,productReceipt,orderReceipt,storeReceipt,archiveReceipt,adminTaskStatus} from "../src/lib/popitry-manage-contracts.ts"
 import {readSiteControlSnapshot,siteControlReconcile,planSiteControlSave} from "../src/lib/popitry-site-control-draft.ts"
 import {POPITRY_WORKSPACES,POPITRY_TASKS,popitryTaskForHash,popitryWorkspaceForHash} from "../src/lib/popitry-admin-workspaces.ts"
 
@@ -45,7 +46,7 @@ test("focused subtasks preserve deep links and all 203 existing handlers plus re
  assert.equal(popitryTaskForHash("#system"),"security")
  assert.equal(popitryTaskForHash("#connection-details"),"security")
  assert.equal(popitryTaskForHash("#__proto__"),"overview")
- assert.equal((source.match(/\bonClick=/g)||[]).length,75)
+ assert.equal((source.match(/\bonClick=/g)||[]).length,77)
  assert.equal((source.match(/\bonChange=/g)||[]).length,125)
  assert.equal((source.match(/id="splash-show-on-web"[^\n]*setSplashShowOnWeb\(event.target.checked\)/g)||[]).length,1)
  assert.match(source,/planSiteControlSave\(base, siteControlDraft, latest\)/)
@@ -53,9 +54,9 @@ test("focused subtasks preserve deep links and all 203 existing handlers plus re
  assert.match(source,/data-task=\{id\} hidden=\{id !== active\}/)
 })
 test("only active workspace reads are automatically scheduled and unavailable lists are explicit",()=>{
- assert.match(source,/queryKey: \["popitry-control-center", "live-products", adminToken\],\s*enabled: Boolean\(adminToken && activeWorkspace === "catalog"\)/)
+ assert.match(source,/queryKey: \["popitry-control-center", "live-products", adminToken, liveProductPage\],\s*enabled: Boolean\(adminToken && activeWorkspace === "catalog"\)/)
  assert.match(source,/queryKey: \["popitry-control-center", "site-settings", adminToken\],\s*enabled: Boolean\(adminToken && activeWorkspace === "site"\)/)
- assert.match(source,/queryKey: \["popitry-control-center", "live-orders", adminToken\],\s*enabled: Boolean\(adminToken && activeWorkspace === "orders"\)/)
+ assert.match(source,/queryKey: \["popitry-control-center", "live-orders", adminToken, liveOrderPage\],\s*enabled: Boolean\(adminToken && activeWorkspace === "orders"\)/)
  assert.match(source,/liveProductsError \? <Text size="small" className="text-ui-fg-error">Kayıtlar alınamadı/)
  assert.match(source,/liveStoresError \? <Text size="small" className="text-ui-fg-error">Kayıtlar alınamadı/)
  assert.match(source,/value == null \|\| !Number.isFinite\(Number\(value\)\) \? "—"/)
@@ -68,7 +69,8 @@ test("compact one-navigation design retains advanced controls and truthful prima
  assert.match(source,/id="connection-details"/)
  assert.match(source,/Gelişmiş bağlantılar ve kayıtlar/)
  assert.match(source,/onClick=\{closeEditorSession\}/)
- assert.match(source,/details key=\{active\}/)
+ assert.match(source,/nav aria-label="Bölüm içi kısayollar"/)
+ assert.match(source,/aria-current=\{active === item.id \? "location" : undefined\}/)
  assert.match(source,/to="\/popitry\/editor"/)
  assert.match(layout,/Gelişmiş sistem araçları/)
  for(const route of ["/orders","/products","/sellers","/messages","/inventory","/settings"]) assert.ok(layout.includes(route))
@@ -206,4 +208,37 @@ test('independent GET wrong id, changed status or missing data does not report a
  for(const readback of [{data:[]},{data:[{id:'wrong',name:'Yeni Kategori',slug:'koru-url',isActive:false,description:'Korunacak açıklama'}]},{data:[{id:'category-fixture',name:'Yeni Kategori',slug:'koru-url',isActive:true,description:'Korunacak açıklama'}]},{}]){
  const f=await categoryFixture({readback});assert.equal(f.calls.filter(c=>c.method==='PUT').length,1);assert.equal(f.calls.filter(c=>c.method==='GET').length,1);assert.deepEqual(f.names,[]);assert.match(f.messages.at(-1),/doğrulanamadı/i);
  }
+});
+
+
+const product={name:'Fixture product',sku:'SKU',description:'Desc',category_id:'category',store_id:'store',seller_id:'seller',price:25,sale_price:null,stock_available:3,status:'active',image_url:'https://fixture.invalid/image'};
+const store={name:'Store',slug:'store-1',status:'approved',commissionRate:10,logo:'',coverImage:'',design:{slogan:'Fixture',badgeText:'',backgroundColor:'#ffffff',primaryColor:'#000000',accentColor:'#abcdef',textColor:'#111111'}};
+test('actual v82 page/limit/total receipt supports bounded real navigation, not a fake page count',()=>{
+ assert.deepEqual(pageWindow({data:[{}],total:51,page:2,limit:50},2,50),{page:2,total:51,totalPages:2,canPrev:true,canNext:false});
+ assert.deepEqual(pageWindow({data:[],total:0,page:1,limit:50},1,50),{page:1,total:0,totalPages:1,canPrev:false,canNext:false});
+ for(const bad of [{},{success:false,data:[],total:51,page:2,limit:50},{data:[{},{}],total:51,page:2,limit:50},{data:[],total:51,page:1,limit:50},{data:[],total:51,page:2,limit:12},{data:[],total:1001,page:2,limit:50},{data:[],total:51,page:2,limit:50,pagination:{totalPages:9}}])assert.equal(pageWindow(bad,2,50),null);
+});
+test('product receipt must match actual persisted id and all fields; malformed/generic success does not verify',()=>{
+ const row={id:'p',_id:'p',...product};
+ assert.equal(productReceipt({data:row},product,'p'),true);assert.equal(productReceipt({data:row},product,''),true);
+ for(const bad of [{},{success:true},{success:false,data:row},{data:{...row,_id:'wrong'}},{data:{...row,price:26}},{data:{...row,seller_id:null}},{data:{...row,stock_available:null}}])assert.equal(productReceipt(bad,product,'p'),false);
+});
+test('status or COD receipt validates exact order identity and state, not bare success',()=>{
+ assert.equal(orderReceipt({data:{id:'o',status:'shipped'}},'o','shipped'),true);
+ assert.equal(orderReceipt({success:true,data:{id:'o',payment_status:'paid',payment_method:'cash_on_delivery'}},'o','paid',true),true);
+ for(const bad of [{},{success:true},{data:{id:'x',status:'shipped'}},{data:{id:'o',status:'processing'}},{success:false,data:{id:'o',status:'shipped'}}])assert.equal(orderReceipt(bad,'o','shipped'),false);
+ assert.equal(orderReceipt({data:{id:'o',payment_status:'paid',payment_method:'cash_on_delivery'}},'o','paid',true),false);
+ assert.equal(orderReceipt({success:true,data:{id:'o',payment_status:'paid',payment_method:'card'}},'o','paid',true),false);
+});
+test('store receipt checks success, canonical approved status and persisted design fields',()=>{
+ const row={id:'s',name:store.name,slug:store.slug,status:'active',commission_rate:10,logo:'',coverImage:'',design:store.design};
+ assert.equal(storeReceipt({success:true,data:row},'s',store),true);
+ for(const bad of [{},{success:true},{success:false,data:row},{success:true,data:{...row,status:'pending'}},{success:true,data:{...row,commission_rate:11}},{success:true,data:{...row,design:{...row.design,slogan:'Other'}}}])assert.equal(storeReceipt(bad,'s',store),false);
+});
+test('archive acknowledges only explicit success; panel error overrides green connection',()=>{
+ assert.equal(archiveReceipt({success:true}),true);
+ for(const bad of [{},{success:false},{success:'true'},null])assert.equal(archiveReceipt(bad),false);
+ assert.deepEqual(adminTaskStatus({connected:true,checking:false,globalError:false,localError:true,ready:true}),{tone:'warning',text:'Genel bağlantı var; bu bölümün verisi alınamadı'});
+ assert.equal(adminTaskStatus({connected:true,checking:false,globalError:true,localError:false,ready:false}).tone,'error');
+ assert.equal(adminTaskStatus({connected:true,checking:false,globalError:false,localError:false,ready:true}).tone,'ready');
 });

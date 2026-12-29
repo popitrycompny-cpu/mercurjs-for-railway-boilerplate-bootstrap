@@ -294,3 +294,29 @@ test("process liveness rejects wrong upstream, malformed or stale/future timesta
   for(const value of [{...valid,service:"wrong-service"},{...valid,timestamp:"invalid"},{...valid,timestamp:new Date(now-180_001).toISOString()},{...valid,timestamp:new Date(now+60_001).toISOString()}]) assert.throws(()=>validateMercuryLiveness(value,now))
   assert.match(MERCURY_LIVENESS_SCOPE,/kalıcı kuyruk, kilit ve teslimat doğrulanmadı/)
 })
+
+
+test("web-only poster preference is optional and must read back as the same strict boolean in both APIs", async t => {
+  const db=await isolatedSettings(t)
+  const original={enabled:true,image:"https://isolated.test/poster.png",durationSeconds:4}
+  const omitted=await saveSiteSettings(db.request, db.publicRead,{splashScreen:original})
+  assert.equal(omitted.adminReadback,true);assert.equal(omitted.publicReadback,true)
+  assert.equal(Object.hasOwn((await db.publicRead()).splashScreen,"showOnWeb"),false,"omitted compatibility default is not materialized")
+  for(const showOnWeb of [false,true]){
+    const payload={splashScreen:{...original,showOnWeb}}
+    const verified=await saveSiteSettings(db.request,db.publicRead,payload)
+    assert.equal(verified.adminReadback,true);assert.equal(verified.publicReadback,true)
+    assert.equal((await db.publicRead()).splashScreen.showOnWeb,showOnWeb)
+    assert.equal((await db.publicRead()).splashScreen.enabled,true,"web choice never changes shared native flag")
+    const stale=await saveSiteSettings(db.request,async()=>({...await db.publicRead(),splashScreen:{...original}}),payload)
+    assert.equal(stale.publicReadback,false);assert.ok(stale.mismatches.includes("splashScreen.showOnWeb"))
+    const oldAdmin=async(path,method,body)=>method==="PUT"?db.request(path,method,body):{success:true,settings:{...await db.publicRead(),splashScreen:{...original}}}
+    const missing=await saveSiteSettings(oldAdmin,db.publicRead,payload)
+    assert.equal(missing.adminReadback,false);assert.ok(missing.mismatches.includes("splashScreen.showOnWeb"))
+  }
+  for(const showOnWeb of [null,"false",0,{},[]]){
+    const before=db.calls.length
+    await assert.rejects(saveSiteSettings(db.request,db.publicRead,{splashScreen:{showOnWeb}}),/true\/false/)
+    assert.equal(db.calls.length,before,"malformed explicit preference was not submitted")
+  }
+})

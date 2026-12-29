@@ -127,6 +127,7 @@ type SiteSettings = {
   }
   splashScreen?: {
     enabled?: boolean
+    showOnWeb?: boolean
     title?: string
     badge?: string
     subtitle?: string
@@ -611,6 +612,9 @@ const PopitryControlCenterPage = () => {
   const [siteDescription, setSiteDescription] = useState("")
   const [announcementText, setAnnouncementText] = useState("")
   const [splashEnabled, setSplashEnabled] = useState(false)
+  // Undefined retains the existing web-on default without materializing a new setting.
+  const [splashShowOnWeb, setSplashShowOnWeb] = useState<boolean | undefined>(undefined)
+  const [splashShowOnWebTouched, setSplashShowOnWebTouched] = useState(false)
   const [splashTitle, setSplashTitle] = useState("")
   const [splashBadge, setSplashBadge] = useState("")
   const [splashSubtitle, setSplashSubtitle] = useState("")
@@ -1333,6 +1337,8 @@ const PopitryControlCenterPage = () => {
     setAppKillSwitch(settings.appKillSwitch === true)
     const splash = settings.splashScreen || {}
     setSplashEnabled(splash.enabled === true)
+    setSplashShowOnWeb(typeof splash.showOnWeb === "boolean" ? splash.showOnWeb : undefined)
+    setSplashShowOnWebTouched(false)
     setSplashTitle(splash.title || "")
     setSplashBadge(splash.badge || "")
     setSplashSubtitle(splash.subtitle || "")
@@ -1550,6 +1556,7 @@ const PopitryControlCenterPage = () => {
           appKillSwitch,
           splashScreen: {
             enabled: splashEnabled,
+            ...(splashShowOnWebTouched && splashShowOnWeb !== undefined ? { showOnWeb: splashShowOnWeb } : {}),
             title: splashTitle,
             badge: splashBadge,
             subtitle: splashSubtitle,
@@ -2685,16 +2692,17 @@ const PopitryControlCenterPage = () => {
         </div>
         </div></details>
 
-        <details id="mobile-splash-settings" className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">Mobil açılış ekranı · uygulama ayarları</summary><div className="mt-3">
+        <details id="mobile-splash-settings" className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">Açılış ekranı · web ve mobil</summary><div className="mt-3">
         <div className="rounded-lg border p-3 flex flex-col gap-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <Heading level="h3">Mobil uygulama açılış ekranı ayarları</Heading>
+            <Heading level="h3">Açılış ekranı ayarları</Heading>
             <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={splashEnabled} onChange={(event) => setSplashEnabled(event.target.checked)} />
+              <input id="splash-enabled" type="checkbox" checked={splashEnabled} onChange={(event) => setSplashEnabled(event.target.checked)} />
               Açılış ekranını etkinleştir
             </label>
           </div>
-          <Text size="small" className="text-ui-fg-subtle">Bu ayarlar mobil uygulama yapılandırmasına kaydedilir; mevcut web mağazası açılış ekranını kullanmaz. Mobil istemcide gösterim ayrıca doğrulanmalıdır.</Text>
+          <label className="flex items-center gap-2 text-sm"><input id="splash-show-on-web" type="checkbox" checked={splashShowOnWeb !== false} onChange={(event) => { setSplashShowOnWeb(event.target.checked); setSplashShowOnWebTouched(true) }} /> Web açılışında göster</label>
+          <Text size="small" className="text-ui-fg-subtle">Web için açılış ekranı etkin ve geçerli bir HTTPS görseli olmalıdır. Web seçeneğini kapatmak mobil uygulamanın ortak etkinlik ayarını değiştirmez. Web kaydı yönetim ve müşteri API’lerinden doğrulanır; mobil cihazdaki gösterim ayrıca doğrulanmalıdır.</Text>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <div className="flex flex-col gap-y-1">
               <Text size="small" weight="plus">Başlık</Text>

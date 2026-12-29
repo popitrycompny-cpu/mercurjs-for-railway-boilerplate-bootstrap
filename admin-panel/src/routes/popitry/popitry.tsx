@@ -16,7 +16,7 @@ import { layoutPayload, moveWidget, readWidgetLayout } from "../../lib/popitry-w
 import { readPublicHeroCatalog } from "../../lib/popitry-hero-products"
 import { appendMerchandiseId, MAX_FEATURED_PRODUCTS, MAX_HOME_CATEGORIES, readPublicHomeCategories } from "../../lib/popitry-home-merchandising"
 import type { MerchandiseOption } from "../../lib/popitry-home-merchandising"
-import { formatSaveVerification, readPublicSiteSettings, saveSiteSettings, saveThemeSettings, verifyPublicBanner } from "../../lib/popitry-settings-save"
+import { formatSaveVerification, readPublicSiteSettings, saveSiteSettings, saveThemeSettings, verifyPublicBanner, verifySiteSettings } from "../../lib/popitry-settings-save"
 import { AUTOMATION_TRIGGER_LABELS, automationTriggerLabel, supportsAutomaticNotification, readAutomationFlows, readAutomationRuns, summarizeAutomationRegistry, describeManualAutomationResult, AUTOMATION_DELIVERY_EVIDENCE } from "../../lib/popitry-automation-contract"
 import {
   clearPopitryAdminToken,
@@ -127,6 +127,7 @@ type SiteSettings = {
   }
   splashScreen?: {
     enabled?: boolean
+    showOnWeb?: boolean
     title?: string
     badge?: string
     subtitle?: string
@@ -611,6 +612,9 @@ const PopitryControlCenterPage = () => {
   const [siteDescription, setSiteDescription] = useState("")
   const [announcementText, setAnnouncementText] = useState("")
   const [splashEnabled, setSplashEnabled] = useState(false)
+  // Undefined retains the existing web-on default without materializing a new setting.
+  const [splashShowOnWeb, setSplashShowOnWeb] = useState<boolean | undefined>(undefined)
+  const [splashShowOnWebTouched, setSplashShowOnWebTouched] = useState(false)
   const [splashTitle, setSplashTitle] = useState("")
   const [splashBadge, setSplashBadge] = useState("")
   const [splashSubtitle, setSplashSubtitle] = useState("")
@@ -1333,6 +1337,8 @@ const PopitryControlCenterPage = () => {
     setAppKillSwitch(settings.appKillSwitch === true)
     const splash = settings.splashScreen || {}
     setSplashEnabled(splash.enabled === true)
+    setSplashShowOnWeb(typeof splash.showOnWeb === "boolean" ? splash.showOnWeb : undefined)
+    setSplashShowOnWebTouched(false)
     setSplashTitle(splash.title || "")
     setSplashBadge(splash.badge || "")
     setSplashSubtitle(splash.subtitle || "")
@@ -1476,27 +1482,28 @@ const PopitryControlCenterPage = () => {
     }
   }
 
-  const saveWebLayout = async () => {
-    if (!adminToken || !siteSettings?.settings || siteSettingsError || !webOrderTouched) return
+  const checkWebLayout = async (publish: boolean) => {
+    if (!adminToken || !siteSettings?.settings || siteSettingsError || webLayoutBusy || (publish && !webOrderTouched)) return
     setWebLayoutBusy(true)
     setWebLayoutMessage("")
     try {
-      const result = await saveSiteSettings(
+      const result = await (publish ? saveSiteSettings : verifySiteSettings)(
         (path, method, body) => adminRequest(path, method, body),
         () => readPublicSiteSettings(PUBLIC_SETTINGS_URL),
         layoutPayload({ order: webWidgetOrder, showHero: webShowHero, useCmsHeroImageLink, showFeaturedProducts: webShowFeaturedProducts, showCategories: webShowCategories, showRecentProducts: webShowRecentProducts, heroProductId: webHeroProductId, heroSideProductId: webHeroSideProductId, featuredProductIds, homeCategoryIds }),
       )
-      setWebLayoutMessage(formatSaveVerification(result))
+      setWebLayoutMessage(formatSaveVerification(result, publish ? "save" : "read"))
       if (result.adminReadback && result.publicReadback) {
         setWebOrderTouched(false)
         await refetchSiteSettings()
       }
     } catch (error) {
-      setWebLayoutMessage(error instanceof Error ? error.message : "Ana sayfa düzeni kaydedilemedi.")
+      setWebLayoutMessage(error instanceof Error ? error.message : publish ? "Ana sayfa düzeni kaydedilemedi." : "Ana sayfa düzeni doğrulanamadı.")
     } finally {
       setWebLayoutBusy(false)
     }
   }
+  const saveWebLayout = () => checkWebLayout(true)
   const discardWebLayout = () => {
     const layout = readWidgetLayout(siteSettings?.settings?.homeHeader, ORIGINAL_WEB_ORDER, [])
     setWebWidgetOrder(layout.order)
@@ -1550,6 +1557,7 @@ const PopitryControlCenterPage = () => {
           appKillSwitch,
           splashScreen: {
             enabled: splashEnabled,
+            ...(splashShowOnWebTouched && splashShowOnWeb !== undefined ? { showOnWeb: splashShowOnWeb } : {}),
             title: splashTitle,
             badge: splashBadge,
             subtitle: splashSubtitle,
@@ -1562,7 +1570,7 @@ const PopitryControlCenterPage = () => {
         },
       )
       setSiteSaveMessage(formatSaveVerification(result))
-      await refetchSiteSettings()
+      if (result.adminReadback && result.publicReadback) await refetchSiteSettings()
     } catch (error) {
       setSiteSaveMessage(error instanceof Error ? error.message : "Site ayarları kaydedilemedi.")
     } finally {
@@ -1594,8 +1602,8 @@ const PopitryControlCenterPage = () => {
           darkMode: themeDarkMode,
         },
       )
-      await refetchUiTheme()
       setThemeSaveMessage(formatSaveVerification(result))
+      if (result.adminReadback && result.publicReadback) await refetchUiTheme()
     } catch (error) {
       setThemeSaveMessage(error instanceof Error ? error.message : "Görünüm ayarları kaydedilemedi.")
     } finally {
@@ -2639,12 +2647,18 @@ const PopitryControlCenterPage = () => {
               onLoad={sendWebPreview} sandbox="allow-scripts allow-same-origin" referrerPolicy="no-referrer"
               style={{ width: webPreviewWidth, height: 850, pointerEvents: "none" }} className="border bg-white" />
           </div> : null}
-          <div className="flex items-center flex-wrap gap-2">
-            <Button size="small" onClick={saveWebLayout} isLoading={webLayoutBusy} disabled={!webOrderTouched || webLayoutBusy || siteSettingsLoading || siteSettingsError || !siteSettings?.settings || !adminToken}>
-              Ana sayfa düzenini yayınla
-            </Button>
-            <Button size="small" variant="secondary" onClick={discardWebLayout} disabled={!webOrderTouched || webLayoutBusy}>Taslağı iptal et</Button>
-            {webLayoutMessage ? <Text size="small" className="text-ui-fg-subtle">{webLayoutMessage}</Text> : null}
+          <div className="rounded-md border p-3 flex flex-col gap-2">
+            <Text size="small" weight="plus">Kaydet ve doğrula</Text>
+            <Text size="xsmall" color="secondary">Yayınla ayarları yazar. Kaydı doğrula yalnızca yönetim ve müşteri API’lerini okur; aynı değişikliği tekrar yazmaz. Canlı mağazayı ayrı sekmede incele.</Text>
+            <div className="flex flex-wrap gap-2">
+              <Button size="small" onClick={saveWebLayout} isLoading={webLayoutBusy} disabled={!webOrderTouched || webLayoutBusy || siteSettingsLoading || siteSettingsError || !siteSettings?.settings || !adminToken}>
+                Ana sayfa düzenini yayınla
+              </Button>
+              <Button size="small" variant="secondary" onClick={() => checkWebLayout(false)} disabled={webLayoutBusy || siteSettingsLoading || siteSettingsError || !siteSettings?.settings || !adminToken}>Kaydı doğrula (yazmaz)</Button>
+              <Button size="small" variant="secondary" onClick={discardWebLayout} disabled={!webOrderTouched || webLayoutBusy}>Taslağı iptal et</Button>
+              <a href={CUSTOMER_STORE_URL} target="_blank" rel="noopener noreferrer" className="text-ui-fg-interactive text-sm self-center">Canlı mağazayı aç ↗</a>
+            </div>
+            {webLayoutMessage ? <div role="status" aria-live="polite" className="rounded-md bg-ui-bg-subtle p-2 break-words"><Text size="small">{webLayoutMessage}</Text></div> : null}
           </div>
         </div>
         <div className="flex flex-col gap-y-1">
@@ -2685,16 +2699,17 @@ const PopitryControlCenterPage = () => {
         </div>
         </div></details>
 
-        <details id="mobile-splash-settings" className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">Mobil açılış ekranı · uygulama ayarları</summary><div className="mt-3">
+        <details id="mobile-splash-settings" className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">Açılış ekranı · web ve mobil</summary><div className="mt-3">
         <div className="rounded-lg border p-3 flex flex-col gap-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <Heading level="h3">Mobil uygulama açılış ekranı ayarları</Heading>
+            <Heading level="h3">Açılış ekranı ayarları</Heading>
             <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={splashEnabled} onChange={(event) => setSplashEnabled(event.target.checked)} />
+              <input id="splash-enabled" type="checkbox" checked={splashEnabled} onChange={(event) => setSplashEnabled(event.target.checked)} />
               Açılış ekranını etkinleştir
             </label>
           </div>
-          <Text size="small" className="text-ui-fg-subtle">Bu ayarlar mobil uygulama yapılandırmasına kaydedilir; mevcut web mağazası açılış ekranını kullanmaz. Mobil istemcide gösterim ayrıca doğrulanmalıdır.</Text>
+          <label className="flex items-center gap-2 text-sm"><input id="splash-show-on-web" type="checkbox" checked={splashShowOnWeb !== false} onChange={(event) => { setSplashShowOnWeb(event.target.checked); setSplashShowOnWebTouched(true) }} /> Web açılışında göster</label>
+          <Text size="small" className="text-ui-fg-subtle">Web için açılış ekranı etkin ve geçerli bir HTTPS görseli olmalıdır. Web seçeneğini kapatmak mobil uygulamanın ortak etkinlik ayarını değiştirmez. Web kaydı yönetim ve müşteri API’lerinden doğrulanır; mobil cihazdaki gösterim ayrıca doğrulanmalıdır.</Text>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <div className="flex flex-col gap-y-1">
               <Text size="small" weight="plus">Başlık</Text>

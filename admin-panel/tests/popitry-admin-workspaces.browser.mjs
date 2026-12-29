@@ -369,16 +369,43 @@ try{
      await page.waitForFunction(()=>Array.from(document.querySelectorAll('button')).some(b=>b.textContent.trim()==='Site ayarlarını kaydet'&&!b.disabled));assert.equal(writes.length,expected);assert.ok(publicReads.length>reads)
    }
    await page.waitForFunction(()=>document.querySelector('#splash-enabled')?.checked===true&&document.querySelector('#splash-show-on-web')?.checked===true)
-   await saveAndRead(1);assert.equal(Object.hasOwn(writes[0].splashScreen,'showOnWeb'),false,'untouched default is not materialized')
-   await web.uncheck();assert.equal(await native.isChecked(),true);await saveAndRead(2);assert.equal(writes[1].splashScreen.showOnWeb,false);assert.equal(saved.splashScreen.showOnWeb,false);assert.equal(saved.splashScreen.enabled,true)
+   await save.click()
+   await page.getByText(/Kaydedilecek site değişikliği yok/).waitFor()
+   assert.equal(writes.length,0,'untouched defaults do not write')
+   const duration=page.locator('#mobile-splash-settings input[type=number]')
+   await duration.fill('5')
+   // Another workspace updates homepage ordering. A refresh must preserve
+   // the local poster edit and the sparse save must preserve that other work.
+   saved={...saved,homeHeader:{...saved.homeHeader,webWidgetOrder:['hero','search'],homeCategoryIds:['unrelated-category']}}
+   const refresh=()=>Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/api/settings')&&r.request().method()==='GET'),page.getByRole('button',{name:'Yenile',exact:true}).click()])
+   await refresh();assert.equal(await duration.inputValue(),'5')
+   await saveAndRead(1);assert.deepEqual(writes[0],{splashScreen:{durationSeconds:5}})
+   assert.deepEqual(saved.homeHeader.homeCategoryIds,['unrelated-category'])
+   assert.equal(Object.hasOwn(saved.splashScreen,'showOnWeb'),false)
+   await web.uncheck();assert.equal(await native.isChecked(),true);await saveAndRead(2);assert.deepEqual(writes[1],{splashScreen:{showOnWeb:false}});assert.equal(saved.splashScreen.enabled,true)
    await page.reload({waitUntil:'domcontentloaded'})
    await page.waitForFunction(()=>document.querySelector('#splash-enabled')?.checked===true&&document.querySelector('#splash-show-on-web')?.checked===false)
-   await page.locator('#mobile-splash-settings input[type=number]').fill('5')
-   await saveAndRead(3);assert.equal(Object.hasOwn(writes[2].splashScreen,'showOnWeb'),false,'unrelated native edit omits untouched web field')
-   assert.equal(saved.splashScreen.showOnWeb,false);assert.equal(saved.splashScreen.durationSeconds,5)
-   await web.check();await saveAndRead(4);assert.equal(writes[3].splashScreen.showOnWeb,true);assert.equal(saved.splashScreen.enabled,true)
+   await duration.fill('6')
+   await saveAndRead(3);assert.deepEqual(writes[2],{splashScreen:{durationSeconds:6}});assert.equal(saved.splashScreen.showOnWeb,false)
+   await web.check();await saveAndRead(4);assert.deepEqual(writes[3],{splashScreen:{showOnWeb:true}});assert.equal(saved.splashScreen.enabled,true)
+   // A conflicting controlled field changed while a local draft existed.
+   await duration.fill('8')
+   saved={...saved,splashScreen:{...saved.splashScreen,durationSeconds:7,title:'External operator update'}}
+   await refresh()
+   await page.getByText(/Sunucudaki site ayarları değişti/).waitFor()
+   assert.equal(await duration.inputValue(),'8')
+   await save.click();await page.getByText(/Kayıtlı site ayarları bu taslaktan sonra değişti/).waitFor()
+   assert.equal(writes.length,4,'stale controlled draft must not write')
+   page.once('dialog',dialog=>dialog.accept())
+   await page.getByRole('button',{name:'Kayıtlı ayarları yeniden yükle',exact:true}).click()
+   await page.waitForFunction(()=>document.querySelector('#mobile-splash-settings input[type=number]')?.value==='7')
+   await page.getByText(/Kayıtlı site ayarları yeniden okundu/).waitFor()
+   // Preflight catches newer server data even before a periodic refresh.
+   await duration.fill('9');saved={...saved,siteName:'External preflight change'}
+   await save.click();await page.getByText(/Kayıtlı site ayarları bu taslaktan sonra değişti/).waitFor()
+   assert.equal(await duration.inputValue(),'9');assert.equal(writes.length,4)
    assert.deepEqual(unexpected,[]);assert.deepEqual(errors,[])
-   console.log('Web-only poster: default omitted, off persisted, reload off, native duration edit preserves off, on persisted; both independent fixture readers verified; no real writes')
+   console.log('Site controls: no-op, unrelated refresh preserves draft and sparse update, web poster off/on, dirty conflict and preflight block, explicit discard reload; independent fixture readers only, no real writes')
    await context.close()
  }
 }finally{await browser.close();server.close()}

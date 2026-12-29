@@ -17,6 +17,7 @@ import { readPublicHeroCatalog } from "../../lib/popitry-hero-products"
 import { appendMerchandiseId, MAX_FEATURED_PRODUCTS, MAX_HOME_CATEGORIES, readPublicHomeCategories } from "../../lib/popitry-home-merchandising"
 import type { MerchandiseOption } from "../../lib/popitry-home-merchandising"
 import { formatSaveVerification, readPublicSiteSettings, saveSiteSettings, saveThemeSettings, verifyPublicBanner, verifySiteSettings } from "../../lib/popitry-settings-save"
+import { readSiteControlSnapshot, siteControlDirty, siteControlReconcile, planSiteControlSave, type SiteControlSnapshot, type SiteControlValues } from "../../lib/popitry-site-control-draft"
 import { AUTOMATION_TRIGGER_LABELS, automationTriggerLabel, supportsAutomaticNotification, readAutomationFlows, readAutomationRuns, summarizeAutomationRegistry, describeManualAutomationResult, AUTOMATION_DELIVERY_EVIDENCE } from "../../lib/popitry-automation-contract"
 import {
   clearPopitryAdminToken,
@@ -614,7 +615,6 @@ const PopitryControlCenterPage = () => {
   const [splashEnabled, setSplashEnabled] = useState(false)
   // Undefined retains the existing web-on default without materializing a new setting.
   const [splashShowOnWeb, setSplashShowOnWeb] = useState<boolean | undefined>(undefined)
-  const [splashShowOnWebTouched, setSplashShowOnWebTouched] = useState(false)
   const [splashTitle, setSplashTitle] = useState("")
   const [splashBadge, setSplashBadge] = useState("")
   const [splashSubtitle, setSplashSubtitle] = useState("")
@@ -626,6 +626,53 @@ const PopitryControlCenterPage = () => {
   const [splashDurationSeconds, setSplashDurationSeconds] = useState(3)
   const [siteSaveBusy, setSiteSaveBusy] = useState(false)
   const [siteSaveMessage, setSiteSaveMessage] = useState("")
+  const siteDraftBase = useRef<SiteControlSnapshot | null>(null)
+  const [siteDraftConflict, setSiteDraftConflict] = useState(false)
+  const siteControlDraft: SiteControlValues = {
+    siteName, logoUrl, faviconUrl, appIconUrl, siteDescription, announcementText,
+    maintenanceMode, maintenanceTitle, maintenanceMessage, appKillSwitch,
+    homeHeader: { brandName: headerBrandName, searchPlaceholder: headerSearchPlaceholder,
+      showFavorites: headerShowFavorites, showNotifications: headerShowNotifications, showCart: headerShowCart },
+    splashScreen: { enabled: splashEnabled, showOnWeb: splashShowOnWeb, title: splashTitle,
+      badge: splashBadge, subtitle: splashSubtitle, image: splashImage, backgroundColor: splashBackgroundColor,
+      gradientColor: splashGradientColor, accentColor: splashAccentColor, durationSeconds: splashDurationSeconds },
+  }
+  const currentSiteDraft = useRef(siteControlDraft)
+  currentSiteDraft.current = siteControlDraft
+  const adoptSiteControls = (snapshot: SiteControlSnapshot) => {
+    const value = snapshot.values, header = value.homeHeader, splash = value.splashScreen
+    siteDraftBase.current = snapshot
+    setSiteDraftConflict(false)
+    setSiteName(value.siteName)
+    setLogoUrl(value.logoUrl)
+    setFaviconUrl(value.faviconUrl)
+    setAppIconUrl(value.appIconUrl)
+    setSiteDescription(value.siteDescription)
+    setAnnouncementText(value.announcementText)
+    setHeaderBrandName(header.brandName)
+    setHeaderSearchPlaceholder(header.searchPlaceholder)
+    setHeaderShowFavorites(header.showFavorites)
+    setHeaderShowNotifications(header.showNotifications)
+    setHeaderShowCart(header.showCart)
+    setMaintenanceMode(value.maintenanceMode)
+    setMaintenanceTitle(value.maintenanceTitle)
+    setMaintenanceMessage(value.maintenanceMessage)
+    setAppKillSwitch(value.appKillSwitch)
+    setSplashEnabled(splash.enabled)
+    setSplashShowOnWeb(splash.showOnWeb)
+    setSplashTitle(splash.title)
+    setSplashBadge(splash.badge)
+    setSplashSubtitle(splash.subtitle)
+    setSplashImage(splash.image)
+    setSplashBackgroundColor(splash.backgroundColor)
+    setSplashGradientColor(splash.gradientColor)
+    setSplashAccentColor(splash.accentColor)
+    setSplashDurationSeconds(splash.durationSeconds)
+  }
+  useEffect(() => {
+    siteDraftBase.current = null
+    setSiteDraftConflict(false)
+  }, [adminToken])
   const [themePrimaryColor, setThemePrimaryColor] = useState("#111111")
   const [themeSecondaryColor, setThemeSecondaryColor] = useState("#6B7280")
   const [themeAccentColor, setThemeAccentColor] = useState("#9CA3AF")
@@ -1306,16 +1353,11 @@ const PopitryControlCenterPage = () => {
   useEffect(() => {
     const settings = siteSettings?.settings
     if (!settings) return
-    setSiteName(settings.siteName || "Popitry")
-    setLogoUrl(settings.logoUrl || "")
-    setFaviconUrl(settings.faviconUrl || "")
-    setAppIconUrl(settings.appIconUrl || "")
+    const incomingSiteDraft = readSiteControlSnapshot(settings)
+    const reconcile = siteControlReconcile(siteDraftBase.current, siteControlDraft, incomingSiteDraft)
+    if (reconcile === "adopt") adoptSiteControls(incomingSiteDraft)
+    else setSiteDraftConflict(reconcile === "conflict")
     const header = settings.homeHeader || {}
-    setHeaderBrandName(header.brandName || settings.siteName || "Popitry")
-    setHeaderSearchPlaceholder(header.searchPlaceholder || "Ürün, kategori veya marka ara")
-    setHeaderShowFavorites(header.showFavorites !== false)
-    setHeaderShowNotifications(header.showNotifications !== false)
-    setHeaderShowCart(header.showCart !== false)
     if (!webOrderTouched) {
       const layout = readWidgetLayout(header, ORIGINAL_WEB_ORDER, [])
       setWebWidgetOrder(layout.order)
@@ -1329,24 +1371,6 @@ const PopitryControlCenterPage = () => {
       setFeaturedProductIds(layout.featuredProductIds || [])
       setHomeCategoryIds(layout.homeCategoryIds || [])
     }
-    setSiteDescription(settings.siteDescription || "")
-    setAnnouncementText(settings.announcementText || "")
-    setMaintenanceMode(settings.maintenanceMode === true)
-    setMaintenanceTitle(settings.maintenanceTitle || "Sistem Bakımda")
-    setMaintenanceMessage(settings.maintenanceMessage || "")
-    setAppKillSwitch(settings.appKillSwitch === true)
-    const splash = settings.splashScreen || {}
-    setSplashEnabled(splash.enabled === true)
-    setSplashShowOnWeb(typeof splash.showOnWeb === "boolean" ? splash.showOnWeb : undefined)
-    setSplashShowOnWebTouched(false)
-    setSplashTitle(splash.title || "")
-    setSplashBadge(splash.badge || "")
-    setSplashSubtitle(splash.subtitle || "")
-    setSplashImage(splash.image || "")
-    setSplashBackgroundColor(splash.backgroundColor || "#0A0A14")
-    setSplashGradientColor(splash.gradientColor || "#1E1B4B")
-    setSplashAccentColor(splash.accentColor || "#A855F7")
-    setSplashDurationSeconds(Math.max(1, Math.min(15, Number(splash.durationSeconds || 3))))
     const commerce = settings.commerce || {}
     const taxProfile = commerce.taxProfiles?.find((profile) => profile.countryCode?.toUpperCase() === "TR")
     const taxRule = taxProfile?.rules?.find((rule) => rule.isDefault === true) || taxProfile?.rules?.[0]
@@ -1520,59 +1544,77 @@ const PopitryControlCenterPage = () => {
     setWebLayoutMessage("")
   }
 
-  const saveSiteControls = async () => {
-    if (!adminToken || !siteSettings?.settings || siteSettingsError) return
-    if ((maintenanceMode || appKillSwitch) && !window.confirm(
-      appKillSwitch
-        ? "ACİL DURDURMA: Müşteri uygulamasını bakım ekranına alacaksın. Devam etmek istiyor musun?"
-        : "Bakım modunu açıp müşteri uygulamasını geçici olarak kapatmak istiyor musun?"
-    )) return
+  const reloadSiteControls = async () => {
+    if (siteSaveBusy) return
+    const beforeReload = currentSiteDraft.current
+    if (siteControlDirty(siteDraftBase.current, beforeReload) &&
+      !window.confirm("Kaydedilmemiş site değişikliklerini bırakıp sunucudaki kayıtlı ayarları yükle?")) return
+    setSiteSaveBusy(true)
+    try {
+      const read = await refetchSiteSettings()
+      if (!read.isSuccess || !read.data?.settings) throw new Error("Kayıtlı ayarlar okunamadı.")
+      if (siteControlDirty({ values: beforeReload, fingerprint: "" }, currentSiteDraft.current) &&
+        siteControlDirty(siteDraftBase.current, currentSiteDraft.current)) {
+        setSiteSaveMessage("Yenileme sırasında taslak değişti. Yeni değişiklikler korundu; yeni kayıt yapılmadı.")
+        return
+      }
+      adoptSiteControls(readSiteControlSnapshot(read.data.settings))
+      setSiteSaveMessage("Kayıtlı site ayarları yeniden okundu; yeni kayıt yapılmadı.")
+    } catch (error) {
+      setSiteSaveMessage(error instanceof Error ? error.message : "Kayıtlı ayarlar okunamadı.")
+    } finally {
+      setSiteSaveBusy(false)
+    }
+  }
 
+  const saveSiteControls = async () => {
+    if (!adminToken || !siteSettings?.settings || siteSettingsError || siteSaveBusy || !siteDraftBase.current) return
+    const base = siteDraftBase.current
+    if (!siteControlDirty(base, siteControlDraft)) {
+      setSiteSaveMessage("Kaydedilecek site değişikliği yok. Yeni kayıt yapılmadı.")
+      return
+    }
     setSiteSaveBusy(true)
     setSiteSaveMessage("")
     try {
+      // Preflight the exact existing settings API. A newer observed control
+      // group must not be overwritten by a stale draft. This is not DB CAS.
+      const fresh = await adminRequest<{ success?: boolean; settings?: SiteSettings }>("/api/settings", "GET")
+      if (fresh?.success !== true || !fresh.settings || typeof fresh.settings !== "object" || Array.isArray(fresh.settings)) {
+        throw new Error("Güncel site ayarları okunamadı; yeni kayıt yapılmadı.")
+      }
+      const latest = readSiteControlSnapshot(fresh.settings)
+      const plan = planSiteControlSave(base, siteControlDraft, latest)
+      if (plan.kind === "conflict") {
+        setSiteDraftConflict(true)
+        setSiteSaveMessage("Kayıtlı site ayarları bu taslaktan sonra değişti. Taslak korundu; yeni kayıt yapılmadı. Önce kayıtlı ayarları yeniden yükle.")
+        return
+      }
+      if (plan.kind !== "save") {
+        setSiteSaveMessage("Kaydedilecek site değişikliği yok. Yeni kayıt yapılmadı.")
+        return
+      }
+      const payload = plan.payload
+      if ((payload.maintenanceMode === true || payload.appKillSwitch === true) && !window.confirm(
+        payload.appKillSwitch === true
+          ? "ACİL DURDURMA: Müşteri uygulamasını bakım ekranına alacaksın. Devam etmek istiyor musun?"
+          : "Bakım modunu açıp müşteri uygulamasını geçici olarak kapatmak istiyor musun?"
+      )) return
       const result = await saveSiteSettings(
         (path, method, body) => adminRequest(path, method, body),
         () => readPublicSiteSettings(PUBLIC_SETTINGS_URL),
-        {
-          siteName,
-          logoUrl,
-          faviconUrl,
-          appIconUrl,
-          homeHeader: {
-            webAnnouncementText: announcementText,
-            webLogoUrl: logoUrl,
-            webFaviconUrl: faviconUrl,
-            brandName: headerBrandName,
-            searchPlaceholder: headerSearchPlaceholder,
-            showFavorites: headerShowFavorites,
-            showNotifications: headerShowNotifications,
-            showCart: headerShowCart,
-          },
-          siteDescription,
-          announcementText,
-          maintenanceMode,
-          maintenanceTitle,
-          maintenanceMessage,
-          appKillSwitch,
-          splashScreen: {
-            enabled: splashEnabled,
-            ...(splashShowOnWebTouched && splashShowOnWeb !== undefined ? { showOnWeb: splashShowOnWeb } : {}),
-            title: splashTitle,
-            badge: splashBadge,
-            subtitle: splashSubtitle,
-            image: splashImage,
-            backgroundColor: splashBackgroundColor,
-            gradientColor: splashGradientColor,
-            accentColor: splashAccentColor,
-            durationSeconds: splashDurationSeconds,
-          },
-        },
+        payload,
       )
       setSiteSaveMessage(formatSaveVerification(result))
-      if (result.adminReadback && result.publicReadback) await refetchSiteSettings()
+      if (result.adminReadback && result.publicReadback) {
+        const read = await refetchSiteSettings()
+        if (read.isSuccess && read.data?.settings &&
+          !siteControlDirty({ values: siteControlDraft, fingerprint: "" }, currentSiteDraft.current)) {
+          adoptSiteControls(readSiteControlSnapshot(read.data.settings))
+        }
+      }
     } catch (error) {
-      setSiteSaveMessage(error instanceof Error ? error.message : "Site ayarları kaydedilemedi.")
+      setSiteSaveMessage("Site ayarı işlemi doğrulanamadı. Tekrar kaydetmeden önce kayıtlı ayarları kontrol et. " + (error instanceof Error ? error.message : ""))
     } finally {
       setSiteSaveBusy(false)
     }
@@ -2708,7 +2750,7 @@ const PopitryControlCenterPage = () => {
               Açılış ekranını etkinleştir
             </label>
           </div>
-          <label className="flex items-center gap-2 text-sm"><input id="splash-show-on-web" type="checkbox" checked={splashShowOnWeb !== false} onChange={(event) => { setSplashShowOnWeb(event.target.checked); setSplashShowOnWebTouched(true) }} /> Web açılışında göster</label>
+          <label className="flex items-center gap-2 text-sm"><input id="splash-show-on-web" type="checkbox" checked={splashShowOnWeb !== false} onChange={(event) => setSplashShowOnWeb(event.target.checked)} /> Web açılışında göster</label>
           <Text size="small" className="text-ui-fg-subtle">Web için açılış ekranı etkin ve geçerli bir HTTPS görseli olmalıdır. Web seçeneğini kapatmak mobil uygulamanın ortak etkinlik ayarını değiştirmez. Web kaydı yönetim ve müşteri API’lerinden doğrulanır; mobil cihazdaki gösterim ayrıca doğrulanmalıdır.</Text>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <div className="flex flex-col gap-y-1">
@@ -2827,9 +2869,10 @@ const PopitryControlCenterPage = () => {
           <Button size="small" onClick={saveSiteControls} isLoading={siteSaveBusy} disabled={siteSettingsLoading || siteSettingsError || !siteSettings?.settings || !adminToken}>
             Site ayarlarını kaydet
           </Button>
-          <Button size="small" variant="secondary" onClick={() => refetchSiteSettings()}>
+          <Button size="small" variant="secondary" onClick={reloadSiteControls} disabled={siteSaveBusy}>
             Kayıtlı ayarları yeniden yükle
           </Button>
+          {siteDraftConflict ? <Text size="small" className="text-ui-fg-error">Sunucudaki site ayarları değişti. Kaydedilmemiş taslak korundu; yeniden yüklemeden önce değişikliklerini not et.</Text> : null}
           {siteSaveMessage ? <Text size="small" className="text-ui-fg-subtle">{siteSaveMessage}</Text> : null}
         </div>
       </Container>

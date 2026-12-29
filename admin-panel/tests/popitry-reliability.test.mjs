@@ -5,7 +5,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { MERCURY_LIVENESS_SCOPE, mercuryHealthUrl, readMercuryHealth, validateMercuryLiveness } from "../src/lib/mercury-health.ts"
 import { talkJsAppId } from "../src/lib/talkjs-configuration.ts"
-import { saveSiteSettings, saveThemeSettings, readPublicSiteSettings, formatSaveVerification } from "../src/lib/popitry-settings-save.ts"
+import { saveSiteSettings, saveThemeSettings, readPublicSiteSettings, formatSaveVerification, verifySiteSettings } from "../src/lib/popitry-settings-save.ts"
 
 test("Pages health uses the existing same-origin API proxy even when the build points to Render", async () => {
   const pages = "https://popitry-mercur-admin.pages.dev"
@@ -293,4 +293,29 @@ test("process liveness rejects wrong upstream, malformed or stale/future timesta
   assert.deepEqual(validateMercuryLiveness(valid,now),{status:"ok",service:"popitry-mercur-api",timestamp:valid.timestamp})
   for(const value of [{...valid,service:"wrong-service"},{...valid,timestamp:"invalid"},{...valid,timestamp:new Date(now-180_001).toISOString()},{...valid,timestamp:new Date(now+60_001).toISOString()}]) assert.throws(()=>validateMercuryLiveness(value,now))
   assert.match(MERCURY_LIVENESS_SCOPE,/kalıcı kuyruk, kilit ve teslimat doğrulanmadı/)
+})
+
+test("recheck a submitted layout without another write; distinguish stale customer data", async ()=>{
+ const calls=[]
+ const payload={homeHeader:{showHero:false,webWidgetOrder:["rail"]}}
+ const admin=async(path,method="GET")=>{calls.push([path,method]);assert.equal(method,"GET");return {success:true,settings:payload}}
+ assert.equal(typeof verifySiteSettings,"function")
+ const stale=await verifySiteSettings(admin,async()=>({homeHeader:{showHero:true,webWidgetOrder:["rail"]}}),payload)
+ assert.equal(stale.adminReadback,true);assert.equal(stale.publicReadback,false)
+ assert.deepEqual(calls,[["/api/settings","GET"]])
+ assert.match(formatSaveVerification(stale,"read"),/Yönetim kaydı: doğrulandı/)
+ assert.match(formatSaveVerification(stale,"read"),/Müşteri API: doğrulanamadı/)
+ assert.doesNotMatch(formatSaveVerification(stale,"read"),/isteği kabul edildi/)
+ const success=await verifySiteSettings(admin,async()=>payload,payload)
+ assert.equal(success.publicReadback,true)
+ assert.match(formatSaveVerification(success,"read"),/Yeni kayıt yapılmadı/)
+})
+test("unrecognized or empty verification fields cannot silently report success", async()=>{
+ for(const payload of [{},{homeHeader:{futureUnknownFeature:true}}]){
+  const result=await saveSiteSettings(async(path,method)=>method==="PUT"?{success:true}:{success:true,settings:{}},async()=>({}),payload)
+  assert.equal(result.adminReadback,false);assert.equal(result.publicReadback,false)
+ }
+})
+test("public settings read rejects arrays instead of returning a false source",async()=>{
+ await assert.rejects(readPublicSiteSettings("https://fixture.test",async()=>Response.json({success:true,data:[]})),/okunamadı/)
 })

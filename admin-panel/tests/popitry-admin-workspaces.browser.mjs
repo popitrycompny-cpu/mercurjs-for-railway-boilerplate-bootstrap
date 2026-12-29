@@ -28,7 +28,10 @@ const fixture=(url,method,positive=false)=>{
  if(/\/admin\/stores?\b/.test(p))return [200,{store,stores:[store],count:1}]
  if(p.includes('/functions/v1/')){
    if(p.endsWith('/api/dashboard/stats'))return [200,{stats:{totalProducts:0,totalOrders:0,totalCustomers:0,totalStores:0,totalUsers:0,totalRevenue:0,pendingOrders:0,lowStockProducts:0}}]
-   if(p.endsWith('/api/settings')||p.endsWith('/api/settings/public'))return [200,{settings:{siteName:'Fixture',homeHeader:{brandName:'Fixture'}},data:{siteName:'Fixture',homeHeader:{brandName:'Fixture'}}}]
+   if(p.endsWith('/api/settings')||p.endsWith('/api/settings/public')){
+     const value={siteName:'Fixture',homeHeader:{brandName:'Fixture',webWidgetOrder:[],showHero:true,useCmsHeroImageLink:false,showFeaturedProducts:true,showCategories:true,showRecentProducts:true,heroProductId:'',heroSideProductId:'',featuredProductIds:[],homeCategoryIds:[]}}
+     return [200,{success:true,settings:value,data:value}]
+   }
    if(p.endsWith('/api/auth/me'))return [200,{user:{...user,status:'active',isActive:true,isBanned:false}}]
    if(positive){
      const entityRows={
@@ -191,6 +194,17 @@ try{
    await page.locator('#web-widget-editor').waitFor({state:'visible',timeout:20000})
    assert.equal(await page.locator('[data-workspace]:visible').count(),1)
    assert.equal(await page.locator('[data-workspace="site"]').isVisible(),true)
+   const editor=page.locator('#web-widget-editor')
+   const recheck=editor.getByRole('button',{name:'Kaydı doğrula (yazmaz)',exact:true})
+   await recheck.click()
+   await editor.getByRole('status').filter({hasText:'Yeni kayıt yapılmadı. Yönetim kaydı: doğrulandı. Müşteri API: doğrulandı.'}).waitFor({timeout:15000})
+   await editor.getByRole('checkbox',{name:'Ana vitrin ve kampanyalar',exact:true}).uncheck()
+   await recheck.click()
+   await editor.getByRole('status').filter({hasText:'tam doğrulanamadı'}).waitFor({timeout:15000})
+   assert.equal(await editor.getByRole('checkbox',{name:'Ana vitrin ve kampanyalar',exact:true}).isChecked(),false)
+   assert.equal(await editor.getByRole('button',{name:'Ana sayfa düzenini yayınla',exact:true}).isEnabled(),true)
+   assert.equal(actualWrites.length,0,'layout readback must not write')
+   await page.screenshot({animations:'disabled',path:out+'/'+width+'-layout-readback.png'})
    await page.goto(origin+'/popitry#connection-details',{waitUntil:'domcontentloaded'})
    await page.locator('#connection-details').waitFor({state:'visible',timeout:20000})
    await page.waitForFunction(()=>document.getElementById('connection-details')?.open===true)

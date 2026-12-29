@@ -319,8 +319,9 @@ type LiveCategory = {
   _id: string
   id?: string
   name: string
-  slug?: string
+  slug?: string | null
   isActive?: boolean
+  description?: string
 }
 
 type LiveUser = {
@@ -2047,33 +2048,61 @@ const PopitryControlCenterPage = () => {
   }
 
   const saveLiveCategory = async () => {
-    if (!categoryName.trim()) {
+    const name = categoryName.trim()
+    if (!name) {
       setCategoryMessage("Kategori adı gerekli.")
+      return
+    }
+    const slug = name.toLocaleLowerCase("tr")
+      .replace(/ı/g, "i").replace(/ğ/g, "g").replace(/ü/g, "u")
+      .replace(/ş/g, "s").replace(/ö/g, "o").replace(/ç/g, "c")
+      .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
+    if (!categoryEditId && !slug) {
+      setCategoryMessage("Yeni kategori için geçerli bir adres oluşturacak ad gir.")
       return
     }
     setCategorySaveBusy(true)
     setCategoryMessage("")
     try {
-      const slug = categoryName.trim().toLocaleLowerCase("tr")
-        .replace(/ı/g, "i").replace(/ğ/g, "g").replace(/ü/g, "u")
-        .replace(/ş/g, "s").replace(/ö/g, "o").replace(/ç/g, "c")
-        .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
-      await adminRequest(
+      // A name-only edit must not reactivate a category, erase its
+      // description or break existing slug-based links. v82 uses sparse PUT.
+      const result = await adminRequest<{ data?: LiveCategory; success?: boolean }>(
         categoryEditId ? "/api/categories/" + encodeURIComponent(categoryEditId) : "/api/categories",
         categoryEditId ? "PUT" : "POST",
-        {
-          name: categoryName.trim(),
-          slug,
-          is_active: true,
-          description: "",
-        },
+        categoryEditId ? { name } : { name, slug, is_active: true, description: "" },
       )
+      const saved = result?.data
+      const savedId = saved?._id || saved?.id || ""
+      if (result?.success === false || !saved || typeof savedId !== "string" || !savedId ||
+        (categoryEditId && savedId !== categoryEditId) || saved.name !== name ||
+        typeof saved.isActive !== "boolean" || typeof saved.description !== "string" ||
+        (typeof saved.slug !== "string" && saved.slug !== null) ||
+        (!categoryEditId && (saved.slug !== slug || saved.isActive !== true))) {
+        setCategoryMessage("Kategori kayıt yanıtı doğrulanamadı. Tekrar kaydetmeden önce listeyi kontrol et.")
+        await refetchLiveCategories()
+        return
+      }
+      // v82 has a category list/search GET, not an individual GET. Verify
+      // the exact returned identifier, not a same-named pre-existing row.
+      const readback = await adminRequest<{ data?: LiveCategory[]; success?: boolean }>(
+        "/api/categories?limit=100&page=1&search=" + encodeURIComponent(name),
+        "GET",
+      )
+      const matches = Array.isArray(readback?.data) ? readback.data.filter(row => (row?._id || row?.id) === savedId) : []
+      const current = matches[0]
+      if (readback?.success === false || matches.length !== 1 || !current || current.name !== name ||
+        current.slug !== saved.slug || current.isActive !== saved.isActive || current.description !== saved.description) {
+        setCategoryMessage("Kategori kayıt yanıtı alındı; yönetim API okuması doğrulanamadı. Tekrar kaydetmeden önce listeyi kontrol et.")
+        await refetchLiveCategories()
+        return
+      }
       setCategoryName("")
       setCategoryEditId("")
-      setCategoryMessage(categoryEditId ? "Kategori güncellendi." : "Kategori canlı Popitry kataloğuna eklendi.")
+      setCategoryMessage("Kategori kaydı yönetim API okumasıyla doğrulandı. Müşteri vitrini ayrıca doğrulanmadı.")
       await Promise.all([refetchLiveCategories(), refetchDashboard()])
     } catch (error) {
-      setCategoryMessage(error instanceof Error ? error.message : "Kategori kaydedilemedi.")
+      setCategoryMessage("Kategori işleminin sonucu doğrulanamadı. Tekrar kaydetmeden önce listeyi kontrol et. " + (error instanceof Error ? error.message : ""))
+      await refetchLiveCategories()
     } finally {
       setCategorySaveBusy(false)
     }

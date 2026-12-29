@@ -336,6 +336,57 @@ try{
    console.log('Positive isolated GET fixtures: existing product, seller, store, category, review, coupon, COD, return/dispute, staff, AI, automation, banner, theme and notification controls reachable; test record/owner guard and disabled AI preserved; no writes.')
    await context.close()
  }
+ // Actual bundled category rename and independent GET receipt verification.
+ // All requests terminate in the synthetic fixture, including the two PUTs.
+ {
+   const context=await browser.newContext({viewport:{width:1440,height:950},serviceWorkers:'block'})
+   const page=await context.newPage(),errors=[],writes=[],verifyReads=[],unexpected=[]
+   let row={_id:'fixture-category-1',id:'fixture-category-1',name:'FIXTURE pasif kategori',slug:'preserved-url',isActive:false,description:'Preserved description'}
+   let malformed=false
+   page.on('pageerror',e=>errors.push(e.message))
+   await page.addInitScript(()=>{localStorage.setItem('popitry_adminium_sso_session',JSON.stringify({token:'isolated-fixture-token',expiresAt:Date.now()+3600000}))})
+   await page.route('**/*',async route=>{
+     const req=route.request(),url=new URL(req.url()),method=req.method()
+     if(url.origin===origin&&!url.pathname.startsWith('/api/'))return route.continue()
+     const headers={'content-type':'application/json','access-control-allow-origin':origin,'access-control-allow-credentials':'true','access-control-allow-headers':req.headers()['access-control-request-headers']||'authorization,content-type,apikey','access-control-allow-methods':'GET,PUT,OPTIONS'}
+     const fulfill=(status,data)=>route.fulfill({status,headers,body:JSON.stringify(data)})
+     if(method==='OPTIONS')return route.fulfill({status:204,headers})
+     if(url.pathname.endsWith('/api/categories/fixture-category-1')&&method==='PUT'){
+       const body=req.postDataJSON();writes.push(structuredClone(body))
+       if(malformed)return fulfill(200,{})
+       row={...row,...body};return fulfill(200,{data:row})
+     }
+     if(url.pathname.endsWith('/api/categories')&&method==='GET'){
+       if(url.searchParams.has('search'))verifyReads.push(url.searchParams.get('search'))
+       return fulfill(200,{data:[row],total:1,page:1,limit:100})
+     }
+     if(!['GET','HEAD'].includes(method)){unexpected.push(method+' '+url.pathname);return fulfill(403,{message:'Unrecognized fixture request'})}
+     const [status,data]=fixture(url,method,true);return fulfill(status,data)
+   })
+   await page.goto(origin+'/popitry#marketing',{waitUntil:'domcontentloaded'})
+   const pane=page.locator('[data-task="marketing"]:visible')
+   await pane.getByText('FIXTURE pasif kategori',{exact:true}).waitFor({timeout:25000})
+   await pane.getByText('Pasif',{exact:true}).waitFor()
+   await pane.getByRole('button',{name:'Düzenle',exact:true}).click()
+   await pane.getByPlaceholder('Kategori adını düzenle').fill('FIXTURE yeni adı')
+   await pane.getByRole('button',{name:'Değişiklikleri kaydet',exact:true}).click()
+   await pane.getByText(/Kategori kaydı yönetim API okumasıyla doğrulandı/).waitFor()
+   await pane.getByText('FIXTURE yeni adı',{exact:true}).waitFor()
+   assert.deepEqual(writes,[{name:'FIXTURE yeni adı'}])
+   assert.deepEqual(verifyReads,['FIXTURE yeni adı'])
+   assert.equal(row.slug,'preserved-url');assert.equal(row.isActive,false);assert.equal(row.description,'Preserved description')
+   await pane.getByText('Pasif',{exact:true}).waitFor()
+   await pane.getByText('preserved-url',{exact:true}).waitFor()
+   malformed=true
+   await pane.getByRole('button',{name:'Düzenle',exact:true}).click()
+   await pane.getByPlaceholder('Kategori adını düzenle').fill('FIXTURE belirsiz')
+   await pane.getByRole('button',{name:'Değişiklikleri kaydet',exact:true}).click()
+   await pane.getByText(/Kategori kayıt yanıtı doğrulanamadı/).waitFor()
+   assert.equal(await pane.getByPlaceholder('Kategori adını düzenle').inputValue(),'FIXTURE belirsiz')
+   assert.equal(writes.length,2);assert.equal(verifyReads.length,1);assert.deepEqual(unexpected,[]);assert.deepEqual(errors,[])
+   console.log('Category rename: actual bundled inactive category retains slug/description/status; independent GET verified; malformed receipt leaves editor intact with no false success or retry. Fixture only.')
+   await context.close()
+ }
  // User-visible site settings save wiring. All PUTs terminate in this local in-memory
  // route fixture; no request continues to an Adminium, Commerce or production host.
  {

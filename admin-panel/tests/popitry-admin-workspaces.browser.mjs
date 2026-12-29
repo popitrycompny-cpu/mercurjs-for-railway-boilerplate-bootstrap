@@ -48,7 +48,8 @@ const fixture=(url,method,positive=false)=>{
        '/api/disputes': [{id:'fixture-dispute-1',orderId:'FIXTURE-ORDER',subject:'FIXTURE uyuşmazlık',status:'open',priority:'normal'}],
        '/api/notifications': [],
      }
-     for(const [path,data] of Object.entries(entityRows)) if(p.endsWith(path))return [200,{success:true,data,total:data.length,page:1,limit:50}]
+     for(const [path,data] of Object.entries(entityRows)) if(p.endsWith(path))return [200,{success:true,data,total:data.length,page:Number(url.searchParams.get('page')||1),limit:Number(url.searchParams.get('limit')||50)}]
+     if(p.endsWith('/api/stores/fixture-store-1'))return [200,{success:true,data:entityRows['/api/stores'][0]}]
      if(p.endsWith('/api/ui/theme'))return [200,{primaryColor:'#111111',secondaryColor:'#666666',accentColor:'#aaaaaa',fontFamily:'Poppins',buttonRadius:12,cardRadius:12,darkMode:false}]
      if(p.endsWith('/api/security/stats'))return [200,{data:{totalAuditLogs:0,blockedIpCount:0,activeSessions:1,securityEvents:0}}]
      if(p.endsWith('/api/admin-v2/staff'))return [200,{success:true,data:[{id:'fixture-super',name:'FIXTURE yönetici',email:'super@example.invalid',role:'super_admin',status:'active',is_active:true,is_banned:false},{id:'fixture-staff',name:'FIXTURE personel',email:'staff@example.invalid',role:'staff',status:'active',is_active:true,is_banned:false}],pagination:{total:2,page:1,limit:100,totalPages:1},roleCounts:{super_admin:1,staff:1}}]
@@ -112,6 +113,9 @@ try{
    if(width===390){
      const pending=page.getByRole('heading',{name:/Yönetici oturumu kontrol ediliyor|Checking your admin session/})
      await pending.waitFor({timeout:15000})
+     await page.getByText('Popitry',{exact:true}).first().waitFor()
+     await page.getByText(/Oturum doğrulanana kadar yönetim alanı kapalı kalır/).waitFor()
+     await page.screenshot({animations:'disabled',path:out+'/390-branded-cold-start.png'})
      await page.waitForTimeout(120_000)
      try{assert.equal(await pending.isVisible(),true);assert.equal(await nav.count(),0);assert.equal(sessionHeld,true);assert.equal(loadingPageSeen,true);assert.equal(sessionChecks,2)}finally{releaseSession()}
      console.log('120-second cold-start fixture: explicit loading response, bounded retry and fail-closed pending; then verified user')
@@ -156,13 +160,11 @@ try{
        const taskNav=page.locator('[data-workspace="'+id+'"]:visible').getByRole('navigation',{name:'Bölüm içi kısayollar'})
        const links=taskNav.locator('a[href*="#"]')
        for(let i=0;i<await links.count();i++){
-         if(!await taskNav.locator('details').evaluate(el=>el.open)) await taskNav.locator('summary').click()
          const link=links.nth(i), hash=(await link.getAttribute('href')).split('#').pop()
          await link.click()
          await page.locator('[data-task="'+hash+'"]:visible').waitFor()
          assert.equal(await page.locator('[data-task]:visible').count(),1)
          assert.equal(await taskNav.locator('[aria-current="location"]').count(),1)
-         if(await taskNav.locator('details').evaluate(el=>el.open)) await taskNav.locator('summary').click()
          const task=page.locator('[data-task="'+hash+'"]:visible')
          if(['banners','sellers','stores','products','marketing','reviews','orders','aftercare','notifications'].includes(hash)){
            await task.getByText('Kayıtlar alınamadı. Bu bölümdeki verileri yeniden yükle.',{exact:true}).first().waitFor({timeout:15000})
@@ -257,6 +259,26 @@ try{
    console.log(width+'px: six workspace routes and all 16 focused task links verified; direct editor deep link verified; no writes, external calls or page errors')
    await context.close()
  }
+ // Generic protected connection failure: the branded recovery card cannot
+ // mount workspace data or imply that credentials failed. No live requests.
+ {
+   const context=await browser.newContext({viewport:{width:1440,height:950},serviceWorkers:'block'})
+   const page=await context.newPage(),requests=[]
+   await page.route('**/*',async route=>{
+     const req=route.request(),url=new URL(req.url())
+     if(url.origin===origin&&!url.pathname.startsWith('/api/'))return route.continue()
+     requests.push(req.method()+' '+url.pathname)
+     return route.fulfill({status:503,headers:{'content-type':'application/json'},body:'{"message":"Isolated service unavailable"}'})
+   })
+   await page.goto(origin+'/popitry#overview',{waitUntil:'domcontentloaded'})
+   await page.getByRole('heading',{name:'Yönetim sunucusuna ulaşılamadı'}).waitFor({timeout:15000})
+   await page.getByRole('button',{name:'Bağlantıyı tekrar dene'}).waitFor()
+   await page.getByText(/Son başarısız deneme/).waitFor()
+   assert.equal(await page.getByRole('navigation',{name:'Popitry çalışma alanları'}).count(),0)
+   assert.ok(requests.every(x=>x.startsWith('GET ')))
+   await page.screenshot({animations:'disabled',path:out+'/1440-branded-admin-error.png'})
+   await context.close()
+ }
  // Positive synthetic records: only mock GET responses, never production data or submitted actions.
  {
    const context=await browser.newContext({viewport:{width:1440,height:950},serviceWorkers:'block'})
@@ -334,6 +356,115 @@ try{
    await pane.getByRole('button',{name:'Bildirimi kaydet ve gönder',exact:true}).waitFor()
    assert.deepEqual(actualWrites,[]);assert.deepEqual(errors,[])
    console.log('Positive isolated GET fixtures: existing product, seller, store, category, review, coupon, COD, return/dispute, staff, AI, automation, banner, theme and notification controls reachable; test record/owner guard and disabled AI preserved; no writes.')
+   await context.close()
+ }
+ // Real server paging and route-specific mutation acknowledgements, synthetic
+ // records only. All requests intercepted. Test both mobile and desktop.
+ for(const width of [390,1440]){
+   const context=await browser.newContext({viewport:{width,height:950},serviceWorkers:'block'})
+   const page=await context.newPage(),errors=[],writes=[],reads=[],unexpected=[],seen=new Map()
+   page.on('pageerror',e=>errors.push(e.message))
+   await page.addInitScript(()=>{localStorage.setItem('popitry_adminium_sso_session',JSON.stringify({token:'isolated-fixture-token',expiresAt:Date.now()+3600000}))})
+   const stored=(n)=>({id:'fixture-store-'+n,_id:'fixture-store-'+n,name:'FIXTURE mağaza '+n,slug:'fixture-store-'+n,status:'active',owner_id:'fixture-owner-'+n,commission_rate:10,logo:'',coverImage:'',profile:{},design:{slogan:'',badgeText:'',backgroundColor:'#ffffff',primaryColor:'#4f46e5',accentColor:'#06b6d4',textColor:'#111827'}})
+   const product=(n)=>({id:'fixture-product-'+n,_id:'fixture-product-'+n,name:'FIXTURE ürün '+n,sku:'FIXTURE-SKU-'+n,description:'Fixture description',price:25,sale_price:null,stock_available:3,status:'active',store_id:'fixture-store-'+n,seller_id:'fixture-owner-'+n,category_id:'fixture-category-'+n,category:'fixture-category-'+n,image_url:'',imageUrl:''})
+   let orderTwo={id:'fixture-order-2',_id:'fixture-order-2',orderNumber:'FIXTURE-ORDER-2',status:'pending',paymentStatus:'pending',paymentMethod:'cash_on_delivery',total:25,currency:'TRY'}
+   let archived=false, storedTwo=stored(2)
+   page.on('dialog',dialog=>dialog.accept())
+   await page.route('**/*',async route=>{
+     const req=route.request(),url=new URL(req.url()),method=req.method()
+     if(url.origin===origin&&!url.pathname.startsWith('/api/'))return route.continue()
+     const headers={'content-type':'application/json','access-control-allow-origin':origin,'access-control-allow-credentials':'true','access-control-allow-headers':req.headers()['access-control-request-headers']||'authorization,content-type,apikey','access-control-allow-methods':'GET,POST,PUT,DELETE,OPTIONS'}
+     const fulfill=(status,data)=>route.fulfill({status,headers,body:JSON.stringify(data)})
+     if(method==='OPTIONS')return route.fulfill({status:204,headers})
+     const path=url.pathname.split('/api/').at(-1),n=Number(url.searchParams.get('page')||1),limit=Number(url.searchParams.get('limit')||50)
+     if(method==='GET'){
+       const lists={
+         products:{data:n===2&&archived?[]:[product(n)],total:archived?50:51,limit:50},
+         stores:{data:[n===2?storedTwo:stored(1)],total:101,limit:100},
+         categories:{data:[{id:'fixture-category-'+n,_id:'fixture-category-'+n,name:'FIXTURE kategori '+n,slug:'fixture-category-'+n,isActive:true,description:''}],total:101,limit:100},
+         orders:{data:[n===2?orderTwo:{...orderTwo,id:'fixture-order-1',_id:'fixture-order-1',orderNumber:'FIXTURE-ORDER-1'}],total:13,limit:12},
+       }
+       if(lists[path]){
+         const item=lists[path];reads.push({path,page:n,limit})
+         if(limit!==item.limit)return fulfill(400,{message:'Unexpected fixture limit'})
+         return fulfill(200,{data:item.data,total:item.total,page:n,limit,pagination:{total:item.total,page:n,limit,totalPages:Math.ceil(item.total/limit)}})
+       }
+       if(path==='stores/fixture-store-1'||path==='stores/fixture-store-2')return fulfill(200,{success:true,data:path.endsWith('2')?storedTwo:stored(1)})
+     }
+     if(method==='PUT'||method==='DELETE'){
+       const key=method+' '+path,count=(seen.get(key)||0)+1;seen.set(key,count)
+       const body=method==='DELETE'?null:req.postDataJSON()
+       writes.push({key,body})
+       if(key==='PUT products/fixture-product-2')return fulfill(200,count===1?{}:{data:{id:'fixture-product-2',_id:'fixture-product-2',...body}})
+       if(key==='DELETE products/fixture-product-2'){
+         if(count===1)return fulfill(200,{})
+         archived=true;return fulfill(200,{success:true,message:'Fixture accepted'})
+       }
+       if(key==='PUT orders/fixture-order-2/status'){
+         if(count===1)return fulfill(200,{data:{id:'wrong-id',status:body.status}})
+         orderTwo={...orderTwo,status:body.status};return fulfill(200,{data:orderTwo})
+       }
+       if(key==='PUT stores/fixture-store-2'){
+         if(count===1)return fulfill(200,{success:true,data:{id:'wrong-store'}})
+         storedTwo={...storedTwo,name:body.name,slug:body.slug,status:body.status==='approved'?'active':body.status,commission_rate:body.commissionRate,logo:body.logo,coverImage:body.coverImage,design:body.design}
+         return fulfill(200,{success:true,data:storedTwo})
+       }
+     }
+     if(!['GET','HEAD'].includes(method)){unexpected.push(method+' '+url.pathname);return fulfill(403,{message:'Blocked fixture write'})}
+     const [status,data]=fixture(url,method,true);return fulfill(status,data)
+   })
+   const task=async hash=>{
+     await page.goto(origin+'/popitry#'+hash,{waitUntil:'domcontentloaded'})
+     const pane=page.locator('[data-task="'+hash+'"]:visible');await pane.waitFor({timeout:25000});return pane
+   }
+   const next=async(pane,label,first,second)=>{
+     await pane.getByText(first,{exact:true}).waitFor({timeout:25000})
+     const nav=pane.getByRole('navigation',{name:label+' sayfaları'})
+     await nav.getByRole('button',{name:'Sonraki',exact:true}).click()
+     await pane.getByText(second,{exact:true}).waitFor()
+     assert.equal(await nav.getByRole('button',{name:'Sonraki',exact:true}).isEnabled(),false)
+     assert.equal(await nav.getByRole('button',{name:'Önceki',exact:true}).isEnabled(),true)
+     return nav
+   }
+   let pane=await task('products')
+   await next(pane,'Ürün','FIXTURE ürün 1','FIXTURE ürün 2')
+   if(width===1440){
+     await pane.getByRole('button',{name:'Düzenle',exact:true}).click()
+     await pane.getByText('Ürünü düzenle',{exact:true}).waitFor()
+     await pane.locator('select').nth(2).getByRole('option',{name:/FIXTURE mağaza 2/}).waitFor({state:'attached'})
+     await pane.getByRole('button',{name:'Canlı kataloğa kaydet'}).click()
+     await pane.getByText(/Ürün kayıt yanıtı doğrulanamadı/).waitFor()
+     assert.equal(await pane.getByText('Ürünü düzenle',{exact:true}).isVisible(),true)
+     await pane.getByRole('button',{name:'Canlı kataloğa kaydet'}).click()
+     await pane.getByText(/Ürün yönetim API kayıt yanıtıyla doğrulandı/).waitFor()
+     assert.equal(await pane.getByText('Ürünü düzenle',{exact:true}).count(),0)
+     assert.equal(writes[0].body.store_id,'fixture-store-2');assert.equal(writes[0].body.seller_id,'fixture-owner-2');assert.equal(writes[0].body.category_id,'fixture-category-2')
+     await pane.getByRole('button',{name:'Arşivle',exact:true}).click()
+     await pane.getByText(/Arşivleme yanıtı doğrulanamadı/).waitFor()
+     await pane.getByRole('button',{name:'Arşivle',exact:true}).click()
+     await pane.getByText(/Arşivleme isteği yönetim API tarafından onaylandı/).waitFor()
+   }
+   pane=await task('stores');await next(pane,'Mağaza','FIXTURE mağaza 1','FIXTURE mağaza 2')
+   if(width===1440){
+     await pane.getByRole('button',{name:'Mağazayı yönet'}).click()
+     await pane.getByRole('button',{name:'Mağaza ayarlarını kaydet'}).click()
+     await pane.getByText(/Mağaza kayıt yanıtı doğrulanamadı/).waitFor()
+     await pane.getByRole('button',{name:'Mağaza ayarlarını kaydet'}).click()
+     await pane.getByText(/Mağaza ayarı yönetim API yanıtıyla doğrulandı/).waitFor()
+   }
+   pane=await task('marketing');await next(pane,'Kategori','FIXTURE kategori 1','FIXTURE kategori 2')
+   pane=await task('orders');await next(pane,'Sipariş','FIXTURE-ORDER-1','FIXTURE-ORDER-2')
+   if(width===1440){
+     await pane.locator('select').first().selectOption('processing')
+     await pane.getByRole('button',{name:'Durumu kaydet',exact:true}).click()
+     await pane.getByText(/Sipariş durum yanıtı doğrulanamadı/).waitFor()
+     await pane.getByRole('button',{name:'Durumu kaydet',exact:true}).click()
+     await pane.getByText(/Sipariş durumu yönetim API yanıtıyla doğrulandı/).waitFor()
+   }
+   await page.screenshot({animations:'disabled',path:out+'/'+width+'-real-page-controls-fixture.png'})
+   for(const path of ['products','stores','categories','orders'])assert.ok(reads.some(r=>r.path===path&&r.page===2),'actual GET page=2, '+path)
+   assert.equal(writes.length,width===1440?8:0);assert.deepEqual(unexpected,[]);assert.deepEqual(errors,[])
+   console.log(width+'px: actual server page=2 for four lists, previous/next boundaries, product picker preserved, malformed and exact receipts distinguished (desktop writes synthetic only).')
    await context.close()
  }
  // Actual bundled category rename and independent GET receipt verification.

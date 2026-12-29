@@ -18,6 +18,7 @@ import { appendMerchandiseId, MAX_FEATURED_PRODUCTS, MAX_HOME_CATEGORIES, readPu
 import type { MerchandiseOption } from "../../lib/popitry-home-merchandising"
 import { formatSaveVerification, readPublicSiteSettings, saveSiteSettings, saveThemeSettings, verifyPublicBanner, verifySiteSettings } from "../../lib/popitry-settings-save"
 import { readSiteControlSnapshot, siteControlDirty, siteControlReconcile, planSiteControlSave, type SiteControlSnapshot, type SiteControlValues } from "../../lib/popitry-site-control-draft"
+import { pageWindow, productReceipt, orderReceipt, storeReceipt, archiveReceipt, adminTaskStatus } from "../../lib/popitry-manage-contracts"
 import { AUTOMATION_TRIGGER_LABELS, automationTriggerLabel, supportsAutomaticNotification, readAutomationFlows, readAutomationRuns, summarizeAutomationRegistry, describeManualAutomationResult, AUTOMATION_DELIVERY_EVIDENCE } from "../../lib/popitry-automation-contract"
 import {
   clearPopitryAdminToken,
@@ -291,6 +292,7 @@ type LiveProduct = {
   image?: string
   imageUrl?: string
   store_id?: string
+  category_id?: string | null
   category?: string
   isDemo?: boolean
 }
@@ -559,16 +561,27 @@ const TaskPane = ({ id, active, children }: { id: string; active: string; childr
   <section data-task={id} hidden={id !== active} className={id === active ? "flex min-w-0 flex-col gap-y-3" : "hidden"}>{children}</section>
 )
 const TaskNav = ({ workspace, active }: { workspace: PopitryWorkspace; active: string }) => (
-  <nav aria-label="Bölüm içi kısayollar" className="flex flex-wrap items-center gap-2">
-    <details key={active} className="relative w-fit max-w-full rounded-md border bg-ui-bg-base">
-      <summary className="cursor-pointer px-3 py-2 text-sm font-medium text-ui-fg-base">Alt bölüm: {POPITRY_TASKS[workspace].find(item => item.id === active)?.label || "Seç"}</summary>
-      <div className="flex min-w-[180px] max-w-full flex-col border-t p-1">
-        {POPITRY_TASKS[workspace].map(item => <Link key={item.id} to={{ hash: "#" + item.id }} aria-current={active === item.id ? "location" : undefined} className={active === item.id ? "rounded px-3 py-2 text-sm font-medium text-ui-fg-interactive" : "rounded px-3 py-2 text-sm text-ui-fg-base hover:bg-ui-bg-subtle"}>{item.label}</Link>)}
-        {workspace === "site" ? <Link to="/popitry/editor" className="rounded px-3 py-2 text-sm text-ui-fg-base hover:bg-ui-bg-subtle">Ayrıntılı görsel düzenleyici</Link> : null}
-      </div>
-    </details>
+  <nav aria-label="Bölüm içi kısayollar" className="flex flex-wrap items-center gap-2 rounded-lg border bg-ui-bg-base p-2">
+    {POPITRY_TASKS[workspace].map(item => <Link key={item.id} to={{ hash: "#" + item.id }} aria-current={active === item.id ? "location" : undefined} className={active === item.id ? "rounded-md bg-ui-bg-subtle-hover px-3 py-2 text-sm font-semibold text-ui-fg-base" : "rounded-md px-3 py-2 text-sm text-ui-fg-subtle hover:bg-ui-bg-subtle hover:text-ui-fg-base"}>{item.label}</Link>)}
+    {workspace === "site" ? <Link to="/popitry/editor" className="rounded-md px-3 py-2 text-sm text-ui-fg-interactive hover:bg-ui-bg-subtle">Ayrıntılı görsel düzenleyici</Link> : null}
   </nav>
 )
+
+const EntityPagination = ({ label, value, page, limit, onPage, loading }: {
+  label: string; value: unknown; page: number; limit: number; onPage: (page: number) => void; loading: boolean
+}) => {
+  const window = pageWindow(value, page, limit)
+  if (loading) return null
+  if (!window) return value ? <Text size="xsmall" className="text-ui-fg-subtle">Sayfa bilgisi doğrulanamadı.</Text> : null
+  return <nav aria-label={label + " sayfaları"} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-2">
+    <Text size="xsmall" className="text-ui-fg-subtle">{window.page > window.totalPages ? "Bu sayfa artık boş; önceki sayfaya dön" : `Sayfa ${window.page} / ${window.totalPages}`} · {window.total} API kaydı{window.total === 1000 ? " (API ilk 1000 kayıtla sınırlı)" : ""}</Text>
+    <div className="flex gap-2">
+      <Button size="small" variant="secondary" disabled={!window.canPrev} onClick={() => onPage(page - 1)}>Önceki</Button>
+      <Button size="small" variant="secondary" disabled={!window.canNext} onClick={() => onPage(page + 1)}>Sonraki</Button>
+    </div>
+  </nav>
+}
+
 const PopitryControlCenterPage = () => {
   const location = useLocation()
   const [adminToken, setAdminToken] = useState<string | null>(() => getPopitryAdminToken())
@@ -748,6 +761,13 @@ const PopitryControlCenterPage = () => {
   const [popiChatBusy, setPopiChatBusy] = useState(false)
   const [staffActionMessage, setStaffActionMessage] = useState("")
   const [staffBusyId, setStaffBusyId] = useState("")
+  const [liveProductPage, setLiveProductPage] = useState(1)
+  const [liveOrderPage, setLiveOrderPage] = useState(1)
+  const [liveCategoryPage, setLiveCategoryPage] = useState(1)
+  const [liveStorePage, setLiveStorePage] = useState(1)
+  useEffect(() => {
+    setLiveProductPage(1); setLiveOrderPage(1); setLiveCategoryPage(1); setLiveStorePage(1)
+  }, [adminToken])
   const [productDialogOpen, setProductDialogOpen] = useState(false)
   const [productEditId, setProductEditId] = useState("")
   const [productName, setProductName] = useState("")
@@ -877,6 +897,12 @@ const PopitryControlCenterPage = () => {
       throw new Error(payload?.message || `API isteği başarısız (HTTP ${response.status}).`)
     }
     return payload as T
+  }
+
+  async function readEntityPage<T>(endpoint: string, page: number, limit: number): Promise<EntityListResponse<T>> {
+    const result = await adminRequest<EntityListResponse<T>>(endpoint + "?limit=" + limit + "&page=" + page)
+    if (!pageWindow(result, page, limit)) throw new Error("Kayıt sayfası doğrulanamadı.")
+    return result
   }
 
   const {
@@ -1128,9 +1154,9 @@ const PopitryControlCenterPage = () => {
     isError: liveProductsError,
     refetch: refetchLiveProducts,
   } = useQuery({
-    queryKey: ["popitry-control-center", "live-products", adminToken],
+    queryKey: ["popitry-control-center", "live-products", adminToken, liveProductPage],
     enabled: Boolean(adminToken && activeWorkspace === "catalog"),
-    queryFn: () => adminRequest<EntityListResponse<LiveProduct>>("/api/products?limit=50&page=1"),
+    queryFn: () => readEntityPage<LiveProduct>("/api/products", liveProductPage, 50),
     staleTime: 20_000,
     refetchInterval: 60_000,
     retry: 1,
@@ -1142,9 +1168,9 @@ const PopitryControlCenterPage = () => {
     isError: liveOrdersError,
     refetch: refetchLiveOrders,
   } = useQuery({
-    queryKey: ["popitry-control-center", "live-orders", adminToken],
+    queryKey: ["popitry-control-center", "live-orders", adminToken, liveOrderPage],
     enabled: Boolean(adminToken && activeWorkspace === "orders"),
-    queryFn: () => adminRequest<EntityListResponse<LiveOrder>>("/api/orders?limit=12&page=1"),
+    queryFn: () => readEntityPage<LiveOrder>("/api/orders", liveOrderPage, 12),
     staleTime: 20_000,
     refetchInterval: 60_000,
     retry: 1,
@@ -1156,9 +1182,9 @@ const PopitryControlCenterPage = () => {
     isError: liveCategoriesError,
     refetch: refetchLiveCategories,
   } = useQuery({
-    queryKey: ["popitry-control-center", "live-categories", adminToken],
+    queryKey: ["popitry-control-center", "live-categories", adminToken, liveCategoryPage],
     enabled: Boolean(adminToken && activeWorkspace === "catalog"),
-    queryFn: () => adminRequest<EntityListResponse<LiveCategory>>("/api/categories?limit=100&page=1"),
+    queryFn: () => readEntityPage<LiveCategory>("/api/categories", liveCategoryPage, 100),
     staleTime: 60_000,
     retry: 1,
   })
@@ -1169,13 +1195,33 @@ const PopitryControlCenterPage = () => {
     isError: liveStoresError,
     refetch: refetchLiveStores,
   } = useQuery({
-    queryKey: ["popitry-control-center", "live-stores", adminToken],
+    queryKey: ["popitry-control-center", "live-stores", adminToken, liveStorePage],
     enabled: Boolean(adminToken && activeWorkspace === "catalog"),
-    queryFn: () => adminRequest<EntityListResponse<LiveStore>>("/api/stores?limit=100&page=1"),
+    queryFn: () => readEntityPage<LiveStore>("/api/stores", liveStorePage, 100),
     staleTime: 60_000,
     retry: 1,
   })
 
+  // Product picker retains its first-page catalog independently of current
+  // list pagination, and reads an explicitly selected existing store by id.
+  const { data: storePicker, isPending: storePickerLoading } = useQuery({
+    queryKey: ["popitry-control-center", "live-stores", adminToken, 1],
+    enabled: Boolean(adminToken && productDialogOpen && liveStorePage !== 1),
+    queryFn: () => readEntityPage<LiveStore>("/api/stores", 1, 100),
+    staleTime: 20_000,
+  })
+  const { data: categoryPicker } = useQuery({
+    queryKey: ["popitry-control-center", "live-categories", adminToken, 1],
+    enabled: Boolean(adminToken && productDialogOpen && liveCategoryPage !== 1),
+    queryFn: () => readEntityPage<LiveCategory>("/api/categories", 1, 100),
+    staleTime: 20_000,
+  })
+  const { data: selectedStoreRecord, isPending: selectedStoreLoading } = useQuery({
+    queryKey: ["popitry-control-center", "product-selected-store", adminToken, productStoreId],
+    enabled: Boolean(adminToken && productDialogOpen && productStoreId),
+    queryFn: () => adminRequest<{ success: boolean; data: LiveStore }>("/api/stores/" + encodeURIComponent(productStoreId)),
+    staleTime: 20_000,
+  })
   const {
     data: liveUsers,
     isPending: liveUsersLoading,
@@ -1690,7 +1736,7 @@ const PopitryControlCenterPage = () => {
       setProductSalePrice(String(product.salePrice ?? product.sale_price ?? ""))
       setProductStock(String(product.stock ?? product.stock_available ?? 0))
       setProductStatus(product.status || "active")
-      setProductCategoryId(product.category || "")
+      setProductCategoryId(product.category_id !== undefined ? product.category_id || "" : product.category || "")
       setProductStoreId(product.store_id || "")
       setProductImageUrl(product.imageUrl || product.image || "")
     }
@@ -1751,9 +1797,9 @@ const PopitryControlCenterPage = () => {
     setProductSaveBusy(true)
     setProductMessage("")
     try {
-      const selectedStore = (liveStores?.data || []).filter(mayManageRecord).find((store) => (store._id || store.id) === productStoreId)
-      if (!productEditId && !selectedStore) {
-        setProductMessage("Yeni ürünü yayınlayabilmek için mağaza seçmelisin.")
+      const selectedStore = selectableStores.find((store) => (store._id || store.id) === productStoreId)
+      if ((!productEditId || productStoreId) && !selectedStore) {
+        setProductMessage("Ürün için geçerli bir mağaza kaydı seç; mağaza doğrulanmadan kayıt yapılmadı.")
         return
       }
       const payload = {
@@ -1769,16 +1815,21 @@ const PopitryControlCenterPage = () => {
         status: productStatus,
         image_url: productImageUrl.trim(),
       }
-      await adminRequest(
+      const result = await adminRequest<unknown>(
         productEditId ? "/api/products/" + encodeURIComponent(productEditId) : "/api/products",
         productEditId ? "PUT" : "POST",
         payload,
       )
-      setProductMessage(productEditId ? "Ürün canlı Popitry kataloğunda güncellendi." : "Ürün canlı Popitry kataloğuna eklendi.")
+      if (!productReceipt(result, payload, productEditId)) {
+        setProductMessage("Ürün kayıt yanıtı doğrulanamadı. Tekrar kaydetmeden önce listeyi kontrol et.")
+        await refetchLiveProducts()
+        return
+      }
+      setProductMessage("Ürün yönetim API kayıt yanıtıyla doğrulandı. Müşteri vitrini ayrıca doğrulanmadı.")
       setProductDialogOpen(false)
       await Promise.all([refetchLiveProducts(), refetchLiveStores(), refetchDashboard(), refetchSalesAnalytics()])
     } catch (error) {
-      setProductMessage(error instanceof Error ? error.message : "Ürün kaydedilemedi.")
+      setProductMessage((error instanceof Error ? error.message : "Ürün kaydı doğrulanamadı.") + " Tekrar kaydetmeden önce listeyi kontrol et.")
     } finally {
       setProductSaveBusy(false)
     }
@@ -1790,11 +1841,11 @@ const PopitryControlCenterPage = () => {
     if (!id || !window.confirm(`"${product.name}" ürününü arşivlemek istiyor musun? Ürün silinmez, mağazada pasifleştirilir.`)) return
     setProductMessage("")
     try {
-      await adminRequest("/api/products/" + encodeURIComponent(id), "DELETE")
-      setProductMessage("Ürün güvenli şekilde arşivlendi.")
+      const result = await adminRequest<unknown>("/api/products/" + encodeURIComponent(id), "DELETE")
+      setProductMessage(archiveReceipt(result) ? "Arşivleme isteği yönetim API tarafından onaylandı; ayrı vitrin doğrulaması yapılmadı." : "Arşivleme yanıtı doğrulanamadı. Tekrar işlem yapmadan önce listeyi kontrol et.")
       await refetchLiveProducts()
     } catch (error) {
-      setProductMessage(error instanceof Error ? error.message : "Ürün arşivlenemedi.")
+      setProductMessage((error instanceof Error ? error.message : "Ürün arşivleme sonucu doğrulanamadı.") + " Tekrar denemeden önce listeyi kontrol et.")
     }
   }
 
@@ -1811,17 +1862,22 @@ const PopitryControlCenterPage = () => {
     setOrderSaveBusyId(id)
     setCommerceMessage("")
     try {
-      await adminRequest("/api/orders/" + encodeURIComponent(id) + "/status", "PUT", {
+      const result = await adminRequest<unknown>("/api/orders/" + encodeURIComponent(id) + "/status", "PUT", {
         status,
         ...(status === "shipped" ? { carrier: orderCarrier.trim(), trackingNumber: orderTracking.trim() } : {}),
       })
-      setCommerceMessage("Sipariş durumu gerçek üretim veritabanına kaydedildi.")
+      if (!orderReceipt(result, id, status)) {
+        setCommerceMessage("Sipariş durum yanıtı doğrulanamadı. Tekrar işlem yapmadan önce listeyi kontrol et.")
+        await refetchLiveOrders()
+        return
+      }
+      setCommerceMessage("Sipariş durumu yönetim API yanıtıyla doğrulandı." + (status === "shipped" ? " Kargo takip kaydını ayrıca kontrol et." : ""))
       setOrderStatusDrafts((current) => { const next = { ...current }; delete next[id]; return next })
       setOrderCarrier("")
       setOrderTracking("")
       await Promise.all([refetchLiveOrders(), refetchDashboard(), refetchSalesAnalytics()])
     } catch (error) {
-      setCommerceMessage(error instanceof Error ? error.message : "Sipariş güncellenemedi.")
+      setCommerceMessage((error instanceof Error ? error.message : "Sipariş sonucu doğrulanamadı.") + " Tekrar işlem yapmadan önce listeyi kontrol et.")
     } finally {
       setOrderSaveBusyId("")
     }
@@ -1837,11 +1893,16 @@ const PopitryControlCenterPage = () => {
     setOrderSaveBusyId(id)
     setCommerceMessage("")
     try {
-      await adminRequest("/api/orders/" + encodeURIComponent(id) + "/payment", "PUT", { status: "paid" })
-      setCommerceMessage("Kapıda ödeme tahsilatı onaylandı.")
+      const result = await adminRequest<unknown>("/api/orders/" + encodeURIComponent(id) + "/payment", "PUT", { status: "paid" })
+      if (!orderReceipt(result, id, "paid", true)) {
+        setCommerceMessage("Kapıda ödeme kayıt yanıtı doğrulanamadı. Tekrar onaylamadan önce listeyi kontrol et.")
+        await refetchLiveOrders()
+        return
+      }
+      setCommerceMessage("Kapıda ödeme tahsilat kaydı API yanıtıyla doğrulandı; bu bir banka tahsilat işlemi değildir.")
       await Promise.all([refetchLiveOrders(), refetchDashboard(), refetchSalesAnalytics()])
     } catch (error) {
-      setCommerceMessage(error instanceof Error ? error.message : "Ödeme tahsilatı onaylanamadı.")
+      setCommerceMessage((error instanceof Error ? error.message : "Ödeme tahsilatı kayıt yanıtı doğrulanamadı.") + " Tekrar onaylamadan önce listeyi kontrol et.")
     } finally {
       setOrderSaveBusyId("")
     }
@@ -1886,7 +1947,7 @@ const PopitryControlCenterPage = () => {
     setStoreSaveBusy(true)
     setStoreMessage("")
     try {
-      await adminRequest("/api/stores/" + encodeURIComponent(storeEditId), "PUT", {
+      const payload = {
         name: storeName.trim(),
         slug: storeSlug.trim().toLowerCase(),
         status: storeStatus,
@@ -1901,11 +1962,17 @@ const PopitryControlCenterPage = () => {
           accentColor: storeAccentColor,
           textColor: storeTextColor,
         },
-      })
-      setStoreMessage("Mağaza ayarları ve satıcı durumu canlı üretim veritabanına kaydedildi.")
+      }
+      const result = await adminRequest<unknown>("/api/stores/" + encodeURIComponent(storeEditId), "PUT", payload)
+      if (!storeReceipt(result, storeEditId, payload)) {
+        setStoreMessage("Mağaza kayıt yanıtı doğrulanamadı. Tekrar kaydetmeden önce listeyi kontrol et.")
+        await refetchLiveStores()
+        return
+      }
+      setStoreMessage("Mağaza ayarı yönetim API yanıtıyla doğrulandı. Satıcı hesabı ve müşteri vitrini ayrıca doğrulanmadı.")
       await Promise.all([refetchLiveStores(), refetchDashboard()])
     } catch (error) {
-      setStoreMessage(error instanceof Error ? error.message : "Mağaza ayarları kaydedilemedi.")
+      setStoreMessage((error instanceof Error ? error.message : "Mağaza ayarı sonucu doğrulanamadı.") + " Tekrar kaydetmeden önce listeyi kontrol et.")
     } finally {
       setStoreSaveBusy(false)
     }
@@ -2156,15 +2223,20 @@ const PopitryControlCenterPage = () => {
     setCategoryActionBusyId(id)
     setCategoryMessage("")
     try {
-      await adminRequest("/api/categories/" + encodeURIComponent(id), "DELETE")
+      const result = await adminRequest<unknown>("/api/categories/" + encodeURIComponent(id), "DELETE")
+      if (!archiveReceipt(result)) {
+        setCategoryMessage("Kategori arşivleme yanıtı doğrulanamadı. Tekrar işlem yapmadan önce listeyi kontrol et.")
+        await refetchLiveCategories()
+        return
+      }
       if (categoryEditId === id) {
         setCategoryEditId("")
         setCategoryName("")
       }
-      setCategoryMessage("Kategori arşivlendi. Bağlı ürün kayıtları korunuyor.")
+      setCategoryMessage("Kategori arşivleme isteği yönetim API tarafından onaylandı; ayrı vitrin doğrulaması yapılmadı.")
       await Promise.all([refetchLiveCategories(), refetchDashboard()])
     } catch (error) {
-      setCategoryMessage(error instanceof Error ? error.message : "Kategori arşivlenemedi.")
+      setCategoryMessage((error instanceof Error ? error.message : "Kategori arşivleme sonucu doğrulanamadı.") + " Tekrar denemeden önce listeyi kontrol et.")
     } finally {
       setCategoryActionBusyId("")
     }
@@ -2459,7 +2531,33 @@ const PopitryControlCenterPage = () => {
   const displayedUsers = visibleRecords(liveUsers?.data, "user", includeArchive)
   const displayedOrders = visibleRecords(liveOrders?.data, "order", includeArchive)
   const displayedReviews = visibleRecords(liveReviews?.data, "review", includeArchive)
-  const selectableStores = (liveStores?.data || []).filter(store => mayManageRecord(store) && (visibleRecords([store], "store", false).length > 0 || (productEditId && (store._id || store.id) === productStoreId)))
+  const selectedStore = selectedStoreRecord?.success === true && (selectedStoreRecord.data?._id || selectedStoreRecord.data?.id) === productStoreId ? selectedStoreRecord.data : null
+  const selectableStores = Array.from(new Map([...(storePicker?.data || []), ...(liveStores?.data || []), ...(selectedStore ? [selectedStore] : [])]
+    .filter(store => Boolean(store._id || store.id)).map(store => [store._id || store.id, store] as const)).values())
+    .filter(store => mayManageRecord(store) && (visibleRecords([store], "store", false).length > 0 || (productEditId && (store._id || store.id) === productStoreId)))
+  const selectableCategories = Array.from(new Map([...(categoryPicker?.data || []), ...(liveCategories?.data || [])]
+    .filter(category => Boolean(category._id || category.id)).map(category => [category._id || category.id, category] as const)).values())
+  const taskErrors: Record<string, boolean> = {
+    overview: salesAnalyticsError, "site-settings": siteSettingsError || heroCatalogError || homeCategoriesError,
+    theme: uiThemeError, banners: liveBannersError, products: liveProductsError, sellers: liveUsersError,
+    stores: liveStoresError, marketing: liveCategoriesError, reviews: liveReviewsError || liveCouponsError,
+    orders: liveOrdersError, finance: financeError, aftercare: liveReturnsError || liveDisputesError,
+    security: securityError || teamError, ai: integrationsError, apps: integrationsError,
+    automations: automationsError, notifications: liveNotificationsError,
+  }
+  const taskPending: Record<string, boolean> = {
+    "site-settings": siteSettingsLoading, theme: uiThemeLoading, banners: liveBannersLoading, products: liveProductsLoading,
+    sellers: liveUsersLoading, stores: liveStoresLoading, marketing: liveCategoriesLoading, reviews: liveReviewsLoading,
+    orders: liveOrdersLoading, finance: financeLoading, aftercare: liveReturnsLoading || liveDisputesLoading,
+    security: securityLoading || teamLoading, ai: integrationsLoading, apps: integrationsLoading,
+    automations: automationsLoading, notifications: liveNotificationsLoading,
+  }
+  const connectionStatus = adminTaskStatus({
+    connected: Boolean(adminToken), checking: dashboardLoading || mercuryHealthLoading || mercuryHealthFetching,
+    globalError: dashboardError || mercuryHealthError, ready: Boolean(stats && mercuryHealth),
+    localError: Boolean(taskErrors[activeTask]), localChecking: Boolean(taskPending[activeTask]),
+  })
+
 
   return (
     <div className="mx-auto flex w-full min-w-0 max-w-[1180px] flex-col gap-y-4">
@@ -2467,8 +2565,8 @@ const PopitryControlCenterPage = () => {
         <div className="min-w-0">
           <Heading level="h1">{activeTask === "all-actions" ? "Tüm işlemler" : POPITRY_WORKSPACES.find(item => item.id === activeWorkspace)?.label || "Genel bakış"}</Heading>
           <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ui-fg-subtle">
-            <span className={dashboardError || mercuryHealthError ? "size-2 rounded-full bg-red-500" : adminToken && stats && mercuryHealth && !dashboardLoading && !mercuryHealthLoading && !mercuryHealthFetching ? "size-2 rounded-full bg-emerald-500" : "size-2 rounded-full bg-gray-400"} />
-            <span>{!adminToken ? "Hesabı bağla" : dashboardError || mercuryHealthError ? "Genel bağlantıyı kontrol et" : dashboardLoading || mercuryHealthLoading || mercuryHealthFetching ? "API yanıtları kontrol ediliyor" : stats && mercuryHealth ? "API süreç ve veri yanıtı alındı" : "Genel bağlantı doğrulanamadı"}</span>
+            <span aria-hidden="true" className={"size-2 rounded-full " + (connectionStatus.tone === "error" ? "bg-red-500" : connectionStatus.tone === "warning" ? "bg-amber-500" : connectionStatus.tone === "ready" ? "bg-emerald-500" : "bg-gray-400")} />
+            <span role="status" aria-live="polite">{connectionStatus.text}</span>
             <Link to={{ hash: "#connection-details" }} className="text-ui-fg-interactive">Ayrıntı</Link>
           </div>
         </div>
@@ -3074,7 +3172,8 @@ const PopitryControlCenterPage = () => {
               </div>
             ))}
             {!displayedStores.length ? <Text size="small" className="text-ui-fg-subtle">Bu görünümde mağaza kaydı bulunmuyor.</Text> : null}
-            <Text size="xsmall" className="text-ui-fg-muted">{displayedStores.length} görünen · API toplamı: {liveStores?.total ?? "—"} · ilk 100 kayıt içinden</Text>
+            <Text size="xsmall" className="text-ui-fg-muted">{displayedStores.length} bu sayfada görünen kayıt · filtreler bu sayfaya uygulanır</Text>
+            <EntityPagination label="Mağaza" value={liveStores} page={liveStorePage} limit={100} onPage={setLiveStorePage} loading={liveStoresLoading} />
           </div>
         )}
         {storeEditId ? (
@@ -3181,7 +3280,8 @@ const PopitryControlCenterPage = () => {
               </div>
             ))}
             {!displayedProducts.length ? <Text size="small" className="text-ui-fg-subtle">Ürün kaydı bulunamadı.</Text> : null}
-            <Text size="xsmall" className="text-ui-fg-muted">{displayedProducts.length} görünen · API toplamı: {liveProducts?.total ?? "—"} · ilk 50 kayıt içinden</Text>
+            <Text size="xsmall" className="text-ui-fg-muted">{displayedProducts.length} bu sayfada görünen kayıt · filtreler bu sayfaya uygulanır</Text>
+            <EntityPagination label="Ürün" value={liveProducts} page={liveProductPage} limit={50} onPage={setLiveProductPage} loading={liveProductsLoading} />
           </div>
         )}
         {productMessage ? <Text size="small" className="text-ui-fg-subtle">{productMessage}</Text> : null}
@@ -3222,16 +3322,18 @@ const PopitryControlCenterPage = () => {
                 <Text size="small" weight="plus">Kategori</Text>
                 <select value={productCategoryId} onChange={(event) => setProductCategoryId(event.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none">
                   <option value="">Kategori seçme</option>
-                  {liveCategories?.data?.map((category) => <option key={category._id || category.id} value={category._id || category.id}>{category.name}</option>)}
+                  {productCategoryId && !selectableCategories.some(category => (category._id || category.id) === productCategoryId) ? <option value={productCategoryId}>Mevcut kategori (liste dışında)</option> : null}
+                  {selectableCategories.map((category) => <option key={category._id || category.id} value={category._id || category.id}>{category.name}</option>)}
                 </select>
               </div>
               <div className="flex flex-col gap-y-1">
                 <Text size="small" weight="plus">Mağaza / satıcı</Text>
                 <select value={productStoreId} onChange={(event) => setProductStoreId(event.target.value)} className="border-ui-border-base bg-ui-bg-field text-ui-fg-base h-9 rounded-md border px-3 outline-none">
                   <option value="">Mağaza seç</option>
+                  {productStoreId && !selectableStores.some(store => (store._id || store.id) === productStoreId) ? <option value={productStoreId}>Mevcut mağaza (doğrulama bekleniyor)</option> : null}
                   {selectableStores.map((store) => <option key={store._id || store.id} value={store._id || store.id}>{store.name} · {store.status || "durum yok"}</option>)}
                 </select>
-                {liveStoresLoading ? <Text size="xsmall" className="text-ui-fg-muted">Mağazalar yükleniyor…</Text> : null}
+                {liveStoresLoading || (liveStorePage !== 1 && storePickerLoading) || (productStoreId && selectedStoreLoading) ? <Text size="xsmall" className="text-ui-fg-muted">Mağazalar yükleniyor…</Text> : null}
               </div>
               <div className="flex flex-col gap-y-1 md:col-span-2">
                 <Text size="small" weight="plus">Ürün açıklaması</Text>
@@ -3296,6 +3398,7 @@ const PopitryControlCenterPage = () => {
                 </div>
               )
             })}
+            <EntityPagination label="Kategori" value={liveCategories} page={liveCategoryPage} limit={100} onPage={setLiveCategoryPage} loading={liveCategoriesLoading} />
           </div>
         )}
       </Container>
@@ -3419,7 +3522,8 @@ const PopitryControlCenterPage = () => {
                 )
               })}
               {!displayedOrders.length ? <Text size="small" className="text-ui-fg-subtle">Henüz sipariş kaydı bulunmuyor.</Text> : null}
-              <Text size="xsmall" className="text-ui-fg-muted">{displayedOrders.length} görünen · API toplamı: {liveOrders?.total ?? "—"} · ilk 12 kayıt içinden</Text>
+              <Text size="xsmall" className="text-ui-fg-muted">{displayedOrders.length} bu sayfada görünen kayıt · filtreler bu sayfaya uygulanır</Text>
+            <EntityPagination label="Sipariş" value={liveOrders} page={liveOrderPage} limit={12} onPage={setLiveOrderPage} loading={liveOrdersLoading} />
             </div>
           )}
           {commerceMessage ? <Text size="small" className="text-ui-fg-subtle">{commerceMessage}</Text> : null}

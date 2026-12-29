@@ -34,9 +34,9 @@ export function classifyAdminLoginError(
   return status && status >= 400 && status < 500 ? "rejected" : "unavailable"
 }
 
-// An observed Render Free startup took over 80 seconds; allow a bounded read.
+// Observed Render Free startup took about 115 seconds; allow a bounded read.
 // Bound the existing read, not credential POST/retry, and preserve the role gate.
-export const MERCURY_READ_DEADLINE_MS = 105_000
+export const MERCURY_READ_DEADLINE_MS = 150_000
 
 // The Medusa SDK's normal read preserves its existing auth transport. Bound
 // the UI's wait; never retry a credential POST or issue a token ourselves.
@@ -55,5 +55,54 @@ export async function withAdminSessionDeadline<T>(
     ])
   } finally {
     if (timer !== undefined) clearTimeout(timer)
+  }
+}
+
+// Only the Pages proxy's explicit non-JSON Render response is retryable.
+// Do not retry credentials, 401/403, throttled requests, network errors or
+// generic upstream failures. A user-initiated read can make at most 5 attempts
+// 30 seconds apart within the single 150-second deadline. No keepalive.
+export const MERCURY_UPSTREAM_NOT_READY = "MERCURY_UPSTREAM_NOT_READY"
+export async function withAdminAvailabilityRead<T>(
+  read: () => Promise<T>,
+  signal?: AbortSignal,
+  deadlineMs = MERCURY_READ_DEADLINE_MS,
+  retryDelayMs = 30_000,
+): Promise<T> {
+  let stopped = false
+  let wake: (() => void) | undefined
+  let rejectCancelled: (error: Error) => void = () => {}
+  const cancellation = new Promise<never>((_, reject) => { rejectCancelled = reject })
+  const onAbort = () => {
+    stopped = true
+    rejectCancelled(new Error("Admin session check cancelled"))
+    wake?.()
+  }
+  signal?.addEventListener("abort", onAbort, {once: true})
+  if (signal?.aborted) onAbort()
+  const run = async (): Promise<T> => {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      if (stopped || signal?.aborted) throw new Error("Admin session check cancelled")
+      try {
+        return await read()
+      } catch (error) {
+        if (stopped || signal?.aborted || attempt === 4 ||
+            httpStatus(error) !== 503 ||
+            !(error instanceof Error) ||
+            error.message !== MERCURY_UPSTREAM_NOT_READY) throw error
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(() => { wake = undefined; resolve() }, retryDelayMs)
+          wake = () => { clearTimeout(timer); wake = undefined; resolve() }
+        })
+      }
+    }
+    throw new Error("Admin session check timed out")
+  }
+  try {
+    return await withAdminSessionDeadline(Promise.race([run(), cancellation]), deadlineMs)
+  } finally {
+    stopped = true
+    wake?.()
+    signal?.removeEventListener("abort", onAbort)
   }
 }

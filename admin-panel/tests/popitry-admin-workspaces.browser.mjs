@@ -28,7 +28,10 @@ const fixture=(url,method,positive=false)=>{
  if(/\/admin\/stores?\b/.test(p))return [200,{store,stores:[store],count:1}]
  if(p.includes('/functions/v1/')){
    if(p.endsWith('/api/dashboard/stats'))return [200,{stats:{totalProducts:0,totalOrders:0,totalCustomers:0,totalStores:0,totalUsers:0,totalRevenue:0,pendingOrders:0,lowStockProducts:0}}]
-   if(p.endsWith('/api/settings')||p.endsWith('/api/settings/public'))return [200,{settings:{siteName:'Fixture',homeHeader:{brandName:'Fixture'}},data:{siteName:'Fixture',homeHeader:{brandName:'Fixture'}}}]
+   if(p.endsWith('/api/settings')||p.endsWith('/api/settings/public')){
+     const value={siteName:'Fixture',homeHeader:{brandName:'Fixture',webWidgetOrder:[],showHero:true,useCmsHeroImageLink:false,showFeaturedProducts:true,showCategories:true,showRecentProducts:true,heroProductId:'',heroSideProductId:'',featuredProductIds:[],homeCategoryIds:[]}}
+     return [200,{success:true,settings:value,data:value}]
+   }
    if(p.endsWith('/api/auth/me'))return [200,{user:{...user,status:'active',isActive:true,isBanned:false}}]
    if(positive){
      const entityRows={
@@ -77,7 +80,7 @@ try{
      if(url.includes('popitry-seller-web'))return json({},503)
      return json({},200)
    }
-   let releaseSession, sessionHeld=false
+   let releaseSession, sessionHeld=false, loadingPageSeen=false, sessionChecks=0, splashFixture
    const sessionGate=new Promise(ok=>{releaseSession=ok})
    page.on('pageerror',e=>errors.push(e.message))
    await page.addInitScript(()=>{localStorage.setItem('popitry_adminium_sso_session',JSON.stringify({token:'isolated-fixture-token',expiresAt:Date.now()+3600000}));localStorage.setItem('medusa_auth_token','fixture-medusa-jwt')})
@@ -94,17 +97,24 @@ try{
      if(method!=='GET' && method!=='HEAD'){actualWrites.push(method+' '+url.pathname);return route.fulfill({status:403,headers,body:'{"message":"Blocked fixture write"}'})}
      if(url.pathname.includes('/functions/v1/')) reads.push(url.pathname)
      // No external request is ever continued.
-     if(width===390 && !sessionHeld && url.pathname.endsWith('/admin/users/me')){sessionHeld=true;await sessionGate}
-     const [status,data]=fixture(url,method);return route.fulfill({status,headers,body:JSON.stringify(data)})
+     if(width===390 && url.pathname.endsWith('/admin/users/me')){
+       sessionChecks++
+       if(!loadingPageSeen){
+         loadingPageSeen=true
+         return route.fulfill({status:503,headers:{...headers,'retry-after':'30','x-popitry-mercury-unready':'1'},body:'{"message":"MERCURY_UPSTREAM_NOT_READY"}'})
+       }
+       if(!sessionHeld){sessionHeld=true;await sessionGate}
+     }
+     const [status,data]=fixture(url,method);if(splashFixture&&url.pathname.endsWith('/api/settings')&&data.settings){data.settings.splashScreen={...splashFixture};data.data.splashScreen={...splashFixture}}return route.fulfill({status,headers,body:JSON.stringify(data)})
    })
    await page.goto(origin,{waitUntil:'domcontentloaded'})
    const nav=page.getByRole('navigation',{name:'Popitry çalışma alanları'})
    if(width===390){
      const pending=page.getByRole('heading',{name:/Yönetici oturumu kontrol ediliyor|Checking your admin session/})
      await pending.waitFor({timeout:15000})
-     await page.waitForTimeout(85_000)
-     try{assert.equal(await pending.isVisible(),true);assert.equal(await nav.count(),0);assert.equal(sessionHeld,true)}finally{releaseSession()}
-     console.log('85-second delayed fixture session remains fail-closed pending instead of premature timeout')
+     await page.waitForTimeout(120_000)
+     try{assert.equal(await pending.isVisible(),true);assert.equal(await nav.count(),0);assert.equal(sessionHeld,true);assert.equal(loadingPageSeen,true);assert.equal(sessionChecks,2)}finally{releaseSession()}
+     console.log('120-second cold-start fixture: explicit loading response, bounded retry and fail-closed pending; then verified user')
    }
    const mobile=width<1024
    await page.getByRole('heading',{name:'Hızlı işlemler'}).waitFor({timeout:25000})
@@ -191,6 +201,17 @@ try{
    await page.locator('#web-widget-editor').waitFor({state:'visible',timeout:20000})
    assert.equal(await page.locator('[data-workspace]:visible').count(),1)
    assert.equal(await page.locator('[data-workspace="site"]').isVisible(),true)
+   const editor=page.locator('#web-widget-editor')
+   const recheck=editor.getByRole('button',{name:'Kaydı doğrula (yazmaz)',exact:true})
+   await recheck.click()
+   await editor.getByRole('status').filter({hasText:'Yeni kayıt yapılmadı. Yönetim kaydı: doğrulandı. Müşteri API: doğrulandı.'}).waitFor({timeout:15000})
+   await editor.getByRole('checkbox',{name:'Ana vitrin ve kampanyalar',exact:true}).uncheck()
+   await recheck.click()
+   await editor.getByRole('status').filter({hasText:'tam doğrulanamadı'}).waitFor({timeout:15000})
+   assert.equal(await editor.getByRole('checkbox',{name:'Ana vitrin ve kampanyalar',exact:true}).isChecked(),false)
+   assert.equal(await editor.getByRole('button',{name:'Ana sayfa düzenini yayınla',exact:true}).isEnabled(),true)
+   assert.equal(actualWrites.length,0,'layout readback must not write')
+   await page.screenshot({animations:'disabled',path:out+'/'+width+'-layout-readback.png'})
    await page.goto(origin+'/popitry#connection-details',{waitUntil:'domcontentloaded'})
    await page.locator('#connection-details').waitFor({state:'visible',timeout:20000})
    await page.waitForFunction(()=>document.getElementById('connection-details')?.open===true)
@@ -224,6 +245,11 @@ try{
      await page.goto(origin+'/popitry#'+id,{waitUntil:'domcontentloaded'})
      await page.locator('#'+id).waitFor({state:'visible'})
      await page.waitForFunction(id=>document.getElementById(id)?.open===true,id)
+     if(id==='mobile-splash-settings'){
+       const web=page.locator('#splash-show-on-web'),native=page.locator('#splash-enabled');await web.waitFor();assert.equal(await web.isChecked(),true,'omitted web setting defaults on');const nativeBefore=await native.isChecked();await web.uncheck();assert.equal(await native.isChecked(),nativeBefore,'web control does not change native gate');
+       splashFixture={enabled:true,showOnWeb:false};await page.reload({waitUntil:'domcontentloaded'});await page.waitForFunction(()=>document.querySelector('#splash-enabled')?.checked===true&&document.querySelector('#splash-show-on-web')?.checked===false);
+       await page.screenshot({animations:'disabled',path:out+'/'+width+'-splash-web-off.png'});await web.check();assert.equal(await native.isChecked(),true);splashFixture=undefined;
+     }
    }
    console.log(width+'px: operation directory, 54 entries, Turkish payment/seller search and five direct settings disclosures verified')
    assert.equal(actualWrites.length,0,'no writer request expected in fixture navigation')
@@ -308,6 +334,51 @@ try{
    await pane.getByRole('button',{name:'Bildirimi kaydet ve gönder',exact:true}).waitFor()
    assert.deepEqual(actualWrites,[]);assert.deepEqual(errors,[])
    console.log('Positive isolated GET fixtures: existing product, seller, store, category, review, coupon, COD, return/dispute, staff, AI, automation, banner, theme and notification controls reachable; test record/owner guard and disabled AI preserved; no writes.')
+   await context.close()
+ }
+ // User-visible site settings save wiring. All PUTs terminate in this local in-memory
+ // route fixture; no request continues to an Adminium, Commerce or production host.
+ {
+   const context=await browser.newContext({viewport:{width:1440,height:950},serviceWorkers:'block'})
+   const page=await context.newPage(),errors=[],writes=[],publicReads=[],unexpected=[]
+   let saved={siteName:'Fixture',homeHeader:{brandName:'Fixture'},splashScreen:{enabled:true,durationSeconds:4,image:''}}
+   page.on('pageerror',e=>errors.push(e.message))
+   await page.addInitScript(()=>{localStorage.setItem('popitry_adminium_sso_session',JSON.stringify({token:'isolated-fixture-token',expiresAt:Date.now()+3600000}));localStorage.setItem('medusa_auth_token','fixture-medusa-jwt')})
+   await page.route('**/*',async route=>{
+     const req=route.request(),url=new URL(req.url()),method=req.method()
+     if(url.origin===origin&&!url.pathname.startsWith('/api/'))return route.continue()
+     const headers={'content-type':'application/json','access-control-allow-origin':origin,'access-control-allow-credentials':'true','access-control-allow-headers':req.headers()['access-control-request-headers']||'authorization,content-type,apikey,x-publishable-api-key','access-control-allow-methods':'GET,PUT,HEAD,OPTIONS'}
+     const fulfill=(status,data)=>route.fulfill({status,headers,body:JSON.stringify(data)})
+     if(method==='OPTIONS')return route.fulfill({status:204,headers})
+     if(url.pathname.endsWith('/api/settings/public')&&method==='GET'){publicReads.push(structuredClone(saved));return fulfill(200,{success:true,data:saved})}
+     if(url.pathname.endsWith('/api/settings')&&method==='GET')return fulfill(200,{success:true,settings:saved,data:saved})
+     if(url.pathname.endsWith('/api/settings')&&method==='PUT'&&url.pathname.includes('/adminium-api/')){
+       const body=req.postDataJSON();writes.push(structuredClone(body))
+       saved={...saved,...body,homeHeader:{...saved.homeHeader,...body.homeHeader},splashScreen:{...saved.splashScreen,...body.splashScreen}}
+       return fulfill(200,{success:true,settings:saved,data:saved})
+     }
+     if(method!=='GET'&&method!=='HEAD'){unexpected.push(method+' '+url.pathname);return fulfill(403,{message:'Blocked fixture write'})}
+     const [status,data]=fixture(url,method,true);return fulfill(status,data)
+   })
+   await page.goto(origin+'/popitry#mobile-splash-settings',{waitUntil:'domcontentloaded'})
+   const web=page.locator('#splash-show-on-web'),native=page.locator('#splash-enabled'),save=page.getByRole('button',{name:'Site ayarlarını kaydet',exact:true})
+   const saveAndRead=async expected=>{
+     const reads=publicReads.length
+     await save.click()
+     await page.waitForFunction(()=>document.body.textContent.includes('Ayarlar kaydedildi. Yönetim kaydı: doğrulandı. Müşteri API: doğrulandı.'))
+     await page.waitForFunction(()=>Array.from(document.querySelectorAll('button')).some(b=>b.textContent.trim()==='Site ayarlarını kaydet'&&!b.disabled));assert.equal(writes.length,expected);assert.ok(publicReads.length>reads)
+   }
+   await page.waitForFunction(()=>document.querySelector('#splash-enabled')?.checked===true&&document.querySelector('#splash-show-on-web')?.checked===true)
+   await saveAndRead(1);assert.equal(Object.hasOwn(writes[0].splashScreen,'showOnWeb'),false,'untouched default is not materialized')
+   await web.uncheck();assert.equal(await native.isChecked(),true);await saveAndRead(2);assert.equal(writes[1].splashScreen.showOnWeb,false);assert.equal(saved.splashScreen.showOnWeb,false);assert.equal(saved.splashScreen.enabled,true)
+   await page.reload({waitUntil:'domcontentloaded'})
+   await page.waitForFunction(()=>document.querySelector('#splash-enabled')?.checked===true&&document.querySelector('#splash-show-on-web')?.checked===false)
+   await page.locator('#mobile-splash-settings input[type=number]').fill('5')
+   await saveAndRead(3);assert.equal(Object.hasOwn(writes[2].splashScreen,'showOnWeb'),false,'unrelated native edit omits untouched web field')
+   assert.equal(saved.splashScreen.showOnWeb,false);assert.equal(saved.splashScreen.durationSeconds,5)
+   await web.check();await saveAndRead(4);assert.equal(writes[3].splashScreen.showOnWeb,true);assert.equal(saved.splashScreen.enabled,true)
+   assert.deepEqual(unexpected,[]);assert.deepEqual(errors,[])
+   console.log('Web-only poster: default omitted, off persisted, reload off, native duration edit preserves off, on persisted; both independent fixture readers verified; no real writes')
    await context.close()
  }
 }finally{await browser.close();server.close()}

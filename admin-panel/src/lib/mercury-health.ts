@@ -27,6 +27,9 @@ export async function readMercuryHealth(
     cache: "no-store",
     signal,
   })
+  if (response.status === 503 && response.headers.get("x-popitry-mercury-unready") === "1") {
+    throw Object.assign(new Error("MERCURY_UPSTREAM_NOT_READY"), {status: 503})
+  }
   if (!response.ok) throw new Error(`Mercury API sağlık kontrolü başarısız (HTTP ${response.status}).`)
   return validateMercuryLiveness(await response.json())
 }

@@ -20,6 +20,11 @@ const ERROR_COPY: Record<string, [number, string]> = {
   AI_MODEL_ERROR: [503, "AI sağlayıcısı şu anda yanıt veremiyor."],
   AI_MODEL_RESPONSE: [503, "AI sağlayıcısından anlaşılır bir yanıt alınamadı."],
   AI_PROFILE: [503, "Yönetici oturumu şu anda doğrulanamıyor."],
+  AI_ADMIN_PROFILE_TIMEOUT: [503, "Yönetici oturumu zamanında doğrulanamadı."],
+  AI_ADMIN_PROFILE_NETWORK: [503, "Yönetici oturumu sunucusuna ulaşılamadı."],
+  AI_ADMIN_PROFILE_HTTP: [503, "Yönetici oturumu sunucusu şu anda yanıt veremiyor."],
+  AI_ADMIN_PROFILE_REDIRECT: [503, "Yönetici oturumu bağlantısı doğrulanamadı."],
+  AI_ADMIN_PROFILE_CONTRACT: [503, "Yönetici oturumu yanıtı doğrulanamadı."],
   AI_TRANSPORT: [503, "AI bağlantısı şu anda tamamlanamadı."],
 }
 function json(data: unknown, status = 200): Response {
@@ -72,13 +77,14 @@ export async function onRequest({request,env}: {request: Request; env: Env}): Pr
   if(data!==undefined)headers["Content-Type"]="application/json"
   try{
     const response=await env.POPITRY_ADMIN_AI_WORKER.fetch(new Request(WORKER+url.pathname,{method:request.method,headers,redirect:"manual",...(data!==undefined?{body:data}:{})}))
+    if(response.status===0||response.type==='opaqueredirect'||response.status>=300&&response.status<400)return fail('AI_TRANSPORT')
     let payload: unknown
     try { payload=await response.json() } catch { return fail("AI_TRANSPORT") }
     if(!payload||typeof payload!=="object"||Array.isArray(payload))return fail("AI_TRANSPORT")
     const out=payload as Record<string,unknown>
     if(!response.ok){
       const code=typeof out.code==="string"&&Object.hasOwn(ERROR_COPY,out.code)?out.code:"AI_TRANSPORT"
-      return fail(code)
+      return fail(out.success===false&&ERROR_COPY[code]?.[0]===response.status?code:'AI_TRANSPORT')
     }
     if(out.success!==true||out.source!=="workers-ai"||out.advisoryOnly!==true)return fail("AI_TRANSPORT")
     if(status){

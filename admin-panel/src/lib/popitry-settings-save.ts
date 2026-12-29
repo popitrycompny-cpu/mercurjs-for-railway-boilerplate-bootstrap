@@ -47,7 +47,7 @@ async function verify(
   }
 }
 
-const SPLASH_FIELDS = ["enabled", "title", "badge", "subtitle", "image", "backgroundColor", "gradientColor", "accentColor", "durationSeconds"]
+const SPLASH_FIELDS = ["enabled", "showOnWeb", "title", "badge", "subtitle", "image", "backgroundColor", "gradientColor", "accentColor", "durationSeconds"]
 const HOME_HEADER_FIELDS = ["brandName", "searchPlaceholder", "showFavorites", "showNotifications", "showCart", "webWidgetOrder", "showHero", "useCmsHeroImageLink", "showFeaturedProducts", "showCategories", "showRecentProducts", "heroProductId", "heroSideProductId", "featuredProductIds", "homeCategoryIds", "webAnnouncementText", "webLogoUrl", "webFaviconUrl"]
 
 // Persist through the real Adminium API, then independently read its saved
@@ -57,11 +57,12 @@ export async function saveSiteSettings(
   readPublic: PublicReader,
   payload: Values,
 ): Promise<SaveVerification> {
+  const splash = object(payload.splashScreen)
+  if ("showOnWeb" in splash && typeof splash.showOnWeb !== "boolean") throw new Error("Web açılış ekranı seçeneği true/false olmalı.")
   const response = object(await request("/api/settings", "PUT", payload))
   if (response.success !== true) throw new Error(typeof response.message === "string" ? response.message : "Site ayarları kaydedilemedi.")
 
   const header = object(payload.homeHeader)
-  const splash = object(payload.splashScreen)
   const commerce = object(payload.commerce)
   const cod = object(object(commerce.paymentMethods).cash_on_delivery)
   const fields: Field[] = [

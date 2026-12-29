@@ -104,3 +104,53 @@ test("overview labels match real API scope and mixed-currency sales are not show
  assert.equal(errored[2].loading,true);assert.equal(errored[2].error,true);assert.equal(errored[2].value,"—");assert.equal(errored[3].error,false);
  assert.match(grid,/\{loading \? <Skeleton/);assert.match(grid,/\{error \? "—" : value\}/);
 });
+
+
+// Exact handler regression, with isolated server response/row fixtures only.
+const categoryStart=source.indexOf('  const saveLiveCategory = async () => {');
+const categoryEnd=source.indexOf('  const archiveLiveCategory',categoryStart);
+assert.ok(categoryStart>=0&&categoryEnd>categoryStart);
+const makeCategoryHandler=new Function('categoryName','categoryEditId','adminRequest','setCategoryMessage','setCategorySaveBusy','setCategoryName','setCategoryEditId','refetchLiveCategories','refetchDashboard',source.slice(categoryStart,categoryEnd).replace(/adminRequest<[^\n]+?>\(/g,'adminRequest(')+'\nreturn saveLiveCategory;');
+async function categoryFixture({id='category-fixture',name='Yeni Kategori',response,readback,existing}={}){
+  const row=existing||{id:'category-fixture',name:'Eski',slug:'koru-url',is_active:false,isActive:false,profile:{description:'Korunacak açıklama',sortOrder:7},description:'Korunacak açıklama'};
+  const calls=[],messages=[],busy=[],names=[],ids=[],reads=[];
+  const run=makeCategoryHandler(name,id,async(path,method,payload)=>{
+    calls.push({path,method,payload});
+    if(method==='GET')return readback??{data:[response?.data??{...row,_id:row.id,isActive:row.is_active,description:row.profile.description}]};
+    if(response!==undefined)return response;
+    // Simulate exact v82 sparse category update field contract; only fixture row.
+    for(const key of ['name','slug','is_active'])if(key in payload)row[key]=payload[key];
+    if('description' in payload)row.profile={...row.profile,description:payload.description};
+    return {data:{...row,_id:row.id,isActive:row.is_active,description:row.profile.description}};
+  },v=>messages.push(v),v=>busy.push(v),v=>names.push(v),v=>ids.push(v),async()=>{reads.push('categories')},async()=>{reads.push('dashboard')});
+  await run();return {row,calls,messages,busy,names,ids,reads};
+}
+test('rename sends only name and preserves inactive status, description and existing URL',async()=>{
+ const f=await categoryFixture();
+ assert.deepEqual(f.calls,[{path:'/api/categories/category-fixture',method:'PUT',payload:{name:'Yeni Kategori'}},{path:'/api/categories?limit=100&page=1&search=Yeni%20Kategori',method:'GET',payload:undefined}]);
+ assert.equal(f.row.is_active,false);assert.equal(f.row.slug,'koru-url');assert.equal(f.row.profile.description,'Korunacak açıklama');assert.equal(f.row.profile.sortOrder,7);
+ assert.deepEqual(f.names,['']);assert.deepEqual(f.ids,['']);assert.match(f.messages.at(-1),/API.*doğrulandı/);assert.doesNotMatch(f.messages.at(-1),/müşteri.*yayınlandı/i);
+});
+test('new category generates Turkish transliterated slug and preserves creation defaults',async()=>{
+ const f=await categoryFixture({id:'',name:'İçecek & Çığ',response:{data:{id:'new-fixture',name:'İçecek & Çığ',slug:'icecek-cig',isActive:true,description:''}}});
+ assert.deepEqual(f.calls,[{path:'/api/categories',method:'POST',payload:{name:'İçecek & Çığ',slug:'icecek-cig',is_active:true,description:''}},{path:'/api/categories?limit=100&page=1&search=%C4%B0%C3%A7ecek%20%26%20%C3%87%C4%B1%C4%9F',method:'GET',payload:undefined}]);
+ assert.deepEqual(f.ids,['']);
+});
+test('new category without supported slug cannot issue blank category URL',async()=>{
+ const f=await categoryFixture({id:'',name:'✨'});assert.equal(f.calls.length,0);assert.match(f.messages.at(-1),/adres/i);
+});
+test('malformed HTTP success/missing, wrong ID or wrong name receipt is not a saved category',async()=>{
+ for(const response of [{},{success:false},{data:{id:'wrong',name:'Yeni Kategori'}},{data:{id:'category-fixture',name:'Farklı'}}]){
+   const f=await categoryFixture({response});assert.equal(f.calls.length,1);assert.deepEqual(f.names,[]);assert.deepEqual(f.ids,[]);assert.match(f.messages.at(-1),/doğrulanamadı/i);assert.deepEqual(f.reads,['categories']);
+ }
+});
+test('valid-shaped create receipt still requires exact persisted slug and active state',async()=>{
+ for(const data of [{id:'new-fixture',name:'Yeni Kategori',slug:'wrong',isActive:true,description:''},{id:'new-fixture',name:'Yeni Kategori',slug:'yeni-kategori',isActive:false,description:''}]){
+ const f=await categoryFixture({id:'',response:{data}});assert.deepEqual(f.names,[]);assert.match(f.messages.at(-1),/doğrulanamadı/i);
+ }
+});
+test('independent GET wrong id, changed status or missing data does not report a verified save',async()=>{
+ for(const readback of [{data:[]},{data:[{id:'wrong',name:'Yeni Kategori',slug:'koru-url',isActive:false,description:'Korunacak açıklama'}]},{data:[{id:'category-fixture',name:'Yeni Kategori',slug:'koru-url',isActive:true,description:'Korunacak açıklama'}]},{}]){
+ const f=await categoryFixture({readback});assert.equal(f.calls.filter(c=>c.method==='PUT').length,1);assert.equal(f.calls.filter(c=>c.method==='GET').length,1);assert.deepEqual(f.names,[]);assert.match(f.messages.at(-1),/doğrulanamadı/i);
+ }
+});

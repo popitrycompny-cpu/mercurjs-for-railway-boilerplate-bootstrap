@@ -38,8 +38,8 @@ async function verify(
   publicFields: Field[],
 ): Promise<SaveVerification> {
   const [admin, storefront] = await Promise.allSettled([readAdmin(), readPublic()])
-  const adminErrors = admin.status === "fulfilled" ? mismatch(admin.value, adminFields) : ["Yönetim API yeniden okuma"]
-  const publicErrors = storefront.status === "fulfilled" ? mismatch(storefront.value, publicFields) : ["Müşteri API yeniden okuma"]
+  const adminErrors = adminFields.length === 0 ? ["Yönetim doğrulama alanı yok"] : admin.status === "fulfilled" ? mismatch(admin.value, adminFields) : ["Yönetim API yeniden okuma"]
+  const publicErrors = publicFields.length === 0 ? ["Müşteri doğrulama alanı yok"] : storefront.status === "fulfilled" ? mismatch(storefront.value, publicFields) : ["Müşteri API yeniden okuma"]
   return {
     adminReadback: adminErrors.length === 0,
     publicReadback: publicErrors.length === 0,
@@ -59,7 +59,15 @@ export async function saveSiteSettings(
 ): Promise<SaveVerification> {
   const response = object(await request("/api/settings", "PUT", payload))
   if (response.success !== true) throw new Error(typeof response.message === "string" ? response.message : "Site ayarları kaydedilemedi.")
+  return verifySiteSettings(request, readPublic, payload)
+}
 
+// A retry of readback must not issue another PUT or overwrite server changes.
+export async function verifySiteSettings(
+  request: AdminRequest,
+  readPublic: PublicReader,
+  payload: Values,
+): Promise<SaveVerification> {
   const header = object(payload.homeHeader)
   const splash = object(payload.splashScreen)
   const commerce = object(payload.commerce)
@@ -81,7 +89,7 @@ export async function saveSiteSettings(
   return verify(
     async () => {
       const value = object(await request("/api/settings"))
-      if (value.success !== true || !value.settings) throw new Error("Yönetim ayarı okunamadı.")
+      if (value.success !== true || !value.settings || typeof value.settings !== "object" || Array.isArray(value.settings)) throw new Error("Yönetim ayarı okunamadı.")
       return value.settings
     },
     readPublic, adminFields, publicFields,
@@ -109,15 +117,16 @@ export async function saveThemeSettings(
 export async function readPublicSiteSettings(url: string, request: typeof fetch = fetch): Promise<unknown> {
   const response = await request(url, { method: "GET", headers: { accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(15_000) })
   const payload = object(await response.json())
-  if (!response.ok || payload.success !== true || !payload.data || typeof payload.data !== "object") throw new Error("Müşteri ayar API'si okunamadı.")
+  if (!response.ok || payload.success !== true || !payload.data || typeof payload.data !== "object" || Array.isArray(payload.data)) throw new Error("Müşteri ayar API'si okunamadı.")
   return payload.data
 }
 
-export function formatSaveVerification(result: SaveVerification): string {
+export function formatSaveVerification(result: SaveVerification, action: "save" | "read" = "save"): string {
+  const evidence = "Yönetim kaydı: " + (result.adminReadback ? "doğrulandı" : "doğrulanamadı") + ". Müşteri API: " + (result.publicReadback ? "doğrulandı" : "doğrulanamadı") + "."
   if (result.adminReadback && result.publicReadback) {
-    return "Ayarlar kaydedildi; yönetim ve müşteri API'lerinden yeniden okunarak doğrulandı. Bu, verinin doğrulanmasıdır; ilgili arayüzde uygulanmasını tek başına kanıtlamaz."
+    return (action === "save" ? "Ayarlar kaydedildi. " : "Yeni kayıt yapılmadı. ") + evidence + " Bu, verinin doğrulanmasıdır; ilgili arayüzde uygulanmasını tek başına kanıtlamaz."
   }
-  return "Kaydetme isteği kabul edildi; kalıcı kayıt/yayın okuması tam doğrulanamadı: " + [...new Set(result.mismatches)].join(", ") + ". Tekrar kaydetmeden önce ayarları yenile."
+  return (action === "save" ? "Kaydetme isteği kabul edildi; " : "Yeni kayıt yapılmadı; ") + "kalıcı kayıt/yayın okuması tam doğrulanamadı. " + evidence + " Kontrol edilecek: " + [...new Set(result.mismatches)].join(", ") + ". Tekrar kaydetmeden önce ayarların durumunu doğrula."
 }
 
 type BannerFields = {

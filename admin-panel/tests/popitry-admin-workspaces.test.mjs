@@ -33,7 +33,7 @@ test("important existing controls stay in their original functional bodies",()=>
  assert.doesNotMatch(source,/onClick=\{(?:deploy|rollback|executeSql|runShell)/)
 })
 
-test("focused subtasks preserve deep links and all 203 existing handlers",()=>{
+test("focused subtasks preserve deep links and all 203 existing handlers plus read-only verification",()=>{
  const ids=Object.values(POPITRY_TASKS).flat().map(t=>t.id)
  assert.equal(ids.length,16)
  for(const id of ids){
@@ -44,7 +44,7 @@ test("focused subtasks preserve deep links and all 203 existing handlers",()=>{
  assert.equal(popitryTaskForHash("#system"),"security")
  assert.equal(popitryTaskForHash("#connection-details"),"security")
  assert.equal(popitryTaskForHash("#__proto__"),"overview")
- assert.equal((source.match(/\bonClick=/g)||[]).length,74)
+ assert.equal((source.match(/\bonClick=/g)||[]).length,75)
  assert.equal((source.match(/\bonChange=/g)||[]).length,124)
  assert.equal((source.match(/\bon(?:DragStart|DragOver|Drop|DragEnd|Load)=/g)||[]).length,5)
  assert.match(source,/data-task=\{id\} hidden=\{id !== active\}/)

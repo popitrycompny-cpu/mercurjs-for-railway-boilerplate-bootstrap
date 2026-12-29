@@ -37,9 +37,9 @@ test("Turkish search finds available operations and clearly separates unresolved
  assert.ok(searchPopitryLimitations("marka yönetimi").some(o=>o.title.includes("Marka")))
  assert.ok(searchPopitryLimitations("hakediş").some(o=>o.title.includes("Finansal")))
 })
-test("current controller preserves every existing operation group and old 203 event attributes",()=>{
+test("current controller preserves every existing operation group and old actions and one read-only layout verification action",()=>{
  const expected={
-  "site-settings":["saveWebLayout","discardWebLayout","saveLogisticsSettings","savePaymentControls","saveSiteControls"],
+  "site-settings":["saveWebLayout","checkWebLayout","discardWebLayout","saveLogisticsSettings","savePaymentControls","saveSiteControls"],
   theme:["saveUiTheme"],banners:["saveLiveBanner"],sellers:["createSellerAccount","updateAdminUser"],
   stores:["openStoreEditor","saveStoreSettings"],products:["openProductForm","saveLiveProduct","archiveLiveProduct"],
   marketing:["saveLiveCategory","archiveLiveCategory"],reviews:["moderateLiveReview","createLiveCoupon","disableLiveCoupon"],
@@ -54,7 +54,7 @@ test("current controller preserves every existing operation group and old 203 ev
   assert.ok(start>=0,task)
   for(const action of actions)assert.ok(body.includes(action),task+" "+action)
  }
- assert.equal((source.match(/\bon(?:Click|Change|DragStart|DragOver|Drop|DragEnd|Load)=/g)||[]).length,203)
+ assert.equal((source.match(/\bon(?:Click|Change|DragStart|DragOver|Drop|DragEnd|Load)=/g)||[]).length,204)
  assert.match(source,/mayManageRecord\(product\)/)
  assert.match(source,/mayManageRecord\(order\)/)
  assert.match(source,/mayManageRecord\(user\)/)

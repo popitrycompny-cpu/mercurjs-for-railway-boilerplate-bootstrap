@@ -16,7 +16,7 @@ import { layoutPayload, moveWidget, readWidgetLayout } from "../../lib/popitry-w
 import { readPublicHeroCatalog } from "../../lib/popitry-hero-products"
 import { appendMerchandiseId, MAX_FEATURED_PRODUCTS, MAX_HOME_CATEGORIES, readPublicHomeCategories } from "../../lib/popitry-home-merchandising"
 import type { MerchandiseOption } from "../../lib/popitry-home-merchandising"
-import { formatSaveVerification, readPublicSiteSettings, saveSiteSettings, saveThemeSettings, verifyPublicBanner } from "../../lib/popitry-settings-save"
+import { formatSaveVerification, readPublicSiteSettings, saveSiteSettings, saveThemeSettings, verifyPublicBanner, verifySiteSettings } from "../../lib/popitry-settings-save"
 import { AUTOMATION_TRIGGER_LABELS, automationTriggerLabel, supportsAutomaticNotification, readAutomationFlows, readAutomationRuns, summarizeAutomationRegistry, describeManualAutomationResult, AUTOMATION_DELIVERY_EVIDENCE } from "../../lib/popitry-automation-contract"
 import {
   clearPopitryAdminToken,
@@ -1476,27 +1476,28 @@ const PopitryControlCenterPage = () => {
     }
   }
 
-  const saveWebLayout = async () => {
-    if (!adminToken || !siteSettings?.settings || siteSettingsError || !webOrderTouched) return
+  const checkWebLayout = async (publish: boolean) => {
+    if (!adminToken || !siteSettings?.settings || siteSettingsError || webLayoutBusy || (publish && !webOrderTouched)) return
     setWebLayoutBusy(true)
     setWebLayoutMessage("")
     try {
-      const result = await saveSiteSettings(
+      const result = await (publish ? saveSiteSettings : verifySiteSettings)(
         (path, method, body) => adminRequest(path, method, body),
         () => readPublicSiteSettings(PUBLIC_SETTINGS_URL),
         layoutPayload({ order: webWidgetOrder, showHero: webShowHero, useCmsHeroImageLink, showFeaturedProducts: webShowFeaturedProducts, showCategories: webShowCategories, showRecentProducts: webShowRecentProducts, heroProductId: webHeroProductId, heroSideProductId: webHeroSideProductId, featuredProductIds, homeCategoryIds }),
       )
-      setWebLayoutMessage(formatSaveVerification(result))
+      setWebLayoutMessage(formatSaveVerification(result, publish ? "save" : "read"))
       if (result.adminReadback && result.publicReadback) {
         setWebOrderTouched(false)
         await refetchSiteSettings()
       }
     } catch (error) {
-      setWebLayoutMessage(error instanceof Error ? error.message : "Ana sayfa düzeni kaydedilemedi.")
+      setWebLayoutMessage(error instanceof Error ? error.message : publish ? "Ana sayfa düzeni kaydedilemedi." : "Ana sayfa düzeni doğrulanamadı.")
     } finally {
       setWebLayoutBusy(false)
     }
   }
+  const saveWebLayout = () => checkWebLayout(true)
   const discardWebLayout = () => {
     const layout = readWidgetLayout(siteSettings?.settings?.homeHeader, ORIGINAL_WEB_ORDER, [])
     setWebWidgetOrder(layout.order)
@@ -1562,7 +1563,7 @@ const PopitryControlCenterPage = () => {
         },
       )
       setSiteSaveMessage(formatSaveVerification(result))
-      await refetchSiteSettings()
+      if (result.adminReadback && result.publicReadback) await refetchSiteSettings()
     } catch (error) {
       setSiteSaveMessage(error instanceof Error ? error.message : "Site ayarları kaydedilemedi.")
     } finally {
@@ -1594,8 +1595,8 @@ const PopitryControlCenterPage = () => {
           darkMode: themeDarkMode,
         },
       )
-      await refetchUiTheme()
       setThemeSaveMessage(formatSaveVerification(result))
+      if (result.adminReadback && result.publicReadback) await refetchUiTheme()
     } catch (error) {
       setThemeSaveMessage(error instanceof Error ? error.message : "Görünüm ayarları kaydedilemedi.")
     } finally {
@@ -2639,12 +2640,18 @@ const PopitryControlCenterPage = () => {
               onLoad={sendWebPreview} sandbox="allow-scripts allow-same-origin" referrerPolicy="no-referrer"
               style={{ width: webPreviewWidth, height: 850, pointerEvents: "none" }} className="border bg-white" />
           </div> : null}
-          <div className="flex items-center flex-wrap gap-2">
-            <Button size="small" onClick={saveWebLayout} isLoading={webLayoutBusy} disabled={!webOrderTouched || webLayoutBusy || siteSettingsLoading || siteSettingsError || !siteSettings?.settings || !adminToken}>
-              Ana sayfa düzenini yayınla
-            </Button>
-            <Button size="small" variant="secondary" onClick={discardWebLayout} disabled={!webOrderTouched || webLayoutBusy}>Taslağı iptal et</Button>
-            {webLayoutMessage ? <Text size="small" className="text-ui-fg-subtle">{webLayoutMessage}</Text> : null}
+          <div className="rounded-md border p-3 flex flex-col gap-2">
+            <Text size="small" weight="plus">Kaydet ve doğrula</Text>
+            <Text size="xsmall" color="secondary">Yayınla ayarları yazar. Kaydı doğrula yalnızca yönetim ve müşteri API’lerini okur; aynı değişikliği tekrar yazmaz. Canlı mağazayı ayrı sekmede incele.</Text>
+            <div className="flex flex-wrap gap-2">
+              <Button size="small" onClick={saveWebLayout} isLoading={webLayoutBusy} disabled={!webOrderTouched || webLayoutBusy || siteSettingsLoading || siteSettingsError || !siteSettings?.settings || !adminToken}>
+                Ana sayfa düzenini yayınla
+              </Button>
+              <Button size="small" variant="secondary" onClick={() => checkWebLayout(false)} disabled={webLayoutBusy || siteSettingsLoading || siteSettingsError || !siteSettings?.settings || !adminToken}>Kaydı doğrula (yazmaz)</Button>
+              <Button size="small" variant="secondary" onClick={discardWebLayout} disabled={!webOrderTouched || webLayoutBusy}>Taslağı iptal et</Button>
+              <a href={CUSTOMER_STORE_URL} target="_blank" rel="noopener noreferrer" className="text-ui-fg-interactive text-sm self-center">Canlı mağazayı aç ↗</a>
+            </div>
+            {webLayoutMessage ? <div role="status" aria-live="polite" className="rounded-md bg-ui-bg-subtle p-2 break-words"><Text size="small">{webLayoutMessage}</Text></div> : null}
           </div>
         </div>
         <div className="flex flex-col gap-y-1">

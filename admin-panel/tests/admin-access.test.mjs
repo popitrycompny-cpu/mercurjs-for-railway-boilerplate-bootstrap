@@ -5,6 +5,8 @@ import {
   MERCURY_READ_DEADLINE_MS,
   classifyAdminLoginError,
   withAdminSessionDeadline,
+  withAdminAvailabilityRead,
+  MERCURY_UPSTREAM_NOT_READY,
 } from "../src/lib/admin-access.ts"
 
 test("only a verified user enters the protected admin", () => {
@@ -34,14 +36,14 @@ test("session GET has a deadline and never converts an error into an authenticat
   await assert.rejects(withAdminSessionDeadline(new Promise(() => {}), 20), /session check timed out/i)
 })
 
-test("a cold-start read stays pending at 90 seconds without authenticating", async (t) => {
+test("a cold-start read stays pending at 120 seconds without authenticating", async (t) => {
   t.mock.timers.enable({apis:["setTimeout"]})
-  assert.equal(MERCURY_READ_DEADLINE_MS, 105_000)
+  assert.equal(MERCURY_READ_DEADLINE_MS, 150_000)
   let release
   const original = new Promise(resolve => {release=resolve})
   let settled=false
   const result=withAdminSessionDeadline(original).then(value=>{settled=true;return value})
-  t.mock.timers.tick(90_000)
+  t.mock.timers.tick(120_000)
   await Promise.resolve(); await Promise.resolve()
   assert.equal(settled,false)
   release({user:{id:"isolated-admin"}})
@@ -52,4 +54,43 @@ test("the extended read still rejects by its finite deadline", async (t) => {
   const result=assert.rejects(withAdminSessionDeadline(new Promise(()=>{})),/session check timed out/i)
   t.mock.timers.tick(MERCURY_READ_DEADLINE_MS)
   await result
+})
+
+const starting=()=>Object.assign(new Error(MERCURY_UPSTREAM_NOT_READY),{status:503})
+test("explicit Render loading signal permits a bounded read retry, but never authorizes without real response", async () => {
+  let count=0
+  const result=await withAdminAvailabilityRead(async()=>{
+    count++
+    if(count<3) throw starting()
+    return {user:{id:"verified-fixture"}}
+  },undefined,100,1)
+  assert.equal(count,3)
+  assert.deepEqual(result,{user:{id:"verified-fixture"}})
+})
+test("cold start retries at most five read attempts and no never-ending polling", async () => {
+  let count=0
+  await assert.rejects(withAdminAvailabilityRead(async()=>{count++;throw starting()},undefined,100,1),err=>err.message===MERCURY_UPSTREAM_NOT_READY)
+  assert.equal(count,5)
+})
+test("401, 403, 429, generic 503 and malformed/network errors are never retried", async () => {
+  for(const err of [Object.assign(starting(),{status:401}),Object.assign(starting(),{status:403}),Object.assign(starting(),{status:429}),Object.assign(new Error("Unavailable"),{status:503}),new SyntaxError("Unexpected token"),new TypeError("Failed to fetch")]){
+    let count=0
+    await assert.rejects(withAdminAvailabilityRead(async()=>{count++;throw err},undefined,100,1),e=>e===err)
+    assert.equal(count,1)
+  }
+})
+test("deadline cancels pending retry delay; no new read after expiration", async () => {
+  let count=0
+  await assert.rejects(withAdminAvailabilityRead(async()=>{count++;throw starting()},undefined,10,50),/timed out/i)
+  await new Promise(resolve=>setTimeout(resolve,65))
+  assert.equal(count,1)
+})
+test("route cancellation ends pending retry and rejects late responses", async () => {
+  const controller=new AbortController()
+  let count=0
+  const p=withAdminAvailabilityRead(async()=>{count++;throw starting()},controller.signal,200,50)
+  await new Promise(resolve=>setTimeout(resolve,1));controller.abort()
+  await assert.rejects(p,/cancelled/i)
+  await new Promise(resolve=>setTimeout(resolve,65))
+  assert.equal(count,1)
 })

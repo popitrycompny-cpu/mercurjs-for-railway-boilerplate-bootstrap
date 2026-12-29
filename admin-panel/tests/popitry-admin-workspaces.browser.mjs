@@ -77,7 +77,7 @@ try{
      if(url.includes('popitry-seller-web'))return json({},503)
      return json({},200)
    }
-   let releaseSession, sessionHeld=false
+   let releaseSession, sessionHeld=false, loadingPageSeen=false, sessionChecks=0
    const sessionGate=new Promise(ok=>{releaseSession=ok})
    page.on('pageerror',e=>errors.push(e.message))
    await page.addInitScript(()=>{localStorage.setItem('popitry_adminium_sso_session',JSON.stringify({token:'isolated-fixture-token',expiresAt:Date.now()+3600000}));localStorage.setItem('medusa_auth_token','fixture-medusa-jwt')})
@@ -94,7 +94,14 @@ try{
      if(method!=='GET' && method!=='HEAD'){actualWrites.push(method+' '+url.pathname);return route.fulfill({status:403,headers,body:'{"message":"Blocked fixture write"}'})}
      if(url.pathname.includes('/functions/v1/')) reads.push(url.pathname)
      // No external request is ever continued.
-     if(width===390 && !sessionHeld && url.pathname.endsWith('/admin/users/me')){sessionHeld=true;await sessionGate}
+     if(width===390 && url.pathname.endsWith('/admin/users/me')){
+       sessionChecks++
+       if(!loadingPageSeen){
+         loadingPageSeen=true
+         return route.fulfill({status:503,headers:{...headers,'retry-after':'30','x-popitry-mercury-unready':'1'},body:'{"message":"MERCURY_UPSTREAM_NOT_READY"}'})
+       }
+       if(!sessionHeld){sessionHeld=true;await sessionGate}
+     }
      const [status,data]=fixture(url,method);return route.fulfill({status,headers,body:JSON.stringify(data)})
    })
    await page.goto(origin,{waitUntil:'domcontentloaded'})
@@ -102,9 +109,9 @@ try{
    if(width===390){
      const pending=page.getByRole('heading',{name:/Yönetici oturumu kontrol ediliyor|Checking your admin session/})
      await pending.waitFor({timeout:15000})
-     await page.waitForTimeout(85_000)
-     try{assert.equal(await pending.isVisible(),true);assert.equal(await nav.count(),0);assert.equal(sessionHeld,true)}finally{releaseSession()}
-     console.log('85-second delayed fixture session remains fail-closed pending instead of premature timeout')
+     await page.waitForTimeout(120_000)
+     try{assert.equal(await pending.isVisible(),true);assert.equal(await nav.count(),0);assert.equal(sessionHeld,true);assert.equal(loadingPageSeen,true);assert.equal(sessionChecks,2)}finally{releaseSession()}
+     console.log('120-second cold-start fixture: explicit loading response, bounded retry and fail-closed pending; then verified user')
    }
    const mobile=width<1024
    await page.getByRole('heading',{name:'Hızlı işlemler'}).waitFor({timeout:25000})

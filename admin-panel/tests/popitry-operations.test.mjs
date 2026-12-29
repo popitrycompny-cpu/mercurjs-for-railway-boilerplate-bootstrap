@@ -39,7 +39,7 @@ test("Turkish search finds available operations and clearly separates unresolved
 })
 test("current controller preserves every existing operation group and old actions and one read-only layout verification action and one explicit web poster toggle",()=>{
  const expected={
-  "site-settings":["saveWebLayout","checkWebLayout","discardWebLayout","saveLogisticsSettings","savePaymentControls","saveSiteControls"],
+  "site-settings":["saveWebLayout","checkWebLayout","discardWebLayout","saveLogisticsSettings","savePaymentControls","saveSiteControls","reloadSiteControls"],
   theme:["saveUiTheme"],banners:["saveLiveBanner"],sellers:["createSellerAccount","updateAdminUser"],
   stores:["openStoreEditor","saveStoreSettings"],products:["openProductForm","saveLiveProduct","archiveLiveProduct"],
   marketing:["saveLiveCategory","archiveLiveCategory"],reviews:["moderateLiveReview","createLiveCoupon","disableLiveCoupon"],
@@ -55,7 +55,8 @@ test("current controller preserves every existing operation group and old action
   for(const action of actions)assert.ok(body.includes(action),task+" "+action)
  }
  assert.equal((source.match(/\bon(?:Click|Change|DragStart|DragOver|Drop|DragEnd|Load)=/g)||[]).length,205)
- assert.equal((source.match(/id="splash-show-on-web"[^\n]*setSplashShowOnWebTouched\(true\)/g)||[]).length,1)
+ assert.equal((source.match(/id="splash-show-on-web"[^\n]*setSplashShowOnWeb\(event.target.checked\)/g)||[]).length,1)
+ assert.match(source,/planSiteControlSave\(base, siteControlDraft, latest\)/)
  assert.match(source,/mayManageRecord\(product\)/)
  assert.match(source,/mayManageRecord\(order\)/)
  assert.match(source,/mayManageRecord\(user\)/)

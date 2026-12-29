@@ -336,6 +336,59 @@ try{
    console.log('Positive isolated GET fixtures: existing product, seller, store, category, review, coupon, COD, return/dispute, staff, AI, automation, banner, theme and notification controls reachable; test record/owner guard and disabled AI preserved; no writes.')
    await context.close()
  }
+ // Actual bundled category rename and independent GET receipt verification.
+ // All requests terminate in the synthetic fixture, including the two PUTs.
+ {
+   const context=await browser.newContext({viewport:{width:1440,height:950},serviceWorkers:'block'})
+   const page=await context.newPage(),errors=[],writes=[],verifyReads=[],unexpected=[]
+   let row={_id:'fixture-category-1',id:'fixture-category-1',name:'FIXTURE pasif kategori',slug:'preserved-url',isActive:false,description:'Preserved description'}
+   let malformed=false
+   page.on('pageerror',e=>errors.push(e.message))
+   await page.addInitScript(()=>{localStorage.setItem('popitry_adminium_sso_session',JSON.stringify({token:'isolated-fixture-token',expiresAt:Date.now()+3600000}))})
+   await page.route('**/*',async route=>{
+     const req=route.request(),url=new URL(req.url()),method=req.method()
+     if(url.origin===origin&&!url.pathname.startsWith('/api/'))return route.continue()
+     const headers={'content-type':'application/json','access-control-allow-origin':origin,'access-control-allow-credentials':'true','access-control-allow-headers':req.headers()['access-control-request-headers']||'authorization,content-type,apikey','access-control-allow-methods':'GET,PUT,OPTIONS'}
+     const fulfill=(status,data)=>route.fulfill({status,headers,body:JSON.stringify(data)})
+     if(method==='OPTIONS')return route.fulfill({status:204,headers})
+     if(url.pathname.endsWith('/api/categories/fixture-category-1')&&method==='PUT'){
+       const body=req.postDataJSON();writes.push(structuredClone(body))
+       if(malformed)return fulfill(200,{})
+       row={...row,...body};return fulfill(200,{data:row})
+     }
+     if(url.pathname.endsWith('/api/categories')&&method==='GET'){
+       if(url.searchParams.has('search'))verifyReads.push(url.searchParams.get('search'))
+       return fulfill(200,{data:[row],total:1,page:1,limit:100})
+     }
+     if(!['GET','HEAD'].includes(method)){unexpected.push(method+' '+url.pathname);return fulfill(403,{message:'Unrecognized fixture request'})}
+     const [status,data]=fixture(url,method,true);return fulfill(status,data)
+   })
+   await page.goto(origin+'/popitry#marketing',{waitUntil:'domcontentloaded'})
+   const pane=page.locator('[data-task="marketing"]:visible')
+   await pane.getByText('FIXTURE pasif kategori',{exact:true}).waitFor({timeout:25000})
+   await pane.getByText('Pasif',{exact:true}).waitFor()
+   await pane.getByRole('button',{name:'Düzenle',exact:true}).click()
+   await pane.getByPlaceholder('Kategori adını düzenle').fill('FIXTURE yeni adı')
+   await pane.getByRole('button',{name:'Değişiklikleri kaydet',exact:true}).click()
+   await pane.getByText(/Kategori kaydı yönetim API okumasıyla doğrulandı/).waitFor()
+   await pane.getByText('FIXTURE yeni adı',{exact:true}).waitFor()
+   assert.deepEqual(writes,[{name:'FIXTURE yeni adı'}])
+   assert.deepEqual(verifyReads,['FIXTURE yeni adı'])
+   assert.equal(row.slug,'preserved-url');assert.equal(row.isActive,false);assert.equal(row.description,'Preserved description')
+   await pane.getByText('Pasif',{exact:true}).waitFor()
+   await pane.getByText('preserved-url',{exact:true}).waitFor()
+   await page.screenshot({animations:'disabled',path:out+'/1440-category-verified-fixture.png'})
+   malformed=true
+   await pane.getByRole('button',{name:'Düzenle',exact:true}).click()
+   await pane.getByPlaceholder('Kategori adını düzenle').fill('FIXTURE belirsiz')
+   await pane.getByRole('button',{name:'Değişiklikleri kaydet',exact:true}).click()
+   await pane.getByText(/Kategori kayıt yanıtı doğrulanamadı/).waitFor()
+   assert.equal(await pane.getByPlaceholder('Kategori adını düzenle').inputValue(),'FIXTURE belirsiz')
+   await page.screenshot({animations:'disabled',path:out+'/1440-category-unverified-fixture.png'})
+   assert.equal(writes.length,2);assert.equal(verifyReads.length,1);assert.deepEqual(unexpected,[]);assert.deepEqual(errors,[])
+   console.log('Category rename: actual bundled inactive category retains slug/description/status; independent GET verified; malformed receipt leaves editor intact with no false success or retry. Fixture only.')
+   await context.close()
+ }
  // User-visible site settings save wiring. All PUTs terminate in this local in-memory
  // route fixture; no request continues to an Adminium, Commerce or production host.
  {
@@ -369,16 +422,44 @@ try{
      await page.waitForFunction(()=>Array.from(document.querySelectorAll('button')).some(b=>b.textContent.trim()==='Site ayarlarını kaydet'&&!b.disabled));assert.equal(writes.length,expected);assert.ok(publicReads.length>reads)
    }
    await page.waitForFunction(()=>document.querySelector('#splash-enabled')?.checked===true&&document.querySelector('#splash-show-on-web')?.checked===true)
-   await saveAndRead(1);assert.equal(Object.hasOwn(writes[0].splashScreen,'showOnWeb'),false,'untouched default is not materialized')
-   await web.uncheck();assert.equal(await native.isChecked(),true);await saveAndRead(2);assert.equal(writes[1].splashScreen.showOnWeb,false);assert.equal(saved.splashScreen.showOnWeb,false);assert.equal(saved.splashScreen.enabled,true)
+   await save.click()
+   await page.getByText(/Kaydedilecek site değişikliği yok/).waitFor()
+   assert.equal(writes.length,0,'untouched defaults do not write')
+   const duration=page.locator('#mobile-splash-settings input[type=number]')
+   await duration.fill('5')
+   // Another workspace updates homepage ordering. A refresh must preserve
+   // the local poster edit and the sparse save must preserve that other work.
+   saved={...saved,homeHeader:{...saved.homeHeader,webWidgetOrder:['hero','search'],homeCategoryIds:['unrelated-category']}}
+   const refresh=()=>Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/api/settings')&&r.request().method()==='GET'),page.getByRole('button',{name:'Yenile',exact:true}).click()])
+   await refresh();assert.equal(await duration.inputValue(),'5')
+   await saveAndRead(1);assert.deepEqual(writes[0],{splashScreen:{durationSeconds:5}})
+   assert.deepEqual(saved.homeHeader.homeCategoryIds,['unrelated-category'])
+   assert.equal(Object.hasOwn(saved.splashScreen,'showOnWeb'),false)
+   await web.uncheck();assert.equal(await native.isChecked(),true);await saveAndRead(2);assert.deepEqual(writes[1],{splashScreen:{showOnWeb:false}});assert.equal(saved.splashScreen.enabled,true)
    await page.reload({waitUntil:'domcontentloaded'})
    await page.waitForFunction(()=>document.querySelector('#splash-enabled')?.checked===true&&document.querySelector('#splash-show-on-web')?.checked===false)
-   await page.locator('#mobile-splash-settings input[type=number]').fill('5')
-   await saveAndRead(3);assert.equal(Object.hasOwn(writes[2].splashScreen,'showOnWeb'),false,'unrelated native edit omits untouched web field')
-   assert.equal(saved.splashScreen.showOnWeb,false);assert.equal(saved.splashScreen.durationSeconds,5)
-   await web.check();await saveAndRead(4);assert.equal(writes[3].splashScreen.showOnWeb,true);assert.equal(saved.splashScreen.enabled,true)
+   await duration.fill('6')
+   await saveAndRead(3);assert.deepEqual(writes[2],{splashScreen:{durationSeconds:6}});assert.equal(saved.splashScreen.showOnWeb,false)
+   await web.check();await saveAndRead(4);assert.deepEqual(writes[3],{splashScreen:{showOnWeb:true}});assert.equal(saved.splashScreen.enabled,true)
+   // A conflicting controlled field changed while a local draft existed.
+   await duration.fill('8')
+   saved={...saved,splashScreen:{...saved.splashScreen,durationSeconds:7,title:'External operator update'}}
+   await refresh()
+   await page.getByText(/Sunucudaki site ayarları değişti/).waitFor()
+   assert.equal(await duration.inputValue(),'8')
+   await save.click();await page.getByText(/Kayıtlı site ayarları bu taslaktan sonra değişti/).waitFor()
+   assert.equal(writes.length,4,'stale controlled draft must not write')
+   await page.screenshot({animations:'disabled',path:out+'/1440-site-draft-conflict-fixture.png'})
+   page.once('dialog',dialog=>dialog.accept())
+   await page.getByRole('button',{name:'Kayıtlı ayarları yeniden yükle',exact:true}).click()
+   await page.waitForFunction(()=>document.querySelector('#mobile-splash-settings input[type=number]')?.value==='7')
+   await page.getByText(/Kayıtlı site ayarları yeniden okundu/).waitFor()
+   // Preflight catches newer server data even before a periodic refresh.
+   await duration.fill('9');saved={...saved,siteName:'External preflight change'}
+   await save.click();await page.getByText(/Kayıtlı site ayarları bu taslaktan sonra değişti/).waitFor()
+   assert.equal(await duration.inputValue(),'9');assert.equal(writes.length,4)
    assert.deepEqual(unexpected,[]);assert.deepEqual(errors,[])
-   console.log('Web-only poster: default omitted, off persisted, reload off, native duration edit preserves off, on persisted; both independent fixture readers verified; no real writes')
+   console.log('Site controls: no-op, unrelated refresh preserves draft and sparse update, web poster off/on, dirty conflict and preflight block, explicit discard reload; independent fixture readers only, no real writes')
    await context.close()
  }
 }finally{await browser.close();server.close()}

@@ -34,6 +34,24 @@ export async function onRequest(context: {
   }
 
   const response = await fetch(target, init)
+  // Render's free-tier spin-up page can return HTTP 200 HTML. These two
+  // existing JSON-only GET routes must not expose it as a successful session
+  // or health check. Do not change auth denials, POSTs or other API traffic.
+  if (request.method === "GET" &&
+      (path === "/health" || path === "/admin/users/me") &&
+      new URL(upstream).hostname === "popitry-mercur-api.onrender.com" &&
+      (response.status === 200 || response.status === 503) &&
+      /(?:text\/html|application\/xhtml\+xml)/i.test(response.headers.get("content-type") || "")) {
+    return new Response(JSON.stringify({message: "MERCURY_UPSTREAM_NOT_READY"}), {
+      status: 503,
+      headers: {
+        "content-type": "application/json",
+        "cache-control": "no-store",
+        "retry-after": "30",
+        "x-popitry-mercury-unready": "1",
+      },
+    })
+  }
   const responseHeaders = new Headers(response.headers)
   responseHeaders.delete("access-control-allow-origin")
   responseHeaders.delete("access-control-allow-credentials")

@@ -216,7 +216,7 @@ const store={name:'Store',slug:'store-1',status:'approved',commissionRate:10,log
 test('actual v82 page/limit/total receipt supports bounded real navigation, not a fake page count',()=>{
  assert.deepEqual(pageWindow({data:[{}],total:51,page:2,limit:50},2,50),{page:2,total:51,totalPages:2,canPrev:true,canNext:false});
  assert.deepEqual(pageWindow({data:[],total:0,page:1,limit:50},1,50),{page:1,total:0,totalPages:1,canPrev:false,canNext:false});
- for(const bad of [{},{data:[],total:51,page:1,limit:50},{data:[],total:51,page:2,limit:12},{data:[],total:1001,page:2,limit:50},{data:[],total:51,page:2,limit:50,pagination:{totalPages:9}}])assert.equal(pageWindow(bad,2,50),null);
+ for(const bad of [{},{success:false,data:[],total:51,page:2,limit:50},{data:[{},{}],total:51,page:2,limit:50},{data:[],total:51,page:1,limit:50},{data:[],total:51,page:2,limit:12},{data:[],total:1001,page:2,limit:50},{data:[],total:51,page:2,limit:50,pagination:{totalPages:9}}])assert.equal(pageWindow(bad,2,50),null);
 });
 test('product receipt must match actual persisted id and all fields; malformed/generic success does not verify',()=>{
  const row={id:'p',_id:'p',...product};

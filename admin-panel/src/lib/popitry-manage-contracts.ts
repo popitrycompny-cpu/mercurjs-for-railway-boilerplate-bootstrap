@@ -16,12 +16,13 @@ function sameNumber(value: unknown, expected: unknown) {
 }
 export function pageWindow(value: unknown, requestedPage: number, requestedLimit: number) {
   const data = obj(value)
-  if (!data || !Array.isArray(data.data) || data.data.length > requestedLimit ||
+  if (!data || data.success === false || !Array.isArray(data.data) || data.data.length > requestedLimit ||
     !Number.isSafeInteger(data.total) || Number(data.total) < 0 || Number(data.total) > 1000 ||
     !Number.isSafeInteger(requestedPage) || requestedPage < 1 ||
     !Number.isSafeInteger(requestedLimit) || requestedLimit < 1 || requestedLimit > 100 ||
     data.page !== requestedPage || data.limit !== requestedLimit) return null
   const total = Number(data.total)
+  if (data.data.length > Math.max(0, total - (requestedPage - 1) * requestedLimit)) return null
   const totalPages = Math.max(1, Math.ceil(total / requestedLimit))
   const pagination = obj(data.pagination)
   if (pagination && ((pagination.totalPages !== undefined && pagination.totalPages !== totalPages) ||

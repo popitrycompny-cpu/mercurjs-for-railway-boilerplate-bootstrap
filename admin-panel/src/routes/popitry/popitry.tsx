@@ -3284,7 +3284,7 @@ const PopitryControlCenterPage = () => {
             <EntityPagination label="Ürün" value={liveProducts} page={liveProductPage} limit={50} onPage={setLiveProductPage} loading={liveProductsLoading} />
           </div>
         )}
-        {productMessage ? <Text size="small" className="text-ui-fg-subtle">{productMessage}</Text> : null}
+        {!productDialogOpen && productMessage ? <Text size="small" className="text-ui-fg-subtle">{productMessage}</Text> : null}
         {productDialogOpen ? (
           <Container className="flex flex-col gap-y-3">
             <div className="flex items-center justify-between">

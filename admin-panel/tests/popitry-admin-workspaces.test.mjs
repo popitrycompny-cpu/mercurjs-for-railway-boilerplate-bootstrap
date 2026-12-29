@@ -1,6 +1,7 @@
 import {test} from "node:test"
 import assert from "node:assert/strict"
 import {readFileSync} from "node:fs"
+import {readSiteControlSnapshot,siteControlReconcile,planSiteControlSave} from "../src/lib/popitry-site-control-draft.ts"
 import {POPITRY_WORKSPACES,POPITRY_TASKS,popitryTaskForHash,popitryWorkspaceForHash} from "../src/lib/popitry-admin-workspaces.ts"
 
 const source = readFileSync(new URL("../src/routes/popitry/popitry.tsx",import.meta.url),"utf8")
@@ -46,8 +47,8 @@ test("focused subtasks preserve deep links and all 203 existing handlers plus re
  assert.equal(popitryTaskForHash("#__proto__"),"overview")
  assert.equal((source.match(/\bonClick=/g)||[]).length,75)
  assert.equal((source.match(/\bonChange=/g)||[]).length,125)
- assert.equal((source.match(/id="splash-show-on-web"[^\n]*setSplashShowOnWebTouched\(true\)/g)||[]).length,1)
- assert.match(source,/splashShowOnWebTouched && splashShowOnWeb !== undefined \? \{ showOnWeb: splashShowOnWeb \} : \{\}/)
+ assert.equal((source.match(/id="splash-show-on-web"[^\n]*setSplashShowOnWeb\(event.target.checked\)/g)||[]).length,1)
+ assert.match(source,/planSiteControlSave\(base, siteControlDraft, latest\)/)
  assert.equal((source.match(/\bon(?:DragStart|DragOver|Drop|DragEnd|Load)=/g)||[]).length,5)
  assert.match(source,/data-task=\{id\} hidden=\{id !== active\}/)
 })
@@ -103,4 +104,56 @@ test("overview labels match real API scope and mixed-currency sales are not show
  const errored=readCards({},undefined,false,false,true,true,formatNumber,formatMoney);
  assert.equal(errored[2].loading,true);assert.equal(errored[2].error,true);assert.equal(errored[2].value,"—");assert.equal(errored[3].error,false);
  assert.match(grid,/\{loading \? <Skeleton/);assert.match(grid,/\{error \? "—" : value\}/);
+});
+
+
+// Site-control draft and sparse update contract, no provider calls.
+const settings={siteName:'Popitry',logoUrl:'logo-old',faviconUrl:'icon-old',siteDescription:'visible',announcementText:'hello',appKillSwitch:false,maintenanceMode:false,homeHeader:{brandName:'Popitry',webLogoUrl:'logo-old',webFaviconUrl:'icon-old',webAnnouncementText:'hello',webWidgetOrder:['hero'],homeCategoryIds:['1']},splashScreen:{enabled:true,durationSeconds:4,slides:[{image:'old'}],mode:'carousel'},commerce:{paymentMethods:{cash_on_delivery:{enabled:true}}}};
+const read=s=>readSiteControlSnapshot(s);
+const clone=x=>structuredClone(x);
+test('clean drafts adopt genuine new server settings; dirty drafts survive unrelated changes',()=>{
+ const base=read(settings), incoming=read({...settings,siteName:'Other name'});
+ assert.equal(siteControlReconcile(base,base.values,incoming),'adopt');
+ const draft=clone(base.values);draft.splashScreen.durationSeconds=5;
+ const unrelated=read({...settings,homeHeader:{...settings.homeHeader,homeCategoryIds:['2']},commerce:{foo:1}});
+ assert.equal(siteControlReconcile(base,draft,unrelated),'preserve');
+ assert.equal(siteControlReconcile(base,draft,incoming),'conflict');
+});
+test('sparse changed leaves preserve unrelated settings and undefined web poster default',()=>{
+ const base=read(settings),draft=clone(base.values);draft.splashScreen.durationSeconds=5;
+ const latest=read({...settings,splashScreen:{...settings.splashScreen,slides:[{image:'new'}]},homeHeader:{...settings.homeHeader,webWidgetOrder:['search','hero']}});
+ const result=planSiteControlSave(base,draft,latest);
+ assert.deepEqual(result,{kind:'save',payload:{splashScreen:{durationSeconds:5}}});
+ assert.equal(Object.hasOwn(result.payload.splashScreen,'showOnWeb'),false);
+});
+test('poster explicit false and true are the only changed fields',()=>{
+ const base=read(settings),draft=clone(base.values);draft.splashScreen.showOnWeb=false;
+ assert.deepEqual(planSiteControlSave(base,draft,base),{kind:'save',payload:{splashScreen:{showOnWeb:false}}});
+ const disabled=read({...settings,splashScreen:{...settings.splashScreen,showOnWeb:false}});
+ const enabled=clone(disabled.values);enabled.splashScreen.showOnWeb=true;
+ assert.deepEqual(planSiteControlSave(disabled,enabled,disabled),{kind:'save',payload:{splashScreen:{showOnWeb:true}}});
+});
+test('brand media and announcement update only their existing paired aliases',()=>{
+ const base=read(settings),draft=clone(base.values);draft.logoUrl='logo-new';draft.announcementText='message';
+ assert.deepEqual(planSiteControlSave(base,draft,base),{kind:'save',payload:{logoUrl:'logo-new',announcementText:'message',homeHeader:{webLogoUrl:'logo-new',webAnnouncementText:'message'}}});
+});
+test('maintenance pair remains consistent and unrelated field saves do not toggle it',()=>{
+ const base=read(settings),draft=clone(base.values);draft.maintenanceMode=true;
+ assert.deepEqual(planSiteControlSave(base,draft,base),{kind:'save',payload:{maintenanceMode:true,appKillSwitch:false}});
+ const d2=clone(base.values);d2.siteName='Brand';
+ assert.deepEqual(planSiteControlSave(base,d2,base),{kind:'save',payload:{siteName:'Brand'}});
+});
+test('stale controlled field or hidden alias change blocks writes; no changes is a no-op',()=>{
+ const base=read(settings),draft=clone(base.values);draft.logoUrl='new';
+ assert.deepEqual(planSiteControlSave(base,base.values,base),{kind:'none'});
+ for(const latest of [read({...settings,siteName:'changed by another operator'}),read({...settings,homeHeader:{...settings.homeHeader,webLogoUrl:'external-alias'}})]){
+   assert.equal(planSiteControlSave(base,draft,latest).kind,'conflict');
+ }
+});
+test('successful readback converges draft and baseline without overwriting user edits',()=>{
+ const base=read(settings),draft=clone(base.values);draft.splashScreen.durationSeconds=5;
+ const saved=read({...settings,splashScreen:{...settings.splashScreen,durationSeconds:5}});
+ assert.equal(siteControlReconcile(base,draft,saved),'adopt');
+ const inFlight=clone(draft);inFlight.splashScreen.durationSeconds=6;
+ assert.equal(siteControlReconcile(base,inFlight,saved),'conflict');
 });
